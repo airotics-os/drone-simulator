@@ -2,7 +2,7 @@
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { useEffect, useRef } from "react";
 import MiniCesium3DView from "./miniCesium3DView";
-import { CesiumContext } from "./cesiumContext";
+import { CesiumProvider } from "./cesiumContext";
 
 export default function Home() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
@@ -13,11 +13,9 @@ export default function Home() {
     (window as any).CESIUM_BASE_URL = "/Cesium";
     let viewer: any;
     let Cesium: any;
-
     import("cesium").then((CesiumModule) => {
       Cesium = CesiumModule.default ?? CesiumModule;
-      Cesium.Ion.defaultAccessToken =
-        process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      Cesium.Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (Cesium.createWorldTerrainAsync) {
         Cesium.createWorldTerrainAsync().then((terrainProvider: any) => {
           viewer = new Cesium.Viewer(cesiumContainerRef.current, {
@@ -38,15 +36,10 @@ export default function Home() {
             shouldAnimate: false,
           });
           mainViewerRef.current = viewer;
-          viewer.scene.backgroundColor =
-            Cesium.Color.fromCssColorString("#001f3f");
+          viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#001f3f");
           setTimeout(() => {
             viewer.camera.flyTo({
-              destination: Cesium.Cartesian3.fromDegrees(
-                139.6917,
-                35.6895,
-                5000
-              ),
+              destination: Cesium.Cartesian3.fromDegrees(139.6917, 35.6895, 5000),
               duration: 2,
             });
           }, 500);
@@ -90,8 +83,7 @@ export default function Home() {
           shouldAnimate: false,
         });
         mainViewerRef.current = viewer;
-        viewer.scene.backgroundColor =
-          Cesium.Color.fromCssColorString("#001f3f");
+        viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#001f3f");
         setTimeout(() => {
           viewer.camera.flyTo({
             destination: Cesium.Cartesian3.fromDegrees(139.6917, 35.6895, 5000),
@@ -128,22 +120,13 @@ export default function Home() {
   }, []);
 
   return (
-    <CesiumContext.Provider value={{ mainViewerRef, miniViewerRef }}>
-      {/* <div
-        style={{
-          width: "100vw",
-          height: "100vh",
-          background: "#001f3f",
-          position: "relative",
-        }}
-      > */}
+    <CesiumProvider value={{ mainViewerRef, miniViewerRef }}>
       <div
         ref={cesiumContainerRef}
         style={{ width: "100vw", height: "100vh", background: "#001f3f" }}
       />
       {/* Mini 3D view in bottom right */}
       <MiniCesium3DView ref={miniViewerRef} />
-      {/* </div> */}
-    </CesiumContext.Provider>
+    </CesiumProvider>
   );
 }
