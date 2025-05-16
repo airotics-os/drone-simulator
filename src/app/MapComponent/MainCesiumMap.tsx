@@ -41,7 +41,7 @@ export default function MainCesiumMap() {
               destination: Cesium.Cartesian3.fromDegrees(
                 139.6917,
                 35.6895,
-                5000
+                500
               ),
               duration: 2,
             });
@@ -87,8 +87,8 @@ export default function MainCesiumMap() {
             // Set heading and fixed pitch for the mini map
             view2D.scene.camera.setView({
               orientation: {
-                heading: view3D.scene.camera.heading,
-                pitch: Cesium.Math.toRadians(-20),
+                heading: Cesium.Math.toRadians(10),
+                pitch: Cesium.Math.toRadians(-10),
                 roll: view3D.scene.camera.roll,
               },
             });
