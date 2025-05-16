@@ -1,20 +1,31 @@
-import { createContext, useContext, ReactNode } from "react";
-
+import {
+  createContext,
+  useContext,
+  ReactNode,
+  useRef,
+  MutableRefObject,
+} from "react";
+import { Viewer } from "cesium";
 export interface CesiumContextType {
-  mainViewerRef: React.MutableRefObject<any>;
-  miniViewerRef: React.MutableRefObject<any>;
+  mainViewerRef: MutableRefObject<Viewer | null>;
+  miniViewerRef: MutableRefObject<Viewer | null>;
 }
 
 export const CesiumContext = createContext<CesiumContextType | null>(null);
 
-export function CesiumProvider({ value, children }: { value: CesiumContextType; children: ReactNode }) {
+export function CesiumProvider({ children }: { children: ReactNode }) {
+  const miniViewerRef = useRef<Viewer>(null);
+  const mainViewerRef = useRef<Viewer>(null);
   return (
-    <CesiumContext.Provider value={value}>{children}</CesiumContext.Provider>
+    <CesiumContext.Provider value={{ mainViewerRef, miniViewerRef }}>
+      {children}
+    </CesiumContext.Provider>
   );
 }
 
 export function useCesiumContext() {
   const ctx = useContext(CesiumContext);
-  if (!ctx) throw new Error("useCesiumContext must be used within a CesiumProvider");
+  if (!ctx)
+    throw new Error("useCesiumContext must be used within a CesiumProvider");
   return ctx;
 }
