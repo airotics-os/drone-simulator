@@ -1,7 +1,8 @@
 "use client";
 import "cesium/Build/Cesium/Widgets/widgets.css";
-import { useEffect, useRef, forwardRef } from "react";
+import { useEffect, useRef } from "react";
 import MiniCesium3DView from "./miniCesium3DView";
+import { CesiumContext } from "./cesiumContext";
 
 export default function Home() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
@@ -127,20 +128,22 @@ export default function Home() {
   }, []);
 
   return (
-    <div
-      style={{
-        width: "100vw",
-        height: "100vh",
-        background: "#001f3f",
-        position: "relative",
-      }}
-    >
+    <CesiumContext.Provider value={{ mainViewerRef, miniViewerRef }}>
       <div
-        ref={cesiumContainerRef}
-        style={{ width: "100vw", height: "100vh", background: "#001f3f" }}
-      />
-      {/* Mini 3D view in bottom right */}
-      <MiniCesium3DView ref={miniViewerRef} />
-    </div>
+        style={{
+          width: "100vw",
+          height: "100vh",
+          background: "#001f3f",
+          position: "relative",
+        }}
+      >
+        <div
+          ref={cesiumContainerRef}
+          style={{ width: "100vw", height: "100vh", background: "#001f3f" }}
+        />
+        {/* Mini 3D view in bottom right */}
+        <MiniCesium3DView ref={miniViewerRef} />
+      </div>
+    </CesiumContext.Provider>
   );
 }
