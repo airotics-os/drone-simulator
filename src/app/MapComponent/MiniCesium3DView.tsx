@@ -23,7 +23,6 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
     import("cesium").then((CesiumModule) => {
       Cesium = CesiumModule.default ?? CesiumModule;
       Cesium.Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
-      // Use createWorldTerrainAsync for Cesium >=1.111
       if (Cesium.createWorldTerrainAsync) {
         Cesium.createWorldTerrainAsync().then((terrainProvider: any) => {
           viewer = new Cesium.Viewer(miniRef.current, {
@@ -50,7 +49,7 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
               destination: Cesium.Cartesian3.fromDegrees(139.6917, 35.6895, 1000),
               orientation: {
                 heading: 0,
-                pitch: Cesium.Math.toRadians(-45), // 45 degree downward
+                pitch: Cesium.Math.toRadians(-45),
                 roll: 0,
               },
               duration: 2,
@@ -61,10 +60,9 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
               url: Cesium.IonResource.fromAssetId(96188),
             })
           );
-          // Focus camera on a specific building area in Tokyo for a close-up 3D view
           setTimeout(() => {
             viewer.camera.flyTo({
-              destination: Cesium.Cartesian3.fromDegrees(139.7670, 35.6814, 400), // Tokyo Station area, lower height
+              destination: Cesium.Cartesian3.fromDegrees(139.7670, 35.6814, 400),
               orientation: {
                 heading: 0,
                 pitch: Cesium.Math.toRadians(-45),
@@ -73,8 +71,6 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
               duration: 2,
             });
           }, 1500);
-        //   viewer.cesiumWidget.creditContainer.style.display = "none";
-          // Disable drag, pan, and move interactions
           viewer.scene.screenSpaceCameraController.enableRotate = false;
           viewer.scene.screenSpaceCameraController.enableTranslate = false;
           viewer.scene.screenSpaceCameraController.enableZoom = false;
@@ -105,7 +101,7 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
             destination: Cesium.Cartesian3.fromDegrees(139.6917, 35.6895, 1000),
             orientation: {
               heading: 0,
-              pitch: Cesium.Math.toRadians(-45), // 45 degree downward
+              pitch: Cesium.Math.toRadians(-45),
               roll: 0,
             },
             duration: 2,
@@ -116,10 +112,9 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
             url: Cesium.IonResource.fromAssetId(96188),
           })
         );
-        // Focus camera on a specific building area in Tokyo for a close-up 3D view
         setTimeout(() => {
           viewer.camera.flyTo({
-            destination: Cesium.Cartesian3.fromDegrees(139.7670, 35.6814, 400), // Tokyo Station area, lower height
+            destination: Cesium.Cartesian3.fromDegrees(139.7670, 35.6814, 400),
             orientation: {
               heading: 0,
               pitch: Cesium.Math.toRadians(-45),
@@ -128,8 +123,6 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
             duration: 2,
           });
         }, 1500);
-        // viewer.cesiumWidget.creditContainer.style.display = "none";
-        // Disable drag, pan, and move interactions
         viewer.scene.screenSpaceCameraController.enableRotate = false;
         viewer.scene.screenSpaceCameraController.enableTranslate = false;
         viewer.scene.screenSpaceCameraController.enableZoom = false;
