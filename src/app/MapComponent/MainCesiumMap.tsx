@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { ConfigProvider } from "antd";
+import { useEffect, useRef, useState } from "react";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
+import { StationNameModal } from "./StationNameModal";
+import "antd/dist/reset.css";
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [pendingStation, setPendingStation] = useState<any>(null);
+
   useEffect(() => {
     (window as any).CESIUM_BASE_URL = "/Cesium";
     let Cesium: any;
@@ -93,6 +99,37 @@ export default function MainCesiumMap() {
               },
             });
           });
+
+          // Add click handler to store station
+          if (mainViewerRef.current) {
+            mainViewerRef.current.screenSpaceEventHandler.setInputAction(
+              (click: any) => {
+                if (!mainViewerRef.current) return;
+                const pickedPosition = mainViewerRef.current.scene.pickPosition(
+                  click.position
+                );
+                if (pickedPosition) {
+                  const cartographic =
+                    Cesium.Ellipsoid.WGS84.cartesianToCartographic(
+                      pickedPosition
+                    );
+                  const longitude = Cesium.Math.toDegrees(
+                    cartographic.longitude
+                  );
+                  const latitude = Cesium.Math.toDegrees(cartographic.latitude);
+                  const height = cartographic.height;
+                  setPendingStation({
+                    longitude,
+                    latitude,
+                    height,
+                    position: pickedPosition,
+                  });
+                  setModalOpen(true);
+                }
+              },
+              Cesium.ScreenSpaceEventType.LEFT_CLICK
+            );
+          }
         });
       }
     });
@@ -104,7 +141,91 @@ export default function MainCesiumMap() {
     };
   }, [miniViewerRef, mainViewerRef]);
 
+  // Draw buffer polygon when station is added
+  const handleAddStation = (name: string) => {
+    setModalOpen(false);
+    if (!pendingStation) return;
+    import("cesium").then((Cesium) => {
+      const {
+        Cartographic,
+        Ellipsoid,
+        Cartesian3,
+        Color,
+        PolygonHierarchy,
+        Math: CesiumMath,
+      } = Cesium;
+      const center = Cartographic.fromDegrees(
+        pendingStation.longitude,
+        pendingStation.latitude,
+        pendingStation.height
+      );
+      const positions: any[] = [];
+      const segments = 64;
+      const radius = 50; // meters
+      for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * 2 * Math.PI;
+        // Offset in meters
+        const offsetLon =
+          center.longitude +
+          (radius / Ellipsoid.WGS84.maximumRadius) * Math.cos(angle);
+        const offsetLat =
+          center.latitude +
+          (radius / Ellipsoid.WGS84.maximumRadius) * Math.sin(angle);
+        const pos = Cartographic.fromRadians(
+          offsetLon,
+          offsetLat,
+          center.height
+        );
+        positions.push(Ellipsoid.WGS84.cartographicToCartesian(pos));
+      }
+      if (mainViewerRef.current) {
+        mainViewerRef.current.entities.add({
+          polygon: {
+            hierarchy: new PolygonHierarchy(positions),
+            material: Color.GRAY.withAlpha(0.6),
+            height: center.height,
+          },
+        });
+      }
+    });
+    // Store station in zustand
+    import("../Context/mapStore").then(({ useMapStore }) => {
+      useMapStore.getState().addStation({
+        name,
+        position: {
+          longitude: pendingStation.longitude,
+          latitude: pendingStation.latitude,
+          height: pendingStation.height,
+        },
+      });
+    });
+    setPendingStation(null);
+  };
+
   return (
-    <div ref={cesiumContainerRef} style={{ width: "100vw", height: "100vh" }} />
+    <ConfigProvider
+      theme={{
+        components: {
+          Modal: {
+            borderRadiusLG: 8,
+            colorBgElevated: '#fff',
+          },
+        },
+      }}
+      // v5+ for React 18/19 compatibility
+      // See: https://ant.design/docs/react/v5-for-19
+    >
+      <>
+        <div
+          ref={cesiumContainerRef}
+          style={{ width: "100vw", height: "100vh" }}
+        />
+        <StationNameModal
+          open={modalOpen}
+          onOk={handleAddStation}
+          onCancel={() => setModalOpen(false)}
+        />
+      </>
+    </ConfigProvider>
   );
 }
