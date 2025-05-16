@@ -73,7 +73,7 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
               duration: 2,
             });
           }, 1500);
-          viewer.cesiumWidget.creditContainer.style.display = "none";
+        //   viewer.cesiumWidget.creditContainer.style.display = "none";
           // Disable drag, pan, and move interactions
           viewer.scene.screenSpaceCameraController.enableRotate = false;
           viewer.scene.screenSpaceCameraController.enableTranslate = false;
@@ -128,7 +128,7 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
             duration: 2,
           });
         }, 1500);
-        viewer.cesiumWidget.creditContainer.style.display = "none";
+        // viewer.cesiumWidget.creditContainer.style.display = "none";
         // Disable drag, pan, and move interactions
         viewer.scene.screenSpaceCameraController.enableRotate = false;
         viewer.scene.screenSpaceCameraController.enableTranslate = false;
@@ -149,7 +149,7 @@ const MiniCesium3DView = forwardRef(function MiniCesium3DView(props, ref) {
         position: "absolute",
         bottom: 20,
         right: 20,
-        width: 250,
+        width: 300,
         height: 250,
         border: "2px solid #fff",
         borderRadius: 8,

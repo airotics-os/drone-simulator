@@ -55,7 +55,7 @@ export default function Home() {
               url: Cesium.IonResource.fromAssetId(96188),
             })
           );
-          viewer.cesiumWidget.creditContainer.style.display = "none";
+          // viewer.cesiumWidget.creditContainer.style.display = "none";
 
           // Sync mini map camera when main map changes
           viewer.camera.moveEnd.addEventListener(() => {
@@ -104,7 +104,7 @@ export default function Home() {
           })
         );
         viewer.cesiumWidget.creditContainer.style.display = "none";
-        viewer.camera.moveEnd.addEventListener(() => {
+        viewer.camera.move.addEventListener(() => {
           if (miniViewerRef.current && miniViewerRef.current.setView) {
             const mainCamera = viewer.camera;
             miniViewerRef.current.setView({
@@ -129,21 +129,21 @@ export default function Home() {
 
   return (
     <CesiumContext.Provider value={{ mainViewerRef, miniViewerRef }}>
-      <div
+      {/* <div
         style={{
           width: "100vw",
           height: "100vh",
           background: "#001f3f",
           position: "relative",
         }}
-      >
-        <div
-          ref={cesiumContainerRef}
-          style={{ width: "100vw", height: "100vh", background: "#001f3f" }}
-        />
-        {/* Mini 3D view in bottom right */}
-        <MiniCesium3DView ref={miniViewerRef} />
-      </div>
+      > */}
+      <div
+        ref={cesiumContainerRef}
+        style={{ width: "100vw", height: "100vh", background: "#001f3f" }}
+      />
+      {/* Mini 3D view in bottom right */}
+      <MiniCesium3DView ref={miniViewerRef} />
+      {/* </div> */}
     </CesiumContext.Provider>
   );
 }
