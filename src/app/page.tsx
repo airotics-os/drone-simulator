@@ -1,39 +1,68 @@
 "use client";
-import dynamic from "next/dynamic";
 import "cesium/Build/Cesium/Widgets/widgets.css";
-import { useEffect } from "react";
-import { Cartesian3, createWorldTerrainAsync } from "cesium";
-import { CameraFlyTo } from "resium";
+import { useEffect, useRef } from "react";
 
-const Viewer = dynamic(() => import("resium").then((mod) => mod.Viewer), {
-  ssr: false,
-});
-const terrainProvider = createWorldTerrainAsync();
-// The URL on your server where CesiumJS's static files are hosted.
-window.CESIUM_BASE_URL = '/';
 export default function Home() {
+  const cesiumContainerRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    (window as any).CESIUM_BASE_URL = "/Cesium";
+    let viewer: any;
+    let Cesium: any;
+
     import("cesium").then((CesiumModule) => {
-      const Cesium = CesiumModule.default ?? CesiumModule;
-      const token = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
-      Cesium.Ion.defaultAccessToken = token;
-      // Set Cesium base URL for static assets
-      (window as any).CESIUM_BASE_URL = "/Cesium";
-      // For modern Cesium, set baseUrl via global variable only
+      Cesium = CesiumModule.default ?? CesiumModule;
+      Cesium.Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+
+      viewer = new Cesium.Viewer(cesiumContainerRef.current, {
+        terrainProvider: Cesium.createWorldTerrain(),
+        animation: false,
+        timeline: false,
+        navigationHelpButton: false,
+        infoBox: false,
+        selectionIndicator: true,
+        fullscreenButton: false,
+        homeButton: false,
+        geocoder: true,
+        baseLayerPicker: true,
+        sceneModePicker: true,
+        vrButton: false,
+        navigationInstructionsInitiallyVisible: true,
+        scene3DOnly: false,
+        shouldAnimate: false,
+      });
+
+      // Set background color to navy blue
+      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#001f3f");
+
+      // Fly to Tokyo, Japan
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(139.6917, 35.6895, 5000),
+        duration: 2,
+      });
+
+      // Add Cesium 3D Buildings (public asset)
+      viewer.scene.primitives.add(
+        new Cesium.Cesium3DTileset({
+          url: Cesium.IonResource.fromAssetId(96188),
+        })
+      );
+
+      // Hide Cesium credit/attribution
+      viewer.cesiumWidget.creditContainer.style.display = "none";
     });
+
+    return () => {
+      if (viewer) {
+        viewer.destroy();
+      }
+    };
   }, []);
 
   return (
-    <div className="w-full h-screen">
-      <Viewer
-        full
-        terrainProvider={terrainProvider}
-      >
-        <CameraFlyTo
-          duration={2}
-          destination={Cartesian3.fromDegrees(55.2708, 25.2048, 5000)} // Dubai: lon, lat, height
-        />
-      </Viewer>
-    </div>
+    <div
+      ref={cesiumContainerRef}
+      style={{ width: "100vw", height: "100vh", background: "#001f3f" }}
+    />
   );
 }
