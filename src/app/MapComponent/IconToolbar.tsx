@@ -86,7 +86,7 @@ export function IconToolbar({
         }
         onClick={() => setMiniVisible(!miniVisible)}
         title={miniVisible ? "Hide Mini 3D View" : "Show Mini 3D View"}
-        active={miniVisible}
+        active={false}
       />
     </div>
   );

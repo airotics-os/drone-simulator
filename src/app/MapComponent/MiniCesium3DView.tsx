@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { Viewer, Ion, createWorldTerrainAsync, createOsmBuildingsAsync } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 
 interface MiniCesium3DViewProps {
@@ -13,48 +14,37 @@ const MiniCesium3DView: React.FC<MiniCesium3DViewProps> = ({
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    (window as any).CESIUM_BASE_URL = "/Cesium";
-    let Cesium: any;
-    import("cesium").then((CesiumModule) => {
-      Cesium = CesiumModule.default ?? CesiumModule;
-      Cesium.Ion.defaultAccessToken =
-        process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
-      Cesium.createWorldTerrainAsync().then((terrainProvider: any) => {
-        miniViewerRef.current = new Cesium.Viewer(cesiumContainerRef.current, {
-          terrainProvider,
-          animation: false,
-          timeline: false,
-          navigationHelpButton: false,
-          infoBox: false,
-          selectionIndicator: false,
-          fullscreenButton: false,
-          homeButton: false,
-          geocoder: false,
-          baseLayerPicker: false,
-          sceneModePicker: false,
-          vrButton: false,
-          navigationInstructionsInitiallyVisible: false,
-          scene3DOnly: true,
-          shouldAnimate: false,
-        });
-
-        // Add vector 3D buildings layer (Cesium OSM Buildings) to mini map using createOsmBuildingsAsync
-        Cesium.createOsmBuildingsAsync().then((osmBuildings: any) => {
-          miniViewerRef.current!.scene.primitives.add(osmBuildings);
-        });
-
-        miniViewerRef.current!.scene.screenSpaceCameraController.enableRotate =
-          false;
-        miniViewerRef.current!.scene.screenSpaceCameraController.enableTranslate =
-          false;
-        miniViewerRef.current!.scene.screenSpaceCameraController.enableZoom =
-          false;
-        miniViewerRef.current!.scene.screenSpaceCameraController.enableTilt =
-          false;
-        miniViewerRef.current!.scene.screenSpaceCameraController.enableLook =
-          false;
+    async function setupMiniMap() {
+      (window as any).CESIUM_BASE_URL = "/Cesium";
+      Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      if (!cesiumContainerRef.current) return;
+      miniViewerRef.current = new Viewer(cesiumContainerRef.current as Element, {
+        animation: false,
+        timeline: false,
+        navigationHelpButton: false,
+        infoBox: false,
+        selectionIndicator: false,
+        fullscreenButton: false,
+        homeButton: false,
+        geocoder: false,
+        baseLayerPicker: false,
+        sceneModePicker: false,
+        vrButton: false,
+        navigationInstructionsInitiallyVisible: false,
+        scene3DOnly: true,
+        shouldAnimate: false,
       });
-    });
+      const terrainProvider = await createWorldTerrainAsync();
+      miniViewerRef.current.terrainProvider = terrainProvider;
+      const osmBuildings = await createOsmBuildingsAsync();
+      miniViewerRef.current.scene.primitives.add(osmBuildings);
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableRotate = false;
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableTranslate = false;
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableZoom = false;
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableTilt = false;
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableLook = false;
+    }
+    setupMiniMap();
     return () => {
       if (miniViewerRef.current) {
         try {

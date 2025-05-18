@@ -1,9 +1,8 @@
 import { Viewer } from "cesium";
 import { MutableRefObject } from "react";
-
-export function useCesiumLocationSync(
+import * as Cesium from "cesium";
+export function useLayers(
   mainViewerRef: MutableRefObject<Viewer | null>,
-  Cesium: typeof import("cesium")
 ) {
   import("../Context/mapStore").then(({ useMapStore }) => {
     if (!mainViewerRef.current) return;

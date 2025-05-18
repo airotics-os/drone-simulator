@@ -7,7 +7,7 @@ import { IconToolbar } from "./MapComponent/IconToolbar";
 import { useState } from "react";
 
 export default function Home() {
-  const [locationTableVisible, setLocationTableVisible] = useState(true);
+  const [locationTableVisible, setLocationTableVisible] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [miniVisible, setMiniVisible] = useState(true);
   return (
@@ -23,8 +23,8 @@ export default function Home() {
             miniVisible={miniVisible}
             setMiniVisible={setMiniVisible}
           />
-          <MainCesiumMap />
-          <MiniCesium3DView miniVisible={miniVisible}/>
+          <MainCesiumMap drawing={drawing} />
+          <MiniCesium3DView miniVisible={miniVisible} />
         </div>
       </div>
     </CesiumProvider>
