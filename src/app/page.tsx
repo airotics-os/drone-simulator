@@ -3,7 +3,7 @@ import MainCesiumMap from "@/app/MapComponent/MainCesiumMap";
 import MiniCesium3DView from "@/app/MapComponent/MiniCesium3DView";
 import { CesiumProvider } from "@/app/Context/CesiumContext";
 import LocationTable from "@/app/MapComponent/LocationTable";
-import { IconToolbar } from "./MapComponent/IconButton";
+import { IconToolbar } from "./MapComponent/IconToolbar";
 import { useState } from "react";
 
 export default function Home() {
