@@ -13,6 +13,7 @@ export interface Location {
 interface MapStore {
   location: Location[];
   addLocation: (longitude: number, latitude: number, height: number) => void;
+  setLocations: (locations: Location[]) => void;
 }
 
 export const useMapStore = create<MapStore>((set, get) => ({
@@ -36,4 +37,5 @@ export const useMapStore = create<MapStore>((set, get) => ({
     }
     set({ location: updated });
   },
+  setLocations: (locations) => set({ location: locations }),
 }));

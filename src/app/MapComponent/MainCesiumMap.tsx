@@ -5,8 +5,8 @@ import { useEffect, useRef } from "react";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import "antd/dist/reset.css";
 import { useCesiumLocationSync } from "@/app/MapComponent/useCesiumLocationSync";
-import { addCesiumLocationClickHandler } from "./addCesiumLocationClickHandler";
-import { syncMiniMapCamera } from "./syncMiniMapCamera";
+import { addCesiumLocationClickHandler } from "@/app/MapComponent/addCesiumLocationClickHandler";
+import { syncMiniMapCamera } from "@/app/MapComponent/syncMiniMapCamera";
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);

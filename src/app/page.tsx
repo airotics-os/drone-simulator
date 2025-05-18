@@ -1,14 +1,19 @@
 "use client";
-import "cesium/Build/Cesium/Widgets/widgets.css";
-import MainCesiumMap from "./MapComponent/MainCesiumMap";
-import MiniCesium3DView from "./MapComponent/MiniCesium3DView";
+import MainCesiumMap from "@/app/MapComponent/MainCesiumMap";
+import MiniCesium3DView from "@/app/MapComponent/MiniCesium3DView";
 import { CesiumProvider } from "@/app/Context/CesiumContext";
+import LocationTable from "@/app/MapComponent/LocationTable";
 
 export default function Home() {
   return (
     <CesiumProvider>
-      <MainCesiumMap/>
-      <MiniCesium3DView />
+      <div style={{ display: "flex", height: "100vh" }}>
+        <LocationTable />
+        <div style={{ flex: 1, position: "relative" }}>
+          <MainCesiumMap />
+          <MiniCesium3DView />
+        </div>
+      </div>
     </CesiumProvider>
   );
 }
