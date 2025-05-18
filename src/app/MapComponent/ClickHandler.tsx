@@ -43,6 +43,7 @@ export async function clickHandler(
     const latitude = Math.toDegrees(cartographic.latitude);
     // Add station with 0 height and a default waypoints group
     const stations = useMapStore.getState().station;
+    console.log("drawing", drawing);
     if (drawing) {
       if (
         store.station.length === 0 ||

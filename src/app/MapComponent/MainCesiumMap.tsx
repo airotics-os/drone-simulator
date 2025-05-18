@@ -89,6 +89,16 @@ export default function MainCesiumMap() {
       selectedStationId,
       selectedWaypointsGroupId
     );
+    // Clean up on unmount or when any dependency changes
+    return () => {
+      if (mainViewerRef.current) {
+        const canvas = mainViewerRef.current.scene.canvas as any;
+        if (canvas._drawHandler) {
+          canvas._drawHandler.destroy();
+          canvas._drawHandler = undefined;
+        }
+      }
+    };
   }, [
     drawing,
     mainViewerRef,
