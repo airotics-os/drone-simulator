@@ -64,7 +64,6 @@ const MiniCesium3DView = () => {
         width: 500,
         height: 350,
         border: "1px solid #fff",
-        borderRadius: 4,
         zIndex: 1,
       }}
     />
