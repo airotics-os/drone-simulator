@@ -1,12 +1,19 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  ReactNode,
+  SetStateAction,
+  Dispatch,
+} from "react";
 
 interface UIContextType {
   locationTableVisible: boolean;
-  setLocationTableVisible: (v: boolean) => void;
+  setLocationTableVisible: Dispatch<SetStateAction<boolean>>;
   drawing: boolean;
-  setDrawing: (v: boolean) => void;
+  setDrawing: Dispatch<SetStateAction<boolean>>;
   miniVisible: boolean;
-  setMiniVisible: (v: boolean) => void;
+  setMiniVisible: Dispatch<SetStateAction<boolean>>;
 }
 
 const UIContext = createContext<UIContextType | undefined>(undefined);

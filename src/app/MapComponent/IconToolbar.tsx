@@ -57,7 +57,7 @@ export function IconToolbar() {
             <EyeIcon className="w-7 h-7" />
           )
         }
-        onClick={() => setLocationTableVisible(!locationTableVisible)}
+        onClick={() => setLocationTableVisible((prev) => !prev)}
         title={locationTableVisible ? "Hide Locations" : "Show Locations"}
       />
       <IconButton
@@ -68,7 +68,7 @@ export function IconToolbar() {
             <PencilIcon className="w-7 h-7" />
           )
         }
-        onClick={() => setDrawing(!drawing)}
+        onClick={() => setDrawing((prev) => !prev)}
         title={drawing ? "Stop Draw Location" : "Start Draw Location"}
         active={false}
       />
@@ -80,7 +80,7 @@ export function IconToolbar() {
             <CubeIcon className="w-7 h-7 opacity-30" />
           )
         }
-        onClick={() => setMiniVisible(!miniVisible)}
+        onClick={() => setMiniVisible((prev) => !prev)}
         title={miniVisible ? "Hide Mini 3D View" : "Show Mini 3D View"}
         active={false}
       />
