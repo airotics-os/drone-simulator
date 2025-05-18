@@ -1,7 +1,6 @@
 "use client";
-import { useEffect, useRef, forwardRef, useImperativeHandle } from "react";
+import { useEffect, useRef } from "react";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { Scene } from "cesium";
 
 const MiniCesium3DView = () => {
   const { miniViewerRef } = useCesiumContext();
