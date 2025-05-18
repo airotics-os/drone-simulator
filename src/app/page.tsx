@@ -7,17 +7,17 @@ import { IconToolbar } from "./MapComponent/IconToolbar";
 import { useState } from "react";
 
 export default function Home() {
-  const [visible, setVisible] = useState(true);
+  const [locationTableVisible, setLocationTableVisible] = useState(true);
   const [drawing, setDrawing] = useState(false);
   const [miniVisible, setMiniVisible] = useState(true);
   return (
     <CesiumProvider>
       <div style={{ display: "flex", height: "100vh" }}>
-        <LocationTable visible={visible} />
+        <LocationTable visible={locationTableVisible} />
         <div style={{ flex: 1, position: "relative" }}>
           <IconToolbar
-            visible={visible}
-            setVisible={setVisible}
+            visible={locationTableVisible}
+            setVisible={setLocationTableVisible}
             drawing={drawing}
             setDrawing={setDrawing}
             miniVisible={miniVisible}

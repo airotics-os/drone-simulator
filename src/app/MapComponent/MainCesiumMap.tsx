@@ -38,6 +38,10 @@ export default function MainCesiumMap() {
           scene3DOnly: false,
           shouldAnimate: false,
         });
+        // Add vector 3D buildings layer (Cesium OSM Buildings) to mini map using createOsmBuildingsAsync
+        Cesium.createOsmBuildingsAsync().then((osmBuildings: any) => {
+          miniViewerRef.current!.scene.primitives.add(osmBuildings);
+        });
 
         setTimeout(() => {
           mainViewerRef.current!.camera.flyTo({

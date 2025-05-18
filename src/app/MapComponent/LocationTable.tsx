@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useMapStore } from "@/app/Context/mapStore";
+import { TrashIcon } from "@heroicons/react/24/outline";
 
 export default function LocationTable({ visible = true }: { visible?: boolean }) {
   const locations = useMapStore((state) => state.location);
@@ -23,6 +24,21 @@ export default function LocationTable({ visible = true }: { visible?: boolean })
     const newData = data.map((row, idx) =>
       idx === key ? { ...row, [field]: value } : row
     );
+    setData(newData);
+    setLocations(
+      newData.map((row) => ({
+        label: row.label,
+        position: {
+          longitude: row.longitude,
+          latitude: row.latitude,
+          height: row.height,
+        },
+      }))
+    );
+  };
+
+  const handleDelete = (idx: number) => {
+    const newData = data.filter((_, i) => i !== idx);
     setData(newData);
     setLocations(
       newData.map((row) => ({
@@ -74,6 +90,14 @@ export default function LocationTable({ visible = true }: { visible?: boolean })
               className="w-10 bg-gray-800 border border-gray-700 rounded px-1 text-[10px]"
               onChange={e => handleChange(Number(e.target.value), idx, "height")}
             />
+            <button
+              className="ml-1 p-0.5 rounded hover:border hover:border-white"
+              title="Delete row"
+              onClick={() => handleDelete(idx)}
+              type="button"
+            >
+              <TrashIcon className="w-4 h-4 text-white" />
+            </button>
           </div>
         ))}
       </div>
