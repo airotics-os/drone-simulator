@@ -29,7 +29,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
     ];
     if (updated.length > 0) {
       updated = updated.map((loc, idx) =>
-        idx === 0 && idx === updated.length - 1
+        idx === 0 || idx === updated.length - 1
           ? { ...loc, label: "s" }
           : { ...loc, label: "w" }
       );
