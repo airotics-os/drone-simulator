@@ -382,6 +382,128 @@ export function addLayers(mainViewerRef: MutableRefObject<Viewer | null>) {
           });
         });
       });
+
+      // --- COLLISION DETECTION BETWEEN ALL DRONE FLIGHT PATHS ---
+      // Collect all polylines for all groups
+      const allPolylines: { id: string; positions: Cartesian3[] }[] = [];
+      stations.forEach((station: any) => {
+        (station.waypointsGroup || []).forEach((group: any) => {
+          let polylinePositions: Cartesian3[] = [];
+          (group.waypoint || []).forEach((wp: any, wIdx: number) => {
+            if (wIdx === 0) {
+              polylinePositions.push(
+                Cartesian3.fromDegrees(
+                  station.location.longitude,
+                  station.location.latitude,
+                  station.location.height
+                )
+              );
+              polylinePositions.push(
+                Cartesian3.fromDegrees(wp.longitude, wp.latitude, wp.height)
+              );
+            } else {
+              polylinePositions.push(
+                Cartesian3.fromDegrees(wp.longitude, wp.latitude, wp.height)
+              );
+            }
+            if (group.waypoint.length - 1 === wIdx) {
+              polylinePositions.push(
+                Cartesian3.fromDegrees(
+                  station.location.longitude,
+                  station.location.latitude,
+                  station.location.height
+                )
+              );
+            }
+          });
+          if (polylinePositions.length > 1) {
+            allPolylines.push({
+              id: `drone-${station.id}-${group.id}`,
+              positions: polylinePositions,
+            });
+          }
+        });
+      });
+      // Check for collisions between all pairs of polylines
+      function segmentsIntersect(a1: Cartesian3, a2: Cartesian3, b1: Cartesian3, b2: Cartesian3) {
+        // Simple 2D projection for collision (ignores height for now)
+        function to2D(c: Cartesian3) {
+          return { x: c.x, y: c.y };
+        }
+        const p = to2D(a1), p2 = to2D(a2), q = to2D(b1), q2 = to2D(b2);
+        const r = { x: p2.x - p.x, y: p2.y - p.y };
+        const s = { x: q2.x - q.x, y: q2.y - q.y };
+        const denom = r.x * s.y - r.y * s.x;
+        if (denom === 0) return false; // Parallel
+        const u = ((q.x - p.x) * r.y - (q.y - p.y) * r.x) / denom;
+        const t = ((q.x - p.x) * s.y - (q.y - p.y) * s.x) / denom;
+        return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+      }
+      const collisions: { a: string; b: string; idxA: number; idxB: number }[] = [];
+      for (let i = 0; i < allPolylines.length; i++) {
+        for (let j = i + 1; j < allPolylines.length; j++) {
+          const polyA = allPolylines[i];
+          const polyB = allPolylines[j];
+          for (let a = 0; a < polyA.positions.length - 1; a++) {
+            // Skip if segment a is from station to first waypoint or last waypoint to station
+            const isAFirstSegment = a === 0;
+            const isALastSegment = a === polyA.positions.length - 2;
+            for (let b = 0; b < polyB.positions.length - 1; b++) {
+              // Skip if segment b is from station to first waypoint or last waypoint to station
+              const isBFirstSegment = b === 0;
+              const isBLastSegment = b === polyB.positions.length - 2;
+              if (isAFirstSegment || isALastSegment || isBFirstSegment || isBLastSegment) continue;
+              if (segmentsIntersect(polyA.positions[a], polyA.positions[a + 1], polyB.positions[b], polyB.positions[b + 1])) {
+                collisions.push({ a: polyA.id, b: polyB.id, idxA: a, idxB: b });
+              }
+            }
+          }
+        }
+      }
+      // Optionally: visualize collisions on the map
+      collisions.forEach((col) => {
+        const polyA = allPolylines.find((p) => p.id === col.a);
+        const polyB = allPolylines.find((p) => p.id === col.b);
+        if (polyA && polyB) {
+          mainViewerRef.current?.entities.add({
+            polyline: {
+              positions: [polyA.positions[col.idxA], polyA.positions[col.idxA + 1]],
+              width: 8,
+              material: Color.RED.withAlpha(0.7),
+              clampToGround: false,
+            },
+            id: `collision-${col.a}-${col.b}-${col.idxA}-${col.idxB}`,
+          });
+          mainViewerRef.current?.entities.add({
+            polyline: {
+              positions: [polyB.positions[col.idxB], polyB.positions[col.idxB + 1]],
+              width: 8,
+              material: Color.RED.withAlpha(0.7),
+              clampToGround: false,
+            },
+            id: `collision-${col.b}-${col.a}-${col.idxB}-${col.idxA}`,
+          });
+        }
+      });
     });
+  });
+}
+// Only update drone and polyline layers if waypoints or station data actually changed
+// Use a hash to detect changes and skip unnecessary updates
+let lastDroneHashes: Record<string, string> = {};
+function hashDroneData(station: any, group: any) {
+  return JSON.stringify({
+    station: {
+      id: station.id,
+      location: station.location,
+    },
+    group: {
+      id: group.id,
+      waypoints: (group.waypoint || []).map((wp: any) => ({
+        longitude: wp.longitude,
+        latitude: wp.latitude,
+        height: wp.height,
+      })),
+    },
   });
 }
