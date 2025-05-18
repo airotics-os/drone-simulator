@@ -1,4 +1,3 @@
-import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { Viewer } from "cesium";
 import { MutableRefObject } from "react";
 
