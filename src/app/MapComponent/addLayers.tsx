@@ -1,18 +1,20 @@
 import {
-  Cartographic,
-  Ellipsoid,
-  PolylineDashMaterialProperty,
-  sampleTerrainMostDetailed,
-  Viewer,
-} from "cesium";
-import { MutableRefObject } from "react";
-import {
+  Math,
   Color,
+  Viewer,
+  Ellipsoid,
   LabelStyle,
   Cartesian2,
   Cartesian3,
+  Cartographic,
   HeightReference,
+  PolylineDashMaterialProperty,
+  sampleTerrainMostDetailed,
+  ScreenSpaceEventHandler,
+  ScreenSpaceEventType,
 } from "cesium";
+import { MutableRefObject } from "react";
+
 import { WaypointsGroup } from "../Context/mapStore";
 export function addLayers(mainViewerRef: MutableRefObject<Viewer | null>) {
   import("../Context/mapStore").then(({ useMapStore }) => {
@@ -78,14 +80,13 @@ export function addLayers(mainViewerRef: MutableRefObject<Viewer | null>) {
                 },
               });
               // Add all points/labels (without height, clamped to ground)
-
-              mainViewerRef.current.entities.add({
-                position: Cartesian3.fromDegrees(wp.longitude, wp.latitude, 0), // no height argument for ground clamping
+              const waypointEntity = mainViewerRef.current.entities.add({
+                id: `waypoint-${station.id}-${group.id}-${wIdx}`,
+                position: Cartesian3.fromDegrees(wp.longitude, wp.latitude, 0),
                 point: {
                   pixelSize: 50,
                   color: Color.LIGHTGRAY.withAlpha(0.7),
                   heightReference: HeightReference.CLAMP_TO_GROUND,
-                  // disableDepthTestDistance: Number.POSITIVE_INFINITY,
                 },
                 label: {
                   text: `${group.name || "Group" + groupIdx + 1}-W${wIdx + 1}`,
@@ -97,6 +98,91 @@ export function addLayers(mainViewerRef: MutableRefObject<Viewer | null>) {
                   backgroundColor: Color.BLACK.withAlpha(0.8),
                 },
               });
+
+              // --- DRAG LOGIC ---
+              // Only add drag handler once per map
+              const canvas = mainViewerRef.current.scene.canvas as any;
+              if (!canvas._waypointDragHandler) {
+                import("../Context/mapStore").then(({ useMapStore }) => {
+                  // Import Cesium types here to avoid top-level import issues
+
+                  let dragging: boolean = false;
+                  let dragEntity: any = null;
+                  let dragInfo: any = null;
+                  const handler = new ScreenSpaceEventHandler(
+                    mainViewerRef.current!.scene.canvas
+                  );
+                  canvas._waypointDragHandler = handler;
+
+                  handler.setInputAction((click: any) => {
+                    const picked = mainViewerRef.current!.scene.pick(
+                      click.position
+                    );
+                    if (
+                      picked &&
+                      picked.id &&
+                      typeof picked.id.id === "string" &&
+                      picked.id.id.startsWith("waypoint-")
+                    ) {
+                      dragging = true;
+                      dragEntity = picked.id;
+                      // Prevent Cesium camera drag
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableRotate = false;
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableTranslate = false;
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableTilt = false;
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableLook = false;
+                      // Parse station/group/wIdx from id
+                      const [, stationId, groupId, wIdx] =
+                        picked.id.id.split("-");
+                      dragInfo = {
+                        stationId: Number(stationId),
+                        groupId: Number(groupId),
+                        wIdx: Number(wIdx),
+                      };
+                    }
+                  }, ScreenSpaceEventType.LEFT_DOWN);
+
+                  handler.setInputAction((movement: any) => {
+                    if (dragging && dragEntity) {
+                      const cartesian =
+                        mainViewerRef.current!.scene.pickPosition(
+                          movement.endPosition
+                        );
+                      if (cartesian) {
+                        dragEntity.position = cartesian;
+                      }
+                    }
+                  }, ScreenSpaceEventType.MOUSE_MOVE);
+
+                  handler.setInputAction((click: any) => {
+                    if (dragging && dragEntity && dragInfo) {
+                      const cartographic =
+                        Ellipsoid.WGS84.cartesianToCartographic(
+                          dragEntity.position.getValue()
+                        );
+                      const longitude = Math.toDegrees(cartographic.longitude);
+                      const latitude = Math.toDegrees(cartographic.latitude);
+                      // Update the waypoint in the zustand store
+                      useMapStore
+                        .getState()
+                        .updateWaypoint(
+                          dragInfo.stationId,
+                          dragInfo.wIdx,
+                          { longitude, latitude },
+                          dragInfo.groupId
+                        );
+                      dragging = false;
+                      dragEntity = null;
+                      dragInfo = null;
+                      // Re-enable Cesium camera drag
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableRotate = true;
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableTranslate = true;
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableTilt = true;
+                      mainViewerRef.current!.scene.screenSpaceCameraController.enableLook = true;
+                    }
+                  }, ScreenSpaceEventType.LEFT_UP);
+                });
+              }
               // Sample the terrain height at the 3D point's longitude/latitude for the clamped point
 
               const viewer = mainViewerRef.current;

@@ -18,7 +18,12 @@ export default function LocationTable() {
   const deleteWaypointsGroup = useMapStore(
     (state) => state.deleteWaypointsGroup
   );
-  const { selectedStationId, setSelectedStationId, selectedWaypointsGroupId, setSelectedWaypointsGroupId } = useSelectionStore();
+  const {
+    selectedStationId,
+    setSelectedStationId,
+    selectedWaypointsGroupId,
+    setSelectedWaypointsGroupId,
+  } = useSelectionStore();
 
   if (!locationTableVisible) return null;
 
@@ -34,24 +39,41 @@ export default function LocationTable() {
           <select
             className="bg-gray-800 text-gray-100 border border-gray-700 rounded px-2 py-1 text-xs"
             value={selectedStationId ?? ""}
-            onChange={e => setSelectedStationId(e.target.value ? Number(e.target.value) : null)}
+            onChange={(e) =>
+              setSelectedStationId(
+                e.target.value ? Number(e.target.value) : null
+              )
+            }
           >
             <option value="">-- None --</option>
-            {stations.map(station => (
-              <option key={station.id} value={station.id}>{station.name}</option>
+            {stations.map((station) => (
+              <option key={station.id} value={station.id}>
+                {station.name}
+              </option>
             ))}
           </select>
           {selectedStationId && (
             <>
-              <label className="text-xs text-gray-300 ml-2">Waypoint Group:</label>
+              <label className="text-xs text-gray-300 ml-2">
+                Waypoint Group:
+              </label>
               <select
                 className="bg-gray-800 text-gray-100 border border-gray-700 rounded px-2 py-1 text-xs"
                 value={selectedWaypointsGroupId ?? ""}
-                onChange={e => setSelectedWaypointsGroupId(e.target.value ? Number(e.target.value) : null)}
+                onChange={(e) =>
+                  setSelectedWaypointsGroupId(
+                    e.target.value ? Number(e.target.value) : null
+                  )
+                }
               >
                 <option value="">-- None --</option>
-                {(stations.find(s => s.id === selectedStationId)?.waypointsGroup || []).map(group => (
-                  <option key={group.id} value={group.id}>{group.name}</option>
+                {(
+                  stations.find((s) => s.id === selectedStationId)
+                    ?.waypointsGroup || []
+                ).map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
                 ))}
               </select>
             </>
@@ -61,14 +83,21 @@ export default function LocationTable() {
           <div className="text-gray-400 text-xs">No stations yet.</div>
         )}
         {stations.map((station) => (
-          <div key={station.id} className={`mb-2 border-b border-gray-700 pb-2 ${selectedStationId === station.id ? "bg-gray-800/60" : ""}`}>
+          <div
+            key={station.id}
+            className={`mb-2 border-b border-gray-700 pb-2 ${
+              selectedStationId === station.id ? "bg-gray-800/60" : ""
+            }`}
+          >
             <div className="flex items-center mb-1">
               <span className="font-bold text-gray-200 mr-2">
                 <input
                   type="text"
                   value={station.name}
                   className="bg-transparent border-b border-gray-500 focus:border-blue-400 outline-none w-24 text-gray-200 font-bold mr-2"
-                  onChange={e => updateStation(station.id, { name: e.target.value })}
+                  onChange={(e) =>
+                    updateStation(station.id, { name: e.target.value })
+                  }
                   title="Edit station name"
                 />
               </span>
@@ -80,7 +109,10 @@ export default function LocationTable() {
                 className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1 text-gray-100"
                 onChange={(e) =>
                   updateStation(station.id, {
-                    location: { ...station.location, longitude: Number(e.target.value) },
+                    location: {
+                      ...station.location,
+                      longitude: Number(e.target.value),
+                    },
                   })
                 }
                 title="Edit station longitude"
@@ -93,7 +125,10 @@ export default function LocationTable() {
                 className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1 text-gray-100"
                 onChange={(e) =>
                   updateStation(station.id, {
-                    location: { ...station.location, latitude: Number(e.target.value) },
+                    location: {
+                      ...station.location,
+                      latitude: Number(e.target.value),
+                    },
                   })
                 }
                 title="Edit station latitude"
@@ -106,7 +141,10 @@ export default function LocationTable() {
                 className="w-10 bg-gray-800 border border-gray-700 rounded text-[10px] px-1 text-gray-100"
                 onChange={(e) =>
                   updateStation(station.id, {
-                    location: { ...station.location, height: Number(e.target.value) },
+                    location: {
+                      ...station.location,
+                      height: Number(e.target.value),
+                    },
                   })
                 }
                 title="Edit station height"
@@ -123,12 +161,16 @@ export default function LocationTable() {
             </div>
             {/* Waypoints Groups */}
             {(station.waypointsGroup || []).length === 0 && (
-              <div className="text-gray-500 text-xs pl-2">No waypoint groups</div>
+              <div className="text-gray-500 text-xs pl-2">
+                No waypoint groups
+              </div>
             )}
             {(station.waypointsGroup || []).map((group, groupIdx) => (
               <div
                 key={group.id}
-                className={`mb-1 ml-2 border-l-2 border-gray-700 pl-2 ${selectedWaypointsGroupId === group.id ? "bg-green-900/30" : ""}`}
+                className={`mb-1 ml-2 border-l-2 border-gray-700 pl-2 ${
+                  selectedWaypointsGroupId === group.id ? "bg-green-900/30" : ""
+                }`}
                 onClick={() => {
                   setSelectedStationId(station.id);
                   setSelectedWaypointsGroupId(group.id);
@@ -178,9 +220,14 @@ export default function LocationTable() {
                       step="0.000001"
                       className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
                       onChange={(e) =>
-                        updateWaypoint(station.id, wIdx, {
-                          longitude: Number(e.target.value),
-                        })
+                        updateWaypoint(
+                          station.id,
+                          wIdx,
+                          {
+                            longitude: Number(e.target.value),
+                          },
+                          selectedWaypointsGroupId!
+                        )
                       }
                     />
                     <input
@@ -189,9 +236,14 @@ export default function LocationTable() {
                       step="0.000001"
                       className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
                       onChange={(e) =>
-                        updateWaypoint(station.id, wIdx, {
-                          latitude: Number(e.target.value),
-                        })
+                        updateWaypoint(
+                          station.id,
+                          wIdx,
+                          {
+                            latitude: Number(e.target.value),
+                          },
+                          selectedWaypointsGroupId!
+                        )
                       }
                     />
                     <input
@@ -200,15 +252,26 @@ export default function LocationTable() {
                       step="1"
                       className="w-10 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
                       onChange={(e) =>
-                        updateWaypoint(station.id, wIdx, {
-                          height: Number(e.target.value),
-                        })
+                        updateWaypoint(
+                          station.id,
+                          wIdx,
+                          {
+                            height: Number(e.target.value),
+                          },
+                          selectedWaypointsGroupId!
+                        )
                       }
                     />
                     <button
                       className="ml-1 p-0.5 rounded hover:border hover:border-white"
                       title="Delete waypoint"
-                      onClick={() => deleteWaypoint(station.id, wIdx)}
+                      onClick={() =>
+                        deleteWaypoint(
+                          station.id,
+                          wIdx,
+                          selectedWaypointsGroupId!
+                        )
+                      }
                       type="button"
                     >
                       <TrashIcon className="w-4 h-4 text-white" />
