@@ -3,15 +3,28 @@ import MainCesiumMap from "@/app/MapComponent/MainCesiumMap";
 import MiniCesium3DView from "@/app/MapComponent/MiniCesium3DView";
 import { CesiumProvider } from "@/app/Context/CesiumContext";
 import LocationTable from "@/app/MapComponent/LocationTable";
+import { IconToolbar } from "./MapComponent/IconButton";
+import { useState } from "react";
 
 export default function Home() {
+  const [visible, setVisible] = useState(true);
+  const [drawing, setDrawing] = useState(false);
+  const [miniVisible, setMiniVisible] = useState(true);
   return (
     <CesiumProvider>
       <div style={{ display: "flex", height: "100vh" }}>
-        <LocationTable />
+        <LocationTable visible={visible} />
         <div style={{ flex: 1, position: "relative" }}>
+          <IconToolbar
+            visible={visible}
+            setVisible={setVisible}
+            drawing={drawing}
+            setDrawing={setDrawing}
+            miniVisible={miniVisible}
+            setMiniVisible={setMiniVisible}
+          />
           <MainCesiumMap />
-          <MiniCesium3DView />
+          <MiniCesium3DView miniVisible={miniVisible}/>
         </div>
       </div>
     </CesiumProvider>

@@ -2,7 +2,13 @@
 import { useEffect, useRef } from "react";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 
-const MiniCesium3DView = () => {
+interface MiniCesium3DViewProps {
+  miniVisible?: boolean;
+}
+
+const MiniCesium3DView: React.FC<MiniCesium3DViewProps> = ({
+  miniVisible = true,
+}) => {
   const { miniViewerRef } = useCesiumContext();
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
 
@@ -50,7 +56,14 @@ const MiniCesium3DView = () => {
       });
     });
     return () => {
-      if (miniViewerRef.current) miniViewerRef.current.destroy();
+      if (miniViewerRef.current) {
+        try {
+          miniViewerRef.current.destroy();
+        } catch (e) {
+          // Ignore errors on destroy
+        }
+        miniViewerRef.current = null;
+      }
     };
   }, []);
 
@@ -65,6 +78,7 @@ const MiniCesium3DView = () => {
         height: 350,
         border: "1px solid #fff",
         zIndex: 1,
+        display: miniVisible ? "block" : "none",
       }}
     />
   );
