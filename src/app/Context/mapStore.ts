@@ -1,41 +1,252 @@
 import { create } from "zustand";
 
-export interface Position {
+export interface Location {
   longitude: number;
   latitude: number;
   height: number;
 }
-export interface Location {
-  label: string;
-  position: Position;
+export interface WaypointsGroup {
+  id: number;
+  name: string;
+  waypoint: Location[];
+}
+export interface Station {
+  id: number;
+  name: string;
+  location: Location;
+  waypointsGroup: WaypointsGroup[];
 }
 
 interface MapStore {
-  location: Location[];
-  addLocation: (longitude: number, latitude: number, height: number) => void;
-  setLocations: (locations: Location[]) => void;
+  station: Station[];
+  addStation: (station: Omit<Station, "id">) => void;
+  setStations: (stations: Station[]) => void;
+  updateStation: (id: number, update: Partial<Station>) => void;
+  deleteStation: (id: number) => void;
+  // Add a waypoint to a specific group (by groupId, never by index)
+  addWaypoint: (
+    stationId: number,
+    waypoint: Location,
+    groupId?: number
+  ) => void;
+  // Set all waypoints for a specific group (by groupId)
+  setWaypoints: (
+    stationId: number,
+    waypoints: Location[],
+    groupId?: number
+  ) => void;
+  updateWaypoint: (
+    stationId: number,
+    idx: number,
+    update: Partial<Location>,
+    groupId?: number
+  ) => void;
+  // Delete a waypoint in a specific group by index (by groupId)
+  deleteWaypoint: (stationId: number, idx: number, groupId?: number) => void;
+  addWaypointsGroup: (
+    stationId: number,
+    group: Omit<WaypointsGroup, "id">
+  ) => void;
+  updateWaypointsGroup: (
+    stationId: number,
+    groupId: number,
+    update: Partial<WaypointsGroup>
+  ) => void;
+  deleteWaypointsGroup: (stationId: number, groupId: number) => void;
 }
 
 export const useMapStore = create<MapStore>((set, get) => ({
-  location: [],
-  addLocation: (longitude, latitude, height) => {
-    const locations = get().location;
-    let label = "w";
-    if (locations.length === 0) {
-      label = "s";
-    }
-    let updated = [
-      ...locations,
-      { label, position: { longitude, latitude, height } },
-    ];
-    if (updated.length > 0) {
-      updated = updated.map((loc, idx) =>
-        idx === 0 || idx === updated.length - 1
-          ? { ...loc, label: "s" }
-          : { ...loc, label: "w" }
-      );
-    }
-    set({ location: updated });
-  },
-  setLocations: (locations) => set({ location: locations }),
+  station: [],
+  addStation: (station) =>
+    set((state) => {
+      const id =
+        state.station.length > 0
+          ? Math.max(...state.station.map((s) => s.id)) + 1
+          : 1;
+
+      return { station: [...state.station, { ...station, id }] };
+    }),
+  setStations: (stations) => set({ station: stations }),
+  updateStation: (id, update) =>
+    set((state) => ({
+      station: state.station.map((s) =>
+        s.id === id ? { ...s, ...update } : s
+      ),
+    })),
+  deleteStation: (id) =>
+    set((state) => ({
+      station: state.station.filter((s) => s.id !== id),
+    })),
+  // Add a waypoint to a specific group (by groupId, never by index)
+  addWaypoint: (stationId, waypoint, groupId) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (s.id === stationId) {
+          let waypointsGroup =
+            s.waypointsGroup && s.waypointsGroup.length > 0
+              ? s.waypointsGroup.map((wg) => {
+                  if (groupId && wg.id === groupId) {
+                    return {
+                      ...wg,
+                      waypoint: [
+                        ...wg.waypoint,
+                        { ...waypoint, groupWaypointsId: groupId },
+                      ],
+                    };
+                  }
+                  return wg;
+                })
+              : [
+                  {
+                    id: groupId ?? 1,
+                    name: "Default",
+                    waypoint: [{ ...waypoint, groupWaypointsId: groupId ?? 1 }],
+                  },
+                ];
+          return { ...s, waypointsGroup };
+        }
+        return s;
+      }),
+    })),
+
+  // Set all waypoints for a specific group (by groupId)
+  setWaypoints: (stationId, waypoints, groupId) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (s.id === stationId) {
+          let waypointsGroup =
+            s.waypointsGroup && s.waypointsGroup.length > 0
+              ? s.waypointsGroup.map((wg) =>
+                  groupId && wg.id === groupId
+                    ? {
+                        ...wg,
+                        waypoint: waypoints.map((w) => ({
+                          ...w,
+                          groupWaypointsId: groupId,
+                        })),
+                      }
+                    : wg
+                )
+              : [
+                  {
+                    id: groupId ?? 1,
+                    name: "Default",
+                    waypoint: waypoints.map((w) => ({
+                      ...w,
+                      groupWaypointsId: groupId ?? 1,
+                    })),
+                  },
+                ];
+          return { ...s, waypointsGroup };
+        }
+        return s;
+      }),
+    })),
+
+  // Update a waypoint in a specific group by index (by groupId)
+  updateWaypoint: (stationId, idx, update, groupId) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (
+          s.id === stationId &&
+          s.waypointsGroup &&
+          s.waypointsGroup.length > 0
+        ) {
+          let waypointsGroup = s.waypointsGroup.map((wg) => {
+            if (groupId && wg.id === groupId) {
+              return {
+                ...wg,
+                waypoint: wg.waypoint.map((w, i) =>
+                  i === idx ? { ...w, ...update, groupWaypointsId: groupId } : w
+                ),
+              };
+            }
+            return wg;
+          });
+          return { ...s, waypointsGroup };
+        }
+        return s;
+      }),
+    })),
+
+  // Delete a waypoint in a specific group by index (by groupId)
+  deleteWaypoint: (stationId, idx, groupId) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (
+          s.id === stationId &&
+          s.waypointsGroup &&
+          s.waypointsGroup.length > 0
+        ) {
+          let waypointsGroup = s.waypointsGroup.map((wg) => {
+            if (groupId && wg.id === groupId) {
+              return {
+                ...wg,
+                waypoint: wg.waypoint.filter((_, i) => i !== idx),
+              };
+            }
+            return wg;
+          });
+          return { ...s, waypointsGroup };
+        }
+        return s;
+      }),
+    })),
+  addWaypointsGroup: (stationId, group) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (s.id === stationId) {
+          const nextId =
+            s.waypointsGroup.length > 0
+              ? Math.max(...s.waypointsGroup.map((g) => g.id)) + 1
+              : 1;
+          return {
+            ...s,
+            waypointsGroup: [...s.waypointsGroup, { ...group, id: nextId }],
+          };
+        }
+        return s;
+      }),
+    })),
+  updateWaypointsGroup: (stationId, groupId, update) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (s.id === stationId) {
+          return {
+            ...s,
+            waypointsGroup: s.waypointsGroup.map((g) =>
+              g.id === groupId ? { ...g, ...update } : g
+            ),
+          };
+        }
+        return s;
+      }),
+    })),
+  deleteWaypointsGroup: (stationId, groupId) =>
+    set((state) => ({
+      station: state.station.map((s) => {
+        if (s.id === stationId) {
+          return {
+            ...s,
+            waypointsGroup: s.waypointsGroup.filter((g) => g.id !== groupId),
+          };
+        }
+        return s;
+      }),
+    })),
+}));
+
+// Selection store for UI
+interface SelectionStore {
+  selectedStationId: number | null;
+  setSelectedStationId: (id: number | null) => void;
+  selectedWaypointsGroupId: number | null;
+  setSelectedWaypointsGroupId: (id: number | null) => void;
+}
+
+export const useSelectionStore = create<SelectionStore>((set) => ({
+  selectedStationId: null,
+  setSelectedStationId: (id) => set({ selectedStationId: id }),
+  selectedWaypointsGroupId: null,
+  setSelectedWaypointsGroupId: (id) => set({ selectedWaypointsGroupId: id }),
 }));

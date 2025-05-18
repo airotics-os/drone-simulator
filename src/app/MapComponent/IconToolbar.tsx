@@ -46,7 +46,7 @@ export function IconToolbar() {
     miniVisible,
     setMiniVisible,
   } = useUIContext();
-
+  // console.log(drawing);
   return (
     <div className="absolute top-12 right-2 z-30 flex flex-col gap-3">
       <IconButton

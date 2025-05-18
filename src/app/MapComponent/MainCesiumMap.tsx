@@ -1,6 +1,6 @@
 "use client";
 import { ConfigProvider } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   Viewer,
   Ion,
@@ -8,21 +8,20 @@ import {
   createOsmBuildingsAsync,
   Cartesian3,
   Math,
-  OpenStreetMapImageryProvider,
-  BingMapsImageryProvider,
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { useLayers } from "@/app/MapComponent/useLayers";
-import { clickHandler } from "@/app/MapComponent/ClickAddLocation";
+import { addLayers } from "@/app/MapComponent/addLayers";
+import { clickHandler } from "@/app/MapComponent/ClickHandler";
 import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
 import { useUIContext } from "../Context/UIContext";
 import "antd/dist/reset.css";
+import { useSelectionStore } from "../Context/mapStore";
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
-  const { drawing } = useUIContext();
-  const [basemap, setBasemap] = useState("osm");
+  const { selectedStationId, selectedWaypointsGroupId } = useSelectionStore();
 
+  const { drawing } = useUIContext();
   useEffect(() => {
     async function setupMainMap() {
       (window as any).CESIUM_BASE_URL = "/Cesium";
@@ -50,8 +49,8 @@ export default function MainCesiumMap() {
       setTimeout(() => {
         mainViewerRef.current!.camera.setView({
           destination: Cartesian3.fromDegrees(
-            55.27171557361809,
-            25.177397605845883,
+            55.27513691858601,
+            25.22869214970458,
             200
           ), // Dubai
           orientation: {
@@ -63,16 +62,15 @@ export default function MainCesiumMap() {
       }, 100);
 
       mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
-      // Set initial imagery provider
-      mainViewerRef.current.imageryLayers.removeAll();
-      mainViewerRef.current.imageryLayers.addImageryProvider(
-        new OpenStreetMapImageryProvider({ url: 'https://a.tile.openstreetmap.org/' })
-      );
+      // // Set initial imagery provider
+      // mainViewerRef.current.imageryLayers.removeAll();
+      // mainViewerRef.current.imageryLayers.addImageryProvider(
+      //   new OpenStreetMapImageryProvider({ url: "https://a.tile.openstreetmap.org/" })
+      // );
       mainViewerRef.current.scene.primitives.add(
         await createOsmBuildingsAsync()
       );
-      clickHandler(mainViewerRef, drawing);
-      useLayers(mainViewerRef);
+      addLayers(mainViewerRef);
       syncMiniMapCamera(mainViewerRef, miniViewerRef);
     }
     setupMainMap();
@@ -83,6 +81,21 @@ export default function MainCesiumMap() {
     };
   }, [miniViewerRef, mainViewerRef]);
 
+  // Separate effect for clickHandler, only runs when drawing changes
+  useEffect(() => {
+    clickHandler(
+      mainViewerRef,
+      drawing,
+      selectedStationId,
+      selectedWaypointsGroupId
+    );
+  }, [
+    drawing,
+    mainViewerRef,
+    miniViewerRef,
+    selectedStationId,
+    selectedWaypointsGroupId,
+  ]);
 
   return (
     <ConfigProvider

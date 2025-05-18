@@ -28,7 +28,7 @@ export function syncMiniMapCamera(
     }
     // Set mini map camera 100m above terrain
     miniViewerRef.current!.scene.camera.setView({
-      destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, 30),
+      destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, 50),
       orientation: {
         heading: camera.heading,
         pitch: Math.toRadians(-20.0),

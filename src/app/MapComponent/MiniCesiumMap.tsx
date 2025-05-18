@@ -8,6 +8,7 @@ import {
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { useUIContext } from "@/app/Context/UIContext";
+import { addLayers } from "./addLayers";
 
 const MiniCesiumMap = ({}) => {
   const { miniViewerRef } = useCesiumContext();
@@ -48,6 +49,8 @@ const MiniCesiumMap = ({}) => {
       osmBuildings.immediatelyLoadDesiredLevelOfDetail = true;
       miniViewerRef.current.scene.primitives.add(osmBuildings);
       miniViewerRef.current.scene.requestRender();
+
+      addLayers(miniViewerRef);
     }
     setupMiniMap();
     return () => {
