@@ -1,9 +1,13 @@
 import { Viewer } from "cesium";
 import { MutableRefObject } from "react";
-import * as Cesium from "cesium";
-export function useLayers(
-  mainViewerRef: MutableRefObject<Viewer | null>,
-) {
+import {
+  Color,
+  LabelStyle,
+  Cartesian2,
+  Cartesian3,
+  HeightReference,
+} from "cesium";
+export function useLayers(mainViewerRef: MutableRefObject<Viewer | null>) {
   import("../Context/mapStore").then(({ useMapStore }) => {
     if (!mainViewerRef.current) return;
     // Helper to clear all previous point/label/polyline entities
@@ -21,10 +25,9 @@ export function useLayers(
       // Add all points/labels (with height)
       locations.forEach((loc: any) => {
         if (!mainViewerRef.current) return;
-        const color =
-          loc.label === "s" ? Cesium.Color.LIME : Cesium.Color.YELLOW;
+        const color = loc.label === "s" ? Color.LIME : Color.YELLOW;
         mainViewerRef.current.entities.add({
-          position: Cesium.Cartesian3.fromDegrees(
+          position: Cartesian3.fromDegrees(
             loc.position.longitude,
             loc.position.latitude,
             loc.position.height
@@ -32,35 +35,35 @@ export function useLayers(
           point: {
             pixelSize: 14,
             color,
-            outlineColor: Cesium.Color.WHITE,
+            outlineColor: Color.WHITE,
             outlineWidth: 2,
           },
           label: {
             text: loc.label,
             font: "bold 18px sans-serif",
             fillColor: color,
-            pixelOffset: new Cesium.Cartesian2(0, -24),
-            style: Cesium.LabelStyle.FILL,
+            pixelOffset: new Cartesian2(0, -24),
+            style: LabelStyle.FILL,
             outlineWidth: 2,
-            outlineColor: Cesium.Color.BLACK,
+            outlineColor: Color.BLACK,
             showBackground: true,
-            backgroundColor: Cesium.Color.WHITE.withAlpha(0.7),
+            backgroundColor: Color.WHITE.withAlpha(0.7),
           },
         });
       });
       // Add all points/labels (without height, clamped to ground)
       locations.forEach((loc: any) => {
         if (!mainViewerRef.current) return;
-        const color = Cesium.Color.LIGHTGRAY.withAlpha(0.7);
+        const color = Color.LIGHTGRAY.withAlpha(0.7);
         mainViewerRef.current.entities.add({
-          position: Cesium.Cartesian3.fromDegrees(
+          position: Cartesian3.fromDegrees(
             loc.position.longitude,
             loc.position.latitude
           ), // no height argument for ground clamping
           point: {
             pixelSize: 50,
             color,
-            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+            heightReference: HeightReference.CLAMP_TO_GROUND,
             // disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
         });
@@ -71,14 +74,14 @@ export function useLayers(
         mainViewerRef.current.entities.add({
           polyline: {
             positions: locations.map((loc: any) =>
-              Cesium.Cartesian3.fromDegrees(
+              Cartesian3.fromDegrees(
                 loc.position.longitude,
                 loc.position.latitude,
                 loc.position.height
               )
             ),
             width: 4,
-            material: Cesium.Color.DODGERBLUE.withAlpha(0.8),
+            material: Color.DODGERBLUE.withAlpha(0.8),
             clampToGround: false,
           },
         });

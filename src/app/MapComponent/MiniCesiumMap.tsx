@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { Viewer, Ion, createWorldTerrainAsync, createOsmBuildingsAsync } from "cesium";
+import { Viewer, Ion, createOsmBuildingsAsync, createWorldTerrainAsync } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 
-interface MiniCesium3DViewProps {
+interface MiniCesiumMapProps {
   miniVisible?: boolean;
 }
 
-const MiniCesium3DView: React.FC<MiniCesium3DViewProps> = ({
+const MiniCesiumMap: React.FC<MiniCesiumMapProps> = ({
   miniVisible = true,
 }) => {
   const { miniViewerRef } = useCesiumContext();
@@ -30,18 +30,24 @@ const MiniCesium3DView: React.FC<MiniCesium3DViewProps> = ({
         baseLayerPicker: false,
         sceneModePicker: false,
         vrButton: false,
-        navigationInstructionsInitiallyVisible: false,
+        navigationInstructionsInitiallyVisible: true,
         scene3DOnly: true,
         shouldAnimate: false,
       });
+      // Add terrain back to mini map
       const terrainProvider = await createWorldTerrainAsync();
       miniViewerRef.current.terrainProvider = terrainProvider;
-      const osmBuildings = await createOsmBuildingsAsync();
-      miniViewerRef.current.scene.primitives.add(osmBuildings);
-      // miniViewerRef.current.scene.screenSpaceCameraController.enableRotate = false;
+      // Add OSM buildings
+      createOsmBuildingsAsync().then((osmBuildings: any) => {
+        if (miniViewerRef.current) {
+          miniViewerRef.current.scene.primitives.add(osmBuildings);
+        }
+      });
+      // // Enable 3D navigation controls as needed
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableRotate = true;
       // miniViewerRef.current.scene.screenSpaceCameraController.enableTranslate = false;
-      // miniViewerRef.current.scene.screenSpaceCameraController.enableZoom = false;
-      // miniViewerRef.current.scene.screenSpaceCameraController.enableTilt = false;
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableZoom = true;
+      // miniViewerRef.current.scene.screenSpaceCameraController.enableTilt = true;
       // miniViewerRef.current.scene.screenSpaceCameraController.enableLook = false;
     }
     setupMiniMap();
@@ -74,4 +80,4 @@ const MiniCesium3DView: React.FC<MiniCesium3DViewProps> = ({
   );
 };
 
-export default MiniCesium3DView;
+export default MiniCesiumMap;

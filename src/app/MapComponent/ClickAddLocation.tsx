@@ -1,7 +1,12 @@
-import { Viewer } from "cesium";
 import { MutableRefObject } from "react";
 import { useMapStore } from "../Context/mapStore";
-import * as Cesium from "cesium";
+import {
+  ScreenSpaceEventHandler,
+  Ellipsoid,
+  Math,
+  Viewer,
+  ScreenSpaceEventType,
+} from "cesium";
 
 // Utility function (NOT a hook) to manage Cesium map click handler for adding locations
 export function clickHandler(
@@ -10,7 +15,9 @@ export function clickHandler(
 ) {
   if (!mainViewerRef.current) return;
   // Remove any previous handler to avoid duplicates
-  mainViewerRef.current.screenSpaceEventHandler.removeInputAction(Cesium.ScreenSpaceEventType.LEFT_CLICK);
+  mainViewerRef.current.screenSpaceEventHandler.removeInputAction(
+    ScreenSpaceEventType.LEFT_CLICK
+  );
   // if (!drawing) return;
   mainViewerRef.current.screenSpaceEventHandler.setInputAction(
     (click: { position: any }) => {
@@ -25,14 +32,18 @@ export function clickHandler(
         pickedObject.id.properties.locationIndex !== undefined
       ) {
         // Start drag
-        let handler = new Cesium.ScreenSpaceEventHandler(mainViewerRef.current.scene.canvas);
+        let handler = new ScreenSpaceEventHandler(
+          mainViewerRef.current.scene.canvas
+        );
         handler.setInputAction((move: { endPosition: any }) => {
           if (!mainViewerRef.current) return;
-          const newPos = mainViewerRef.current.scene.pickPosition(move.endPosition);
+          const newPos = mainViewerRef.current.scene.pickPosition(
+            move.endPosition
+          );
           if (!newPos) return;
-          const carto = Cesium.Ellipsoid.WGS84.cartesianToCartographic(newPos);
-          const longitude = Cesium.Math.toDegrees(carto.longitude);
-          const latitude = Cesium.Math.toDegrees(carto.latitude);
+          const carto = Ellipsoid.WGS84.cartesianToCartographic(newPos);
+          const longitude = Math.toDegrees(carto.longitude);
+          const latitude = Math.toDegrees(carto.latitude);
           // Update the location in the store
           const idx = pickedObject.id.properties.locationIndex.getValue();
           const locations = useMapStore.getState().location.slice();
@@ -47,21 +58,24 @@ export function clickHandler(
             };
             useMapStore.getState().setLocations(locations);
           }
-        }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+        }, ScreenSpaceEventType.MOUSE_MOVE);
         handler.setInputAction(() => {
           handler.destroy();
-        }, Cesium.ScreenSpaceEventType.LEFT_UP);
+        }, ScreenSpaceEventType.LEFT_UP);
         return;
       }
       // Otherwise, add new point as before
-      const pickedPosition = mainViewerRef.current.scene.pickPosition(click.position);
+      const pickedPosition = mainViewerRef.current.scene.pickPosition(
+        click.position
+      );
       if (!pickedPosition) return;
-      const cartographic = Cesium.Ellipsoid.WGS84.cartesianToCartographic(pickedPosition);
-      const longitude = Cesium.Math.toDegrees(cartographic.longitude);
-      const latitude = Cesium.Math.toDegrees(cartographic.latitude);
+      const cartographic =
+        Ellipsoid.WGS84.cartesianToCartographic(pickedPosition);
+      const longitude = Math.toDegrees(cartographic.longitude);
+      const latitude = Math.toDegrees(cartographic.latitude);
       const height = 50; // Always set height to 50 meters above ground
       useMapStore.getState().addLocation(longitude, latitude, height);
     },
-    Cesium.ScreenSpaceEventType.LEFT_CLICK
+    ScreenSpaceEventType.LEFT_CLICK
   );
 }

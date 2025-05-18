@@ -5,16 +5,13 @@ import { Viewer, Ion, createWorldTerrainAsync, createOsmBuildingsAsync, Cartesia
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { useLayers } from "@/app/MapComponent/useLayers";
 import { clickHandler } from "@/app/MapComponent/ClickAddLocation";
-import { syncMiniMapCamera } from "@/app/MapComponent/syncMiniMapCamera";
+import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
+import { useUIContext } from "../Context/UIContext";
 import "antd/dist/reset.css";
-interface MainCesiumMapProps {
-  drawing: boolean;
-}
-
-export default function MainCesiumMap({ drawing }: MainCesiumMapProps) {
+export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
-
+  const { drawing } = useUIContext();
   useEffect(() => {
     async function setupMainMap() {
       (window as any).CESIUM_BASE_URL = "/Cesium";
@@ -36,25 +33,23 @@ export default function MainCesiumMap({ drawing }: MainCesiumMapProps) {
         scene3DOnly: false,
         shouldAnimate: false,
       });
-      const terrainProvider = await createWorldTerrainAsync();
-      mainViewerRef.current.terrainProvider = terrainProvider;
-      const osmBuildings = await createOsmBuildingsAsync();
-      mainViewerRef.current.scene.primitives.add(osmBuildings);
       setTimeout(() => {
-        if (!mainViewerRef.current) return;
-        mainViewerRef.current.camera.flyTo({
-          destination: Cartesian3.fromDegrees(139.6917, 35.6895, 500),
-          duration: 2,
+        mainViewerRef.current!.camera.setView({
+          destination: Cartesian3.fromDegrees(55.27442976049689, 25.228227202256033, 200), // Burj Khalifa
           orientation: {
             heading: CesiumMath.toRadians(175.0),
             pitch: CesiumMath.toRadians(-20.0),
             roll: 0.0,
           },
         });
-      }, 500);
-      syncMiniMapCamera(mainViewerRef, miniViewerRef);
-      useLayers(mainViewerRef);
+      }, 100);
+      const terrainProvider = await createWorldTerrainAsync();
+      mainViewerRef.current.terrainProvider = terrainProvider;
+      const osmBuildings = await createOsmBuildingsAsync();
+      mainViewerRef.current.scene.primitives.add(osmBuildings);
       clickHandler(mainViewerRef, drawing);
+      useLayers(mainViewerRef);
+      syncMiniMapCamera(mainViewerRef, miniViewerRef);
     }
     setupMainMap();
     return () => {

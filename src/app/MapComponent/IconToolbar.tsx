@@ -5,6 +5,7 @@ import {
   XMarkIcon,
   CubeIcon,
 } from "@heroicons/react/24/outline";
+import { useUIContext } from "@/app/Context/UIContext";
 
 interface IconButtonProps {
   icon: React.ReactNode;
@@ -36,33 +37,28 @@ export function IconButton({
   );
 }
 
-export function IconToolbar({
-  visible,
-  setVisible,
-  drawing,
-  setDrawing,
-  miniVisible,
-  setMiniVisible,
-}: {
-  visible: boolean;
-  setVisible: (v: boolean) => void;
-  drawing: boolean;
-  setDrawing: (v: boolean) => void;
-  miniVisible: boolean;
-  setMiniVisible: (v: boolean) => void;
-}) {
+export function IconToolbar() {
+  const {
+    locationTableVisible,
+    setLocationTableVisible,
+    drawing,
+    setDrawing,
+    miniVisible,
+    setMiniVisible,
+  } = useUIContext();
+
   return (
     <div className="absolute top-12 right-2 z-30 flex flex-col gap-3">
       <IconButton
         icon={
-          visible ? (
+          locationTableVisible ? (
             <EyeSlashIcon className="w-7 h-7" />
           ) : (
             <EyeIcon className="w-7 h-7" />
           )
         }
-        onClick={() => setVisible(!visible)}
-        title={visible ? "Hide Locations" : "Show Locations"}
+        onClick={() => setLocationTableVisible(!locationTableVisible)}
+        title={locationTableVisible ? "Hide Locations" : "Show Locations"}
       />
       <IconButton
         icon={

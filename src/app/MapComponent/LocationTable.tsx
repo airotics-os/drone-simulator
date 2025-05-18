@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useMapStore } from "@/app/Context/mapStore";
+import { useUIContext } from "@/app/Context/UIContext";
 import { TrashIcon } from "@heroicons/react/24/outline";
 
-export default function LocationTable({ visible = true }: { visible?: boolean }) {
+export default function LocationTable() {
+  const { locationTableVisible } = useUIContext();
   const locations = useMapStore((state) => state.location);
   const setLocations = useMapStore((state: any) => state.setLocations);
   const [data, setData] = useState<any[]>([]);
@@ -52,7 +54,7 @@ export default function LocationTable({ visible = true }: { visible?: boolean })
     );
   };
 
-  if (!visible) return null;
+  if (!locationTableVisible) return null;
 
   return (
     <div className="absolute top-2 left-2 z-10 bg-gray-900 h-[50vh] w-[250px] overflow-auto p-1 border border-gray-800 rounded shadow-md text-[10px] flex flex-col">
