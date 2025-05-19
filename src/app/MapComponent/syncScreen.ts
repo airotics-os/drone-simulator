@@ -31,7 +31,7 @@ export function syncMiniMapCamera(
       destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, 50),
       orientation: {
         heading: camera.heading,
-        pitch: Math.toRadians(-20.0),
+        pitch: Math.toRadians(-45.0), // 45 degree angle from the screen
         roll: camera.roll,
       },
     });

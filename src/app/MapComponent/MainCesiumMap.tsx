@@ -8,14 +8,15 @@ import {
   createOsmBuildingsAsync,
   Cartesian3,
   Math,
+  UrlTemplateImageryProvider,
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { addLayers } from "@/app/MapComponent/addLayers";
 import { clickHandler } from "@/app/MapComponent/ClickHandler";
 import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
 import { useUIContext } from "../Context/UIContext";
 import "antd/dist/reset.css";
 import { useSelectionStore } from "../Context/mapStore";
+import { AddLayersWithSnackbar } from "@/app/MapComponent/addLayers";
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
@@ -51,27 +52,30 @@ export default function MainCesiumMap() {
           destination: Cartesian3.fromDegrees(
             55.27513691858601,
             25.22869214970458,
-            200
+            1000
           ), // Dubai
           orientation: {
-            heading: Math.toRadians(175.0),
-            pitch: Math.toRadians(-20.0),
+            heading: 0,
+            pitch: -Math.PI / 2, // 2D view: pitch straight down
             roll: 0.0,
           },
         });
       }, 100);
 
       mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
-      // // Set initial imagery provider
+      // Set CartoDB Dark Matter (blue/dark) basemap imagery provider
       // mainViewerRef.current.imageryLayers.removeAll();
       // mainViewerRef.current.imageryLayers.addImageryProvider(
-      //   new OpenStreetMapImageryProvider({ url: "https://a.tile.openstreetmap.org/" })
+      //   new UrlTemplateImageryProvider({
+      //     url: "https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
+      //     maximumLevel: 19,
+      //   })
       // );
       mainViewerRef.current.scene.primitives.add(
         await createOsmBuildingsAsync()
       );
-      addLayers(mainViewerRef);
-      syncMiniMapCamera(mainViewerRef, miniViewerRef);
+      // Remove addLayers(mainViewerRef); if not used
+      syncMiniMapCamera(mainViewerRef, miniViewerRef); // Disabled to allow mini map interaction
     }
     setupMainMap();
     return () => {
@@ -122,6 +126,7 @@ export default function MainCesiumMap() {
         ref={cesiumContainerRef}
         style={{ width: "100vw", height: "100vh" }}
       />
+      <AddLayersWithSnackbar mainViewerRef={mainViewerRef} />
     </ConfigProvider>
   );
 }

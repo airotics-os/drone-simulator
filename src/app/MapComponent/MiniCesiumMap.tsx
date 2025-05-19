@@ -8,7 +8,7 @@ import {
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { useUIContext } from "@/app/Context/UIContext";
-import { addLayers } from "./addLayers";
+import { AddLayersWithSnackbar } from "./addLayers";
 
 const MiniCesiumMap = ({}) => {
   const { miniViewerRef } = useCesiumContext();
@@ -49,8 +49,10 @@ const MiniCesiumMap = ({}) => {
       osmBuildings.immediatelyLoadDesiredLevelOfDetail = true;
       miniViewerRef.current.scene.primitives.add(osmBuildings);
       miniViewerRef.current.scene.requestRender();
-
-      addLayers(miniViewerRef);
+      miniViewerRef.current.scene.screenSpaceCameraController.enableZoom = true;
+      miniViewerRef.current.scene.screenSpaceCameraController.enableTilt = true;
+      miniViewerRef.current.scene.screenSpaceCameraController.enableRotate = true;
+      miniViewerRef.current.scene.screenSpaceCameraController.enableLook = true;
     }
     setupMiniMap();
     return () => {
@@ -66,20 +68,26 @@ const MiniCesiumMap = ({}) => {
   }, []);
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        bottom: 0,
-        right: 0,
-        width: 500,
-        height: 350,
-        border: "1px solid #fff",
-        zIndex: 1,
-        display: miniVisible ? "block" : "none",
-      }}
-    >
-      <div ref={cesiumContainerRef} style={{ width: "100%", height: "100%" }} />
-    </div>
+    <>
+      <div
+        style={{
+          position: "absolute",
+          bottom: 0,
+          right: 0,
+          width: 500,
+          height: 350,
+          border: "1px solid #000000",
+          zIndex: 1,
+          display: miniVisible ? "block" : "none",
+        }}
+      >
+        <div
+          ref={cesiumContainerRef}
+          style={{ width: "100%", height: "100%" }}
+        />
+      </div>
+      <AddLayersWithSnackbar mainViewerRef={miniViewerRef} />
+    </>
   );
 };
 
