@@ -71,9 +71,9 @@ export default function MainCesiumMap() {
       //     maximumLevel: 19,
       //   })
       // );
-      mainViewerRef.current.scene.primitives.add(
-        await createOsmBuildingsAsync()
-      );
+      // mainViewerRef.current.scene.primitives.add(
+      //   await createOsmBuildingsAsync()
+      // );
       // Remove addLayers(mainViewerRef); if not used
       syncMiniMapCamera(mainViewerRef, miniViewerRef); // Disabled to allow mini map interaction
     }
