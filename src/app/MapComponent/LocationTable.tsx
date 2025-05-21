@@ -5,17 +5,18 @@ import { useSelectionStore } from "@/app/Context/mapStore";
 import { TrashIcon } from "@heroicons/react/24/outline";
 
 
+
 function exportToCSV(stations: any[]) {
   // Header row
   let confirmDownload = false;
   let csvData = "data:text/csv;charset=utf-8,\uFEFF";
   csvData += "Station ID,Station Name,Longitude,Latitude,Height,Waypoint Group ID,Waypoint Group Name,Waypoint ID,Waypoint Name,Waypoint Longitude,Waypoint Latitude,Waypoint Height\n";
 
-  stations.forEach((station) => {
+  stations.forEach((station,idx) => {
     const { id: stationId, name: stationName, location, waypointsGroup } = station;
     const { longitude: stationLong, latitude: stationLat, height: stationHeight } = location;
 
-    waypointsGroup.forEach((group: any) => {
+    waypointsGroup.forEach((group: any, idx: number) => {
       const { id: groupId, name: groupName, waypoint } = group;
 
       waypoint.forEach((wp: any, idx: number) => {
@@ -26,7 +27,7 @@ function exportToCSV(stations: any[]) {
           height: wpHeight,
         } = wp;
 
-        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},${groupWaypointsId || ""},,${wpLong},${wpLat},${wpHeight}\n`;
+        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},${groupWaypointsId || ""},${`wp-${idx}`},${wpLong},${wpLat},${wpHeight}\n`;
       });
     });
   });
@@ -35,22 +36,113 @@ function exportToCSV(stations: any[]) {
   console.log(csvData)
   const encodedUri = encodeURI(csvData);
   console.log("Download URL:", encodedUri);
-  confirmDownload = confirm("Download CSV?") ;
+  confirmDownload = confirm("Download CSV?");
 
-  if(confirmDownload) {
+  if (confirmDownload) {
     window.open(encodedUri, "_blank");
   }
 }
 
-function uploadCSV() {
-  
+function uploadCSV(): Promise<any[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".csv";
+
+    input.onchange = (event: any) => {
+      const file = event.target.files[0];
+      if (!file) {
+        reject("No file selected"); // ✅ ensure rejection
+        return;
+      }
+
+      const reader = new FileReader();
+
+      reader.onload = (e) => {
+        const csvText = e.target?.result as string;
+        const lines = csvText.split(/\r?\n/).filter(line => line.trim() !== "");
+        const headers = lines[0].split(",");
+
+        const rows = lines.slice(1).map(line => {
+          const values = line.split(",");
+          return headers.reduce((obj, key, i) => {
+            obj[key.trim()] = values[i]?.trim();
+            return obj;
+          }, {} as Record<string, string>);
+        });
+
+        const stationMap = new Map<number, any>();
+
+        rows.forEach(row => {
+          const stationId = Number(row["Station ID"]);
+          const groupId = Number(row["Waypoint Group ID"]);
+
+          if (!stationMap.has(stationId)) {
+            stationMap.set(stationId, {
+              id: stationId,
+              name: row["Station Name"],
+              location: {
+                longitude: parseFloat(row["Longitude"]),
+                latitude: parseFloat(row["Latitude"]),
+                height: parseFloat(row["Height"]),
+              },
+              waypointsGroup: []
+            });
+          }
+
+          const station = stationMap.get(stationId);
+          let group = station.waypointsGroup.find((g: any) => g.id === groupId);
+
+          if (!group) {
+            group = {
+              id: groupId,
+              name: row["Waypoint Group Name"],
+              waypoint: []
+            };
+            station.waypointsGroup.push(group);
+          }
+
+          if (row["Waypoint Longitude"]) {
+            group.waypoint.push({
+              groupWaypointsId: Number(row["Waypoint ID"]),
+              longitude: parseFloat(row["Waypoint Longitude"]),
+              latitude: parseFloat(row["Waypoint Latitude"]),
+              height: parseFloat(row["Waypoint Height"])
+            });
+          }
+        });
+
+        const result = Array.from(stationMap.values());
+        resolve(result); // ✅ Promise fulfilled
+      };
+
+      reader.onerror = (err) => {
+        reject(err); // ✅ Handle read errors
+      };
+
+      reader.readAsText(file, "utf-8");
+    };
+
+    input.click();
+  });
 }
+
+async function handleUploadCSV(setStations:any) {
+  try {
+    const stations = await uploadCSV()
+    setStations(stations)
+  } catch (error) {
+    console.error("Error uploading CSV:", error);
+  }
+}
+
 
 export default function LocationTable() {
   const { locationTableVisible } = useUIContext();
   const stations = useMapStore((state) => state.station);
   const updateStation = useMapStore((state) => state.updateStation);
   const deleteStation = useMapStore((state) => state.deleteStation);
+  const setStations = useMapStore((state) => state.setStations);
   const updateWaypoint = useMapStore((state) => state.updateWaypoint);
   const deleteWaypoint = useMapStore((state) => state.deleteWaypoint);
   const addWaypointsGroup = useMapStore((state) => state.addWaypointsGroup);
@@ -80,6 +172,14 @@ export default function LocationTable() {
             onClick={() => exportToCSV(stations)}
           >
             <div className="text-white">Export as CSV</div>
+          </button>
+          <button
+            className="ml-auto p-0.5 rounded hover:border hover:border-white"
+            onClick={() => {
+              handleUploadCSV(setStations)
+            }}
+          >
+            <div className="text-white">Upload CSV</div>
           </button>
         </div>
       </h3>
@@ -136,9 +236,8 @@ export default function LocationTable() {
         {stations.map((station) => (
           <div
             key={station.id}
-            className={`mb-2 border-b border-gray-700 pb-2 ${
-              selectedStationId === station.id ? "bg-gray-800/60" : ""
-            }`}
+            className={`mb-2 border-b border-gray-700 pb-2 ${selectedStationId === station.id ? "bg-gray-800/60" : ""
+              }`}
           >
             <div className="flex items-center mb-1">
               <span className="font-bold text-gray-200 mr-2">
@@ -219,9 +318,8 @@ export default function LocationTable() {
             {(station.waypointsGroup || []).map((group, groupIdx) => (
               <div
                 key={group.id}
-                className={`mb-1 ml-2 border-l-2 border-gray-700 pl-2 ${
-                  selectedWaypointsGroupId === group.id ? "bg-green-900/30" : ""
-                }`}
+                className={`mb-1 ml-2 border-l-2 border-gray-700 pl-2 ${selectedWaypointsGroupId === group.id ? "bg-green-900/30" : ""
+                  }`}
                 onClick={() => {
                   setSelectedStationId(station.id);
                   setSelectedWaypointsGroupId(group.id);
