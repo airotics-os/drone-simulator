@@ -54,24 +54,32 @@ export function AddLayersWithSnackbar({
             position: Cartesian3.fromDegrees(
               station.location.longitude,
               station.location.latitude,
-              station.location.height
+              station.location.height || 0
             ),
-            billboard: {
-              image: createStationElement(station.name),
-              verticalOrigin: VerticalOrigin.BOTTOM,
-              disableDepthTestDistance: Number.POSITIVE_INFINITY, // Always show on top
+            ellipse: {
+              semiMajorAxis: 50.0, // 50 meters radius
+              semiMinorAxis: 50.0, // 50 meters radius
+              material: Color.WHITE.withAlpha(0.7),
+              outline: true,
+              outlineColor: Color.LIME,
               heightReference: HeightReference.CLAMP_TO_GROUND,
-              scale: 1.0,
+              zIndex: 1,
             },
-            // label: {
-            //   text: station.name,
-            //   font: "bold 16px sans-serif",
-            //   fillColor: Color.LIME,
-            //   pixelOffset: new Cartesian2(0, -30),
-            //   heightReference: HeightReference.NONE,
-            //   showBackground: true,
-            //   backgroundColor: Color.BLACK.withAlpha(0.7),
+            // billboard: {
+            //   image: createStationElement(station.name),
+            //   verticalOrigin: VerticalOrigin.BOTTOM,
+            //   disableDepthTestDistance: Number.POSITIVE_INFINITY, // Always show on top
+            //   heightReference: HeightReference.CLAMP_TO_GROUND,
+            //   scale: 1.0,
             // },
+            label: {
+              text: station.name,
+              font: "bold 16px sans-serif",
+              fillColor: Color.BLACK,
+              pixelOffset: new Cartesian2(0, -3),
+              heightReference: HeightReference.CLAMP_TO_GROUND,
+
+            },
           });
           // Draw all waypoints from all groups for this station
           (station.waypointsGroup || []).forEach((group, groupIdx) => {
@@ -508,8 +516,9 @@ export function AddLayersWithSnackbar({
                           ),
                           material: Color.RED.withAlpha(0.8),
                         },
-                        id: `dynamic-collision-${dronePaths[i].id}-${dronePaths[j].id
-                          }-${JulianDate.toIso8601(t)}`,
+                        id: `dynamic-collision-${dronePaths[i].id}-${
+                          dronePaths[j].id
+                        }-${JulianDate.toIso8601(t)}`,
                       });
                       if (!collisionAlerted) {
                         setCollisionAlerted(true);
@@ -582,12 +591,12 @@ function getGroupColor(groupId: number) {
 // Add this function to create the HTML element
 function createStationElement(name: string) {
   // Create a canvas element
-  const canvas = document.createElement('canvas');
+  const canvas = document.createElement("canvas");
   canvas.width = 100;
   canvas.height = 100;
-  
+
   // Get the context and draw on it
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext("2d");
   if (context) {
     context.beginPath();
     context.moveTo(50, 90);
@@ -596,19 +605,19 @@ function createStationElement(name: string) {
     context.lineTo(25, 20);
     context.lineTo(25, 60);
     context.closePath();
-    
-    context.fillStyle = 'rgba(180, 50, 200, 0.7)'; // Purple with transparency
+
+    context.fillStyle = "rgba(180, 50, 200, 0.7)"; // Purple with transparency
     context.fill();
-    context.strokeStyle = 'rgb(180, 50, 200)';     // Purple outline
+    context.strokeStyle = "rgb(180, 50, 200)"; // Purple outline
     context.lineWidth = 2;
     context.stroke();
-    
+
     // Add text in the middle
-    context.fillStyle = 'white';
-    context.textAlign = 'center';
-    context.font = 'bold 14px Arial';
+    context.fillStyle = "white";
+    context.textAlign = "center";
+    context.font = "bold 14px Arial";
     context.fillText(name, 50, 55);
   }
-  
+
   return canvas;
 }
