@@ -4,6 +4,48 @@ import { useUIContext } from "@/app/Context/UIContext";
 import { useSelectionStore } from "@/app/Context/mapStore";
 import { TrashIcon } from "@heroicons/react/24/outline";
 
+
+function exportToCSV(stations: any[]) {
+  // Header row
+  let confirmDownload = false;
+  let csvData = "data:text/csv;charset=utf-8,\uFEFF";
+  csvData += "Station ID,Station Name,Longitude,Latitude,Height,Waypoint Group ID,Waypoint Group Name,Waypoint ID,Waypoint Name,Waypoint Longitude,Waypoint Latitude,Waypoint Height\n";
+
+  stations.forEach((station) => {
+    const { id: stationId, name: stationName, location, waypointsGroup } = station;
+    const { longitude: stationLong, latitude: stationLat, height: stationHeight } = location;
+
+    waypointsGroup.forEach((group: any) => {
+      const { id: groupId, name: groupName, waypoint } = group;
+
+      waypoint.forEach((wp: any, idx: number) => {
+        const {
+          groupWaypointsId = "", // May not exist in some entries
+          longitude: wpLong,
+          latitude: wpLat,
+          height: wpHeight,
+        } = wp;
+
+        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},${groupWaypointsId || ""},,${wpLong},${wpLat},${wpHeight}\n`;
+      });
+    });
+  });
+
+  // Trigger CSV download
+  console.log(csvData)
+  const encodedUri = encodeURI(csvData);
+  console.log("Download URL:", encodedUri);
+  confirmDownload = confirm("Download CSV?") ;
+
+  if(confirmDownload) {
+    window.open(encodedUri, "_blank");
+  }
+}
+
+function uploadCSV() {
+  
+}
+
 export default function LocationTable() {
   const { locationTableVisible } = useUIContext();
   const stations = useMapStore((state) => state.station);
@@ -27,10 +69,19 @@ export default function LocationTable() {
 
   if (!locationTableVisible) return null;
 
+
   return (
     <div className="absolute top-2 left-2 z-10 bg-gray-900 h-[60vh] w-[400px] overflow-auto p-2 border border-gray-800 rounded shadow-md text-[11px] flex flex-col">
-      <h3 className="text-[12px] font-semibold mb-2 text-gray-100">
-        Stations & Waypoints
+      <h3 className="text-[12px] font-semibold mb-2">
+        <div className="flex items-center justify-between">
+          <span>Stations & Waypoints</span>
+          <button
+            className="ml-auto p-0.5 rounded hover:border hover:border-white"
+            onClick={() => exportToCSV(stations)}
+          >
+            <div className="text-white">Export as CSV</div>
+          </button>
+        </div>
       </h3>
       <div className="flex flex-col gap-2">
         {/* Station selection dropdown */}

@@ -50,8 +50,8 @@ export default function MainCesiumMap() {
       setTimeout(() => {
         mainViewerRef.current!.camera.setView({
           destination: Cartesian3.fromDegrees(
-            55.27513691858601,
-            25.22869214970458,
+            129.1147374,
+            35.5494627,
             1000
           ), // Dubai
           orientation: {
@@ -71,9 +71,9 @@ export default function MainCesiumMap() {
       //     maximumLevel: 19,
       //   })
       // );
-      // mainViewerRef.current.scene.primitives.add(
-      //   await createOsmBuildingsAsync()
-      // );
+      mainViewerRef.current.scene.primitives.add(
+        await createOsmBuildingsAsync()
+      );
       // Remove addLayers(mainViewerRef); if not used
       syncMiniMapCamera(mainViewerRef, miniViewerRef); // Disabled to allow mini map interaction
     }
