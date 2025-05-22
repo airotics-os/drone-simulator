@@ -267,14 +267,14 @@ export function AddLayers({
               let prev = {
                 longitude: station.location.longitude,
                 latitude: station.location.latitude,
-                height: station.location.height,
+                height: stationPointHeight + station.location.height,
               };
               let prevTime = start.clone();
               // Add initial sample at station position
               const stationCart = Cartesian3.fromDegrees(
                 station.location.longitude,
                 station.location.latitude,
-                station.location.height
+                stationPointHeight + station.location.height
               );
               property.addSample(start, stationCart);
               group.waypoint.forEach((wp, idx) => {

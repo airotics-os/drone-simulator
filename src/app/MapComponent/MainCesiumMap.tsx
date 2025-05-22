@@ -2,13 +2,12 @@
 import { ConfigProvider } from "antd";
 import { useEffect, useRef, useState } from "react";
 import {
-  Viewer,
   Ion,
+  Math,
+  Viewer,
+  Cartesian3,
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
-  Cartesian3,
-  Math,
-  UrlTemplateImageryProvider,
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { clickHandler } from "@/app/MapComponent/clickHandler";
