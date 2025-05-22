@@ -1,6 +1,6 @@
 "use client";
 import { ConfigProvider } from "antd";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Viewer,
   Ion,
@@ -11,16 +11,17 @@ import {
   UrlTemplateImageryProvider,
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { clickHandler } from "@/app/MapComponent/ClickHandler";
+import { clickHandler } from "@/app/MapComponent/clickHandler";
 import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
-import { useUIContext } from "../Context/UIContext";
+import { useUIContext } from "@/app/Context/UIContext";
 import "antd/dist/reset.css";
-import { useSelectionStore } from "../Context/mapStore";
-import { AddLayersWithSnackbar } from "@/app/MapComponent/addLayers";
+import { useSelectionStore } from "@/app/Context/mapStore";
+import { AddLayers } from "@/app/MapComponent/addLayers";
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
   const { selectedStationId, selectedWaypointsGroupId } = useSelectionStore();
+  const [viewerReady, setViewerReady] = useState(false);
 
   const { drawing } = useUIContext();
   useEffect(() => {
@@ -49,11 +50,7 @@ export default function MainCesiumMap() {
       );
       setTimeout(() => {
         mainViewerRef.current!.camera.setView({
-          destination: Cartesian3.fromDegrees(
-            129.1147374,
-            35.5494627,
-            1000
-          ), // Dubai
+          destination: Cartesian3.fromDegrees(129.1147374, 35.5494627, 1000), // Dubai
           orientation: {
             heading: 0,
             pitch: -Math.PI / 2, // 2D view: pitch straight down
@@ -76,12 +73,16 @@ export default function MainCesiumMap() {
       );
       // Remove addLayers(mainViewerRef); if not used
       syncMiniMapCamera(mainViewerRef, miniViewerRef); // Disabled to allow mini map interaction
+      
+      // Set viewer ready state to trigger AddLayers rendering
+      setViewerReady(true);
     }
     setupMainMap();
     return () => {
       if (mainViewerRef.current) {
         mainViewerRef.current.destroy();
       }
+      setViewerReady(false);
     };
   }, [miniViewerRef, mainViewerRef]);
 
@@ -126,7 +127,7 @@ export default function MainCesiumMap() {
         ref={cesiumContainerRef}
         style={{ width: "100vw", height: "100vh" }}
       />
-      <AddLayersWithSnackbar mainViewerRef={mainViewerRef} />
+      {viewerReady && <AddLayers viewerRef={mainViewerRef} />}
     </ConfigProvider>
   );
 }

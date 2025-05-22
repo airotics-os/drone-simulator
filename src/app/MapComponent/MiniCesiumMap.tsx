@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Viewer,
   Ion,
@@ -8,12 +8,13 @@ import {
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { useUIContext } from "@/app/Context/UIContext";
-import { AddLayersWithSnackbar } from "./addLayers";
+import { AddLayers } from "./addLayers";
 
 const MiniCesiumMap = ({}) => {
   const { miniViewerRef } = useCesiumContext();
   const { miniVisible } = useUIContext();
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
+  const [viewerReady, setViewerReady] = useState(false);
 
   useEffect(() => {
     async function setupMiniMap() {
@@ -51,8 +52,12 @@ const MiniCesiumMap = ({}) => {
       miniViewerRef.current.scene.requestRender();
       miniViewerRef.current.scene.screenSpaceCameraController.enableZoom = true;
       miniViewerRef.current.scene.screenSpaceCameraController.enableTilt = true;
-      miniViewerRef.current.scene.screenSpaceCameraController.enableRotate = true;
+      miniViewerRef.current.scene.screenSpaceCameraController.enableRotate =
+        true;
       miniViewerRef.current.scene.screenSpaceCameraController.enableLook = true;
+      
+      // Set viewer ready state to trigger AddLayers rendering
+      setViewerReady(true);
     }
     setupMiniMap();
     return () => {
@@ -64,6 +69,7 @@ const MiniCesiumMap = ({}) => {
         }
         miniViewerRef.current = null;
       }
+      setViewerReady(false);
     };
   }, []);
 
@@ -85,8 +91,8 @@ const MiniCesiumMap = ({}) => {
           ref={cesiumContainerRef}
           style={{ width: "100%", height: "100%" }}
         />
+        {viewerReady && <AddLayers viewerRef={miniViewerRef} />}
       </div>
-      <AddLayersWithSnackbar mainViewerRef={miniViewerRef} />
     </>
   );
 };

@@ -1,5 +1,4 @@
 import { MutableRefObject } from "react";
-import { useMapStore } from "../Context/mapStore";
 import {
   ScreenSpaceEventHandler,
   Ellipsoid,
@@ -7,8 +6,7 @@ import {
   Viewer,
   ScreenSpaceEventType,
 } from "cesium";
-import React from "react";
-import { useSelectionStore } from "../Context/mapStore";
+import { useMapStore, useSelectionStore } from "@/app/Context/mapStore";
 
 export async function clickHandler(
   mainViewerRef: MutableRefObject<Viewer | null>,

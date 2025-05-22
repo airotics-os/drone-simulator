@@ -4,8 +4,6 @@ import { useUIContext } from "@/app/Context/UIContext";
 import { useSelectionStore } from "@/app/Context/mapStore";
 import { TrashIcon } from "@heroicons/react/24/outline";
 
-
-
 function exportToCSV(stations: any[]) {
   // Header row
   let confirmDownload = false;
@@ -33,13 +31,19 @@ function exportToCSV(stations: any[]) {
   });
 
   // Trigger CSV download
-  console.log(csvData)
+  // console.log(csvData)
   const encodedUri = encodeURI(csvData);
-  console.log("Download URL:", encodedUri);
+  // console.log("Download URL:", encodedUri);
   confirmDownload = confirm("Download CSV?");
 
   if (confirmDownload) {
-    window.open(encodedUri, "_blank");
+    // Use an anchor element to trigger download reliably
+    const link = document.createElement('a');
+    link.href = encodedUri;
+    link.download = 'drone-path.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   }
 }
 
