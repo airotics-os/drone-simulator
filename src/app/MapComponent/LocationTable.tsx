@@ -167,7 +167,7 @@ export default function LocationTable() {
 
 
   return (
-    <div className="absolute top-2 left-2 z-10 bg-gray-900 h-[60vh] w-[400px] overflow-auto p-2 border border-gray-800 rounded shadow-md text-[11px] flex flex-col">
+    <div className="absolute top-12 left-2 z-10 bg-gray-900 h-[60vh] w-[400px] overflow-auto p-2 border border-gray-800 rounded shadow-md text-[11px] flex flex-col">
       <h3 className="text-[12px] font-semibold mb-2">
         <div className="flex items-center justify-between">
           <span>Stations & Waypoints</span>
