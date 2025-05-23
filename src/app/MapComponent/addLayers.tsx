@@ -18,7 +18,6 @@ import {
   VelocityOrientationProperty,
   ClockRange,
 } from "cesium";
-import { message } from "antd";
 import { useMapStore } from "@/app/Context/mapStore";
 // Assign a color per group (simple hash to color)
 function getGroupColor(groupId: number) {
@@ -88,7 +87,7 @@ export function AddLayers({
     // console.log("Adding layers to map", viewerRef.current);
     if (!viewerRef.current) return;
     // Sync all points/labels/polylines from store to map
-    useMapStore.subscribe((state) => {
+    const unsubscribe = useMapStore.subscribe((state) => {
       clearEntities();
       const stations = state.station;
       console.log("Stations:", stations);
@@ -455,6 +454,9 @@ export function AddLayers({
         }
       }, ScreenSpaceEventType.LEFT_UP);
     }
+    return () => {
+      unsubscribe();
+    };
   }, [viewerRef.current]);
   return "";
 }
