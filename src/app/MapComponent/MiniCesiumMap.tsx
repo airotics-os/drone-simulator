@@ -8,7 +8,7 @@ import {
 } from "cesium";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { useUIContext } from "@/app/Context/UIContext";
-import { AddLayers } from "./addLayers";
+import { AddLayers } from "@/app/MapComponent/addLayers";
 
 const MiniCesiumMap = ({}) => {
   const { miniViewerRef } = useCesiumContext();

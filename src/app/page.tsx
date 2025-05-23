@@ -19,15 +19,21 @@ export default function Home() {
 
 function HomeContent() {
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+    <div
+      style={{
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        height: "100vh",
+        width: "100vw",
+      }}
+    >
       <TopNavbar />
-      <div style={{ display: "flex", flex: 1, marginTop: 44 }}>
+      <div style={{ position: "relative", display: "flex", marginTop: 44 }}>
         <LocationTable />
-        <div style={{ flex: 1, position: "relative" }}>
-          <IconToolbar />
-          <MainCesiumMap />
-          <MiniCesiumMap />
-        </div>
+        <IconToolbar />
+        <MainCesiumMap />
+        <MiniCesiumMap />
       </div>
     </div>
   );

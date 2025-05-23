@@ -9,13 +9,14 @@ import {
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
 } from "cesium";
+import { useUIContext } from "@/app/Context/UIContext";
+import { AddLayers } from "@/app/MapComponent/addLayers";
+import { useSelectionStore } from "@/app/Context/mapStore";
 import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { clickHandler } from "@/app/MapComponent/clickHandler";
 import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
-import { useUIContext } from "@/app/Context/UIContext";
 import "antd/dist/reset.css";
-import { useSelectionStore } from "@/app/Context/mapStore";
-import { AddLayers } from "@/app/MapComponent/addLayers";
+
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
@@ -72,7 +73,7 @@ export default function MainCesiumMap() {
       );
       // Remove addLayers(mainViewerRef); if not used
       syncMiniMapCamera(mainViewerRef, miniViewerRef); // Disabled to allow mini map interaction
-      
+
       // Set viewer ready state to trigger AddLayers rendering
       setViewerReady(true);
     }
@@ -124,7 +125,7 @@ export default function MainCesiumMap() {
     >
       <div
         ref={cesiumContainerRef}
-        style={{ width: "100vw", height: "100vh" }}
+        style={{ width: "100vw", height: "calc(100vh - 44px)" }}
       />
       {viewerReady && <AddLayers viewerRef={mainViewerRef} />}
     </ConfigProvider>
