@@ -369,6 +369,43 @@ export function AddLayers({
         });
       });
     });
+    // Check for collisions between all drones flying on the map, when they collide during the animation
+    // Show a notification if they hit each other, Use 50 cm buffer to each flying drone.
+    const checkCollisions = () => {
+      const drones = viewerRef.current!.entities.values.filter((entity) =>
+        entity.id?.startsWith("drone-")
+      );
+      // console.log("Drones:", drones);
+      for (let i = 0; i < drones.length; i++) {
+        for (let j = i + 1; j < drones.length; j++) {
+          const droneA = drones[i];
+          const droneB = drones[j];
+          if (
+            droneA.position &&
+            droneB.position &&
+            droneA.position.getValue() &&
+            droneB.position.getValue()
+          ) {
+            const distance = Cartesian3.distance(
+              droneA.position.getValue()!,
+              droneB.position.getValue()!
+            );
+            if (distance < 0.5) {
+              if (!collisionAlerted) {
+                alert("Collision detected between drones!");
+                setCollisionAlerted(true);
+              }
+            } else {
+              setCollisionAlerted(false);
+            }
+          }
+        }
+      }
+    };
+    if (viewerRef.current) {
+      viewerRef.current.scene.preRender.addEventListener(checkCollisions);
+    }
+
     // --- DRAG LOGIC ---
     // Only add drag handler once per map
     const canvas = viewerRef.current.scene.canvas as any;
@@ -454,8 +491,23 @@ export function AddLayers({
         }
       }, ScreenSpaceEventType.LEFT_UP);
     }
+    // Clean up event listeners on unmount
     return () => {
+      if (viewerRef.current) {
+        viewerRef.current.scene.preRender.removeEventListener(checkCollisions);
+      }
+      clearEntities();
       unsubscribe();
+      const canvas = viewerRef.current!.scene.canvas as any;
+      if (canvas._drawHandler) {
+        canvas._drawHandler.destroy();
+        canvas._drawHandler = undefined;
+      }
+      if (canvas._waypointDragHandler) {
+        canvas._waypointDragHandler.destroy();
+        canvas._waypointDragHandler = undefined;
+      }
+      setCollisionAlerted(false);
     };
   }, [viewerRef.current]);
   return "";
