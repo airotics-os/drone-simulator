@@ -4,6 +4,8 @@ export interface Location {
   longitude: number;
   latitude: number;
   height: number;
+  purpose?: "start" | "wp" | "dropoff" | "end";
+  fieldElevation?: number;
 }
 export interface WaypointsGroup {
   id: number;
@@ -90,7 +92,12 @@ export const useMapStore = create<MapStore>((set, get) => ({
                       ...wg,
                       waypoint: [
                         ...wg.waypoint,
-                        { ...waypoint, groupWaypointsId: groupId },
+                        {
+                          ...waypoint,
+                          groupWaypointsId: groupId,
+                          purpose: waypoint.purpose || "wp",
+                          fieldElevation: waypoint.fieldElevation ?? 0,
+                        },
                       ],
                     };
                   }
@@ -100,7 +107,14 @@ export const useMapStore = create<MapStore>((set, get) => ({
                   {
                     id: groupId ?? 1,
                     name: "Default",
-                    waypoint: [{ ...waypoint, groupWaypointsId: groupId ?? 1 }],
+                    waypoint: [
+                      {
+                        ...waypoint,
+                        groupWaypointsId: groupId ?? 1,
+                        purpose: waypoint.purpose || "wp",
+                        fieldElevation: waypoint.fieldElevation ?? 0,
+                      },
+                    ],
                   },
                 ];
           return { ...s, waypointsGroup };
@@ -157,7 +171,16 @@ export const useMapStore = create<MapStore>((set, get) => ({
               return {
                 ...wg,
                 waypoint: wg.waypoint.map((w, i) =>
-                  i === idx ? { ...w, ...update, groupWaypointsId: groupId } : w
+                  i === idx
+                    ? {
+                        ...w,
+                        ...update,
+                        groupWaypointsId: groupId,
+                        purpose: update.purpose || w.purpose || "wp",
+                        fieldElevation:
+                          update.fieldElevation ?? w.fieldElevation ?? 0,
+                      }
+                    : w
                 ),
               };
             }
@@ -202,7 +225,18 @@ export const useMapStore = create<MapStore>((set, get) => ({
               : 1;
           return {
             ...s,
-            waypointsGroup: [...s.waypointsGroup, { ...group, id: nextId }],
+            waypointsGroup: [
+              ...s.waypointsGroup,
+              {
+                ...group,
+                id: nextId,
+                waypoint: (group.waypoint || []).map((wp) => ({
+                  ...wp,
+                  purpose: wp.purpose,
+                  fieldElevation: wp.fieldElevation ?? 0,
+                })),
+              },
+            ],
           };
         }
         return s;

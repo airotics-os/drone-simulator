@@ -5,6 +5,8 @@ import {
   Math,
   Viewer,
   ScreenSpaceEventType,
+  sampleTerrainMostDetailed,
+  Cartographic,
 } from "cesium";
 import { useMapStore, useSelectionStore } from "@/app/Context/mapStore";
 
@@ -16,22 +18,17 @@ export async function clickHandler(
 ) {
   const store = useMapStore.getState();
   if (!drawing) return;
-
-  // If there are no stations, or no station is selected, allow adding multiple stations on each click
-
   if (!mainViewerRef.current) return;
-  // Clear previous click handlers
   const canvas = mainViewerRef.current.scene.canvas as any;
   if (canvas._drawHandler) {
     canvas._drawHandler.destroy();
     canvas._drawHandler = undefined;
   }
-
   const handler = new ScreenSpaceEventHandler(
     mainViewerRef.current.scene.canvas
   );
   canvas._drawHandler = handler;
-  handler.setInputAction((movement: any) => {
+  handler.setInputAction(async (movement: any) => {
     const cartesian = mainViewerRef.current!.scene.pickPosition(
       movement.position
     );
@@ -39,7 +36,15 @@ export async function clickHandler(
     const cartographic = Ellipsoid.WGS84.cartesianToCartographic(cartesian);
     const longitude = Math.toDegrees(cartographic.longitude);
     const latitude = Math.toDegrees(cartographic.latitude);
-    // Add station with 0 height and a default waypoints group
+    // Get terrain elevation for this point
+    let fieldElevation = 0;
+    try {
+      const terrain = await sampleTerrainMostDetailed(
+        mainViewerRef.current!.terrainProvider,
+        [Cartographic.fromDegrees(longitude, latitude)]
+      );
+      fieldElevation = terrain[0]?.height || 0;
+    } catch {}
     const stations = useMapStore.getState().station;
     if (drawing) {
       if (
@@ -58,18 +63,18 @@ export async function clickHandler(
           ],
         });
       } else if (selectedStationId && selectedWaypointsGroupId) {
-        console.log("add waypoint");
         useMapStore.getState().addWaypoint(
           selectedStationId,
           {
             longitude,
             latitude,
             height: 50,
+            purpose: "wp",
+            fieldElevation,
           },
           selectedWaypointsGroupId!
         );
       } else if (selectedStationId && !selectedWaypointsGroupId) {
-        console.log("add waypoint with groupwaypoint");
         const selectedStation = useMapStore
           .getState()
           .station.find((st) => st.id === selectedStationId);
@@ -80,6 +85,8 @@ export async function clickHandler(
               longitude,
               latitude,
               height: 50,
+              purpose: "wp",
+              fieldElevation,
             },
           ],
         });

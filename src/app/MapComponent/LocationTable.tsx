@@ -3,14 +3,22 @@ import { useMapStore } from "@/app/Context/mapStore";
 import { useUIContext } from "@/app/Context/UIContext";
 import { useSelectionStore } from "@/app/Context/mapStore";
 import { TrashIcon } from "@heroicons/react/24/outline";
+import { useState } from "react";
+
+const PURPOSE_OPTIONS = [
+  { value: "start", label: "Start" },
+  { value: "wp", label: "WP" },
+  { value: "dropoff", label: "Dropoff" },
+  { value: "end", label: "End" },
+];
 
 function exportToCSV(stations: any[]) {
   // Header row
   let confirmDownload = false;
   let csvData = "data:text/csv;charset=utf-8,\uFEFF";
-  csvData += "Station ID,Station Name,Longitude,Latitude,Height,Waypoint Group ID,Waypoint Group Name,Waypoint ID,Waypoint Name,Waypoint Longitude,Waypoint Latitude,Waypoint Height\n";
+  csvData += "Station ID,Station Name,Longitude,Latitude,Height,Waypoint Group ID,Waypoint Group Name,Waypoint ID,Waypoint Name,Waypoint Longitude,Waypoint Latitude,Waypoint Height,Waypoint Purpose,Waypoint Field Elevation\n";
 
-  stations.forEach((station,idx) => {
+  stations.forEach((station, idx) => {
     const { id: stationId, name: stationName, location, waypointsGroup } = station;
     const { longitude: stationLong, latitude: stationLat, height: stationHeight } = location;
 
@@ -23,9 +31,11 @@ function exportToCSV(stations: any[]) {
           longitude: wpLong,
           latitude: wpLat,
           height: wpHeight,
+          purpose = "wp",
+          fieldElevation = ""
         } = wp;
 
-        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},${groupWaypointsId || ""},${`wp-${idx}`},${wpLong},${wpLat},${wpHeight}\n`;
+        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},${groupWaypointsId || ""},${`wp-${idx}`},${wpLong},${wpLat},${wpHeight},${purpose},${fieldElevation}\n`;
       });
     });
   });
@@ -111,7 +121,9 @@ function uploadCSV(): Promise<any[]> {
               groupWaypointsId: Number(row["Waypoint ID"]),
               longitude: parseFloat(row["Waypoint Longitude"]),
               latitude: parseFloat(row["Waypoint Latitude"]),
-              height: parseFloat(row["Waypoint Height"])
+              height: parseFloat(row["Waypoint Height"]),
+              purpose: row["Waypoint Purpose"] || "wp",
+              fieldElevation: row["Waypoint Field Elevation"] ? parseFloat(row["Waypoint Field Elevation"]) : undefined
             });
           }
         });
@@ -131,7 +143,7 @@ function uploadCSV(): Promise<any[]> {
   });
 }
 
-async function handleUploadCSV(setStations:any) {
+async function handleUploadCSV(setStations: any) {
   try {
     const stations = await uploadCSV()
     setStations(stations)
@@ -162,6 +174,7 @@ export default function LocationTable() {
     selectedWaypointsGroupId,
     setSelectedWaypointsGroupId,
   } = useSelectionStore();
+  const [purposeSelection, setPurposeSelection] = useState("wp");
 
   if (!locationTableVisible) return null;
 
@@ -351,11 +364,14 @@ export default function LocationTable() {
                     <TrashIcon className="w-4 h-4 text-white" />
                   </button>
                 </div>
+                {/* Table header for waypoints */}
                 <div className="flex text-gray-400 border-b border-gray-700 pb-1 text-[10px]">
                   <div className="w-5">#</div>
                   <div className="w-16">Lng</div>
                   <div className="w-16">Lat</div>
                   <div className="w-10">H</div>
+                  <div className="w-16">Purpose</div>
+                  <div className="w-16">Elevation</div>
                   <div className="w-10">Actions</div>
                 </div>
                 {(group.waypoint || []).length === 0 && (
@@ -372,13 +388,11 @@ export default function LocationTable() {
                       value={wp.longitude}
                       step="0.000001"
                       className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
-                      onChange={(e) =>
+                      onChange={e =>
                         updateWaypoint(
                           station.id,
                           wIdx,
-                          {
-                            longitude: Number(e.target.value),
-                          },
+                          { longitude: Number(e.target.value) },
                           selectedWaypointsGroupId!
                         )
                       }
@@ -388,13 +402,11 @@ export default function LocationTable() {
                       value={wp.latitude}
                       step="0.000001"
                       className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
-                      onChange={(e) =>
+                      onChange={e =>
                         updateWaypoint(
                           station.id,
                           wIdx,
-                          {
-                            latitude: Number(e.target.value),
-                          },
+                          { latitude: Number(e.target.value) },
                           selectedWaypointsGroupId!
                         )
                       }
@@ -404,17 +416,32 @@ export default function LocationTable() {
                       value={wp.height}
                       step="1"
                       className="w-10 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
-                      onChange={(e) =>
+                      onChange={e =>
                         updateWaypoint(
                           station.id,
                           wIdx,
-                          {
-                            height: Number(e.target.value),
-                          },
+                          { height: Number(e.target.value) },
                           selectedWaypointsGroupId!
                         )
                       }
                     />
+                    <select
+                      className="w-16 bg-gray-800 border border-gray-700 rounded text-[10px] px-1"
+                      value={wp.purpose || "wp"}
+                      onChange={e =>
+                        updateWaypoint(
+                          station.id,
+                          wIdx,
+                          { purpose: e.target.value as "start" | "wp" | "dropoff" | "end" },
+                          selectedWaypointsGroupId!
+                        )
+                      }
+                    >
+                      {PURPOSE_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                    <div className="w-16 text-center">{wp.fieldElevation?.toFixed(2) ?? "-"}</div>
                     <button
                       className="ml-1 p-0.5 rounded hover:border hover:border-white"
                       title="Delete waypoint"
