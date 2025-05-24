@@ -17,10 +17,13 @@ const MiniCesiumMap = ({}) => {
   const [viewerReady, setViewerReady] = useState(false);
 
   useEffect(() => {
+    let destroyed = false;
     async function setupMiniMap() {
       (window as any).CESIUM_BASE_URL = "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
+      // Prevent double-initialization
+      if (miniViewerRef.current) return;
       miniViewerRef.current = new Viewer(
         cesiumContainerRef.current as Element,
         {
@@ -55,12 +58,13 @@ const MiniCesiumMap = ({}) => {
       miniViewerRef.current.scene.screenSpaceCameraController.enableRotate =
         true;
       miniViewerRef.current.scene.screenSpaceCameraController.enableLook = true;
-      
+
       // Set viewer ready state to trigger AddLayers rendering
       setViewerReady(true);
     }
     setupMiniMap();
     return () => {
+      destroyed = true;
       if (miniViewerRef.current) {
         try {
           miniViewerRef.current.destroy();

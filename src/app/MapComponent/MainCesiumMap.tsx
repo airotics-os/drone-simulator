@@ -25,10 +25,13 @@ export default function MainCesiumMap() {
 
   const { drawing } = useUIContext();
   useEffect(() => {
+    let destroyed = false;
     async function setupMainMap() {
       (window as any).CESIUM_BASE_URL = "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
+      // Prevent double-initialization
+      if (mainViewerRef.current) return;
       mainViewerRef.current = new Viewer(
         cesiumContainerRef.current as Element,
         {
@@ -49,38 +52,31 @@ export default function MainCesiumMap() {
         }
       );
       setTimeout(() => {
-        mainViewerRef.current!.camera.setView({
-          destination: Cartesian3.fromDegrees(129.1147374, 35.5494627, 1000), // Dubai
+        if (destroyed || !mainViewerRef.current) return;
+        mainViewerRef.current.camera.setView({
+          destination: Cartesian3.fromDegrees(129.1147374, 35.5494627, 1000),
           orientation: {
             heading: 0,
-            pitch: -Math.PI / 2, // 2D view: pitch straight down
+            pitch: -Math.PI / 2,
             roll: 0.0,
           },
         });
       }, 100);
-
       mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
-      // Set CartoDB Dark Matter (blue/dark) basemap imagery provider
-      // mainViewerRef.current.imageryLayers.removeAll();
-      // mainViewerRef.current.imageryLayers.addImageryProvider(
-      //   new UrlTemplateImageryProvider({
-      //     url: "https://a.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
-      //     maximumLevel: 19,
-      //   })
-      // );
       mainViewerRef.current.scene.primitives.add(
         await createOsmBuildingsAsync()
       );
-      // Remove addLayers(mainViewerRef); if not used
-      syncMiniMapCamera(mainViewerRef, miniViewerRef); // Disabled to allow mini map interaction
-
-      // Set viewer ready state to trigger AddLayers rendering
+      syncMiniMapCamera(mainViewerRef, miniViewerRef);
       setViewerReady(true);
     }
     setupMainMap();
     return () => {
+      destroyed = true;
       if (mainViewerRef.current) {
-        mainViewerRef.current.destroy();
+        try {
+          mainViewerRef.current.destroy();
+        } catch (e) {}
+        mainViewerRef.current = null;
       }
       setViewerReady(false);
     };
