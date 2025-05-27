@@ -17,7 +17,6 @@ export interface Station {
   name: string;
   location: Location;
   waypointsGroup: WaypointsGroup[];
-  fieldElevation?: number; // <-- add this line
 }
 
 interface MapStore {
