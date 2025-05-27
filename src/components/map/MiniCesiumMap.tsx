@@ -6,9 +6,9 @@ import {
   createOsmBuildingsAsync,
   createWorldTerrainAsync,
 } from "cesium";
-import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { useUIContext } from "@/app/Context/UIContext";
-import { AddLayers } from "@/app/MapComponent/addLayers";
+import { useCesiumContext } from "@/context/CesiumContext";
+import { useUIContext } from "@/context/UIContext";
+import { AddLayers } from "@/components/map/addLayers";
 
 const MiniCesiumMap = ({}) => {
   const { miniViewerRef } = useCesiumContext();

@@ -8,7 +8,7 @@ import {
   sampleTerrainMostDetailed,
   Cartographic,
 } from "cesium";
-import { useMapStore, useSelectionStore } from "@/app/Context/mapStore";
+import { useMapStore, useSelectionStore } from "@/context/mapStore";
 
 export async function clickHandler(
   mainViewerRef: MutableRefObject<Viewer | null>,

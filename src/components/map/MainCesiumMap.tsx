@@ -9,14 +9,14 @@ import {
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
 } from "cesium";
-import { useUIContext } from "@/app/Context/UIContext";
-import { AddLayers } from "@/app/MapComponent/addLayers";
-import { useSelectionStore } from "@/app/Context/mapStore";
-import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { clickHandler } from "@/app/MapComponent/ClickHandler";
-import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
+import { useUIContext } from "@/context/UIContext";
+import { AddLayers } from "@/components/map/addLayers";
+import { useSelectionStore } from "@/context/mapStore";
+import { useCesiumContext } from "@/context/CesiumContext";
+import { clickHandler } from "@/components/map/ClickHandler";
+import { syncMiniMapCamera } from "@/components/map/syncScreen";
 import "antd/dist/reset.css";
-import { enableWaypointDrag } from "@/app/MapComponent/dragHandler";
+import { enableWaypointDrag } from "@/components/map/dragHandler";
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);

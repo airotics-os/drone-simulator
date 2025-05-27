@@ -18,7 +18,7 @@ import {
   VelocityOrientationProperty,
   ClockRange,
 } from "cesium";
-import { useMapStore } from "@/app/Context/mapStore";
+import { useMapStore } from "@/context/mapStore";
 // Assign a color per group (simple hash to color)
 function getGroupColor(groupId: number) {
   // Example: cycle through a palette
