@@ -17,6 +17,7 @@ import { clickHandler } from "@/components/map/cesium/logic/clickHandler";
 import { syncMiniMapCamera } from "@/components/map/cesium/logic/syncScreen";
 import "antd/dist/reset.css";
 import { enableWaypointDrag } from "@/components/map/cesium/logic/dragHandler";
+import { checkCollisions } from "@/components/map/cesium/logic/collisionDetection";
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
@@ -27,6 +28,7 @@ export default function MainCesiumMap() {
   const { drawing } = useUIContext();
   useEffect(() => {
     let destroyed = false;
+    let collisionHandler: (() => void) | undefined;
     async function setupMainMap() {
       (window as any).CESIUM_BASE_URL = "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
@@ -72,6 +74,19 @@ export default function MainCesiumMap() {
         await createOsmBuildingsAsync()
       );
       setViewerReady(true);
+      // Add collision detection on each render
+      if (mainViewerRef.current) {
+        collisionHandler = () => {
+          checkCollisions(
+            mainViewerRef.current!.entities.values,
+            (droneA, droneB) => {
+              // You can customize this alert/logic as needed
+              alert("Collision detected between drones!");
+            }
+          );
+        };
+        mainViewerRef.current.scene.preRender.addEventListener(collisionHandler);
+      }
       // Enable waypoint drag after viewer is ready and layers are added
       setTimeout(() => {
         enableWaypointDrag(mainViewerRef);
@@ -81,6 +96,9 @@ export default function MainCesiumMap() {
     setupMainMap();
     return () => {
       destroyed = true;
+      if (mainViewerRef.current && collisionHandler) {
+        mainViewerRef.current.scene.preRender.removeEventListener(collisionHandler);
+      }
       if (mainViewerRef.current) {
         try {
           mainViewerRef.current.destroy();
