@@ -53,7 +53,7 @@ export async function clickHandler(
       ) {
         useMapStore.getState().addStation({
           name: `Station ${stations.length + 1}`,
-          location: { longitude, latitude, height: 0 },
+          location: { longitude, latitude, height: 0, fieldElevation },
           waypointsGroup: [
             {
               id: 1,

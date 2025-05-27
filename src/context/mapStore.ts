@@ -17,6 +17,7 @@ export interface Station {
   name: string;
   location: Location;
   waypointsGroup: WaypointsGroup[];
+  fieldElevation?: number; // <-- add this line
 }
 
 interface MapStore {
@@ -65,8 +66,15 @@ export const useMapStore = create<MapStore>((set, get) => ({
         state.station.length > 0
           ? Math.max(...state.station.map((s) => s.id)) + 1
           : 1;
-
-      return { station: [...state.station, { ...station, id }] };
+      return {
+        station: [
+          ...state.station,
+          {
+            ...station,
+            id,
+          },
+        ],
+      };
     }),
   setStations: (stations) => set({ station: stations }),
   updateStation: (id, update) =>

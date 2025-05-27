@@ -1,22 +1,18 @@
 import { MutableRefObject, useEffect, useState } from "react";
 import {
-  Math,
   Color,
   Viewer,
-  Ellipsoid,
-  Cartesian2,
+  ClockRange,
+  JulianDate,
   Cartesian3,
+  Cartesian2,
+  IonResource,
   Cartographic,
   HeightReference,
-  PolylineDashMaterialProperty,
-  sampleTerrainMostDetailed,
-  ScreenSpaceEventHandler,
-  ScreenSpaceEventType,
   SampledPositionProperty,
-  JulianDate,
-  IonResource,
+  sampleTerrainMostDetailed,
   VelocityOrientationProperty,
-  ClockRange,
+  PolylineDashMaterialProperty,
 } from "cesium";
 import { useMapStore } from "@/context/mapStore";
 // Assign a color per group (simple hash to color)
