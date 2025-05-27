@@ -43,6 +43,10 @@ const MiniCesiumMap = ({}) => {
           shouldAnimate: false,
         }
       );
+      // Enhance rendering resolution for high-DPI screens
+      if (miniViewerRef.current && miniViewerRef.current.resolutionScale !== undefined) {
+        miniViewerRef.current.resolutionScale = 2.0;
+      }
       miniViewerRef.current.terrainProvider = await createWorldTerrainAsync();
       const osmBuildings = await createOsmBuildingsAsync();
       osmBuildings.show = true;
@@ -93,7 +97,7 @@ const MiniCesiumMap = ({}) => {
       >
         <div
           ref={cesiumContainerRef}
-          style={{ width: "100%", height: "100%" }}
+          style={{ width: "100%", height: "100%", imageRendering: "auto" }}
         />
         {viewerReady && <AddLayers viewerRef={miniViewerRef} />}
       </div>

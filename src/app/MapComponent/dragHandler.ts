@@ -61,6 +61,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<any>) {
       const cartographic = Ellipsoid.WGS84.cartesianToCartographic(
         dragEntity.position.getValue()
       );
+      console.log("Drag waypoint to:", cartographic);
       const longitude = Math.toDegrees(cartographic.longitude);
       const latitude = Math.toDegrees(cartographic.latitude);
       // Update the waypoint in the zustand store
@@ -69,7 +70,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<any>) {
         .updateWaypoint(
           dragInfo.stationId,
           dragInfo.wIdx,
-          { longitude, latitude, height: cartographic.height },
+          { longitude, latitude, fieldElevation: cartographic.height },
           dragInfo.groupId
         );
       dragging = false;

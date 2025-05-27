@@ -52,6 +52,10 @@ export default function MainCesiumMap() {
           shouldAnimate: false,
         }
       );
+      // Enhance rendering resolution for high-DPI screens
+      if (mainViewerRef.current && mainViewerRef.current.resolutionScale !== undefined) {
+        mainViewerRef.current.resolutionScale = 2.0;
+      }
       setTimeout(() => {
         if (destroyed || !mainViewerRef.current) return;
         mainViewerRef.current.camera.setView({
@@ -67,9 +71,12 @@ export default function MainCesiumMap() {
       mainViewerRef.current.scene.primitives.add(
         await createOsmBuildingsAsync()
       );
-      enableWaypointDrag(mainViewerRef);
-      syncMiniMapCamera(mainViewerRef, miniViewerRef);
       setViewerReady(true);
+      // Enable waypoint drag after viewer is ready and layers are added
+      setTimeout(() => {
+        enableWaypointDrag(mainViewerRef);
+      }, 200);
+      syncMiniMapCamera(mainViewerRef, miniViewerRef);
     }
     setupMainMap();
     return () => {
@@ -123,7 +130,7 @@ export default function MainCesiumMap() {
     >
       <div
         ref={cesiumContainerRef}
-        style={{ width: "100vw", height: "calc(100vh - 44px)" }}
+        style={{ width: "100vw", height: "calc(100vh - 44px)", imageRendering: "auto" }}
       />
       {viewerReady && <AddLayers viewerRef={mainViewerRef} />}
     </ConfigProvider>
