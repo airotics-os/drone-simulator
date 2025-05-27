@@ -1,11 +1,11 @@
 "use client";
-import MainCesiumMap from "@/components/map/MainCesiumMap";
-import MiniCesiumMap from "@/components/map/MiniCesiumMap";
+import MainCesiumMap from "@/components/map/cesium/MainCesiumMap";
+import MiniCesiumMap from "@/components/map/cesium/MiniCesiumMap";
 import { CesiumProvider } from "@/context/CesiumContext";
 import { UIProvider } from "@/context/UIContext";
-import LocationTable from "@/components/map/LocationTable";
-import { IconToolbar } from "@/components/map/IconToolbar";
-import TopNavbar from "@/components/map/TopNavbar";
+import LocationTable from "@/components/map/ui/LocationTable";
+import { IconToolbar } from "@/components/map/ui/IconToolbar";
+import TopNavbar from "@/components/map/ui/TopNavbar";
 
 export default function Home() {
   return (
