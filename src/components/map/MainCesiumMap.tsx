@@ -13,7 +13,7 @@ import { useUIContext } from "@/context/UIContext";
 import { AddLayers } from "@/components/map/addLayers";
 import { useSelectionStore } from "@/context/mapStore";
 import { useCesiumContext } from "@/context/CesiumContext";
-import { clickHandler } from "@/components/map/ClickHandler";
+import { clickHandler } from "@/components/map/clickHandler";
 import { syncMiniMapCamera } from "@/components/map/syncScreen";
 import "antd/dist/reset.css";
 import { enableWaypointDrag } from "@/components/map/dragHandler";
