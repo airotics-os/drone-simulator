@@ -10,13 +10,13 @@ import {
   createOsmBuildingsAsync,
 } from "cesium";
 import { useUIContext } from "@/context/UIContext";
-import { AddLayers } from "@/components/map/logic/addLayers";
+import { AddLayers } from "@/components/map/cesium/logic/AddLayers";
 import { useSelectionStore } from "@/context/mapStore";
 import { useCesiumContext } from "@/context/CesiumContext";
-import { clickHandler } from "@/components/map/logic/clickHandler";
-import { syncMiniMapCamera } from "@/components/map/logic/syncScreen";
+import { clickHandler } from "@/components/map/cesium/logic/clickHandler";
+import { syncMiniMapCamera } from "@/components/map/cesium/logic/syncScreen";
 import "antd/dist/reset.css";
-import { enableWaypointDrag } from "@/components/map/logic/dragHandler";
+import { enableWaypointDrag } from "@/components/map/cesium/logic/dragHandler";
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
