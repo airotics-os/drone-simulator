@@ -1,0 +1,385 @@
+import { MutableRefObject, useEffect } from "react";
+import {
+  Color,
+  Viewer,
+  ClockRange,
+  JulianDate,
+  Cartesian3,
+  Cartesian2,
+  IonResource,
+  Cartographic,
+  HeightReference,
+  SampledPositionProperty,
+  sampleTerrainMostDetailed,
+  VelocityOrientationProperty,
+  PolylineDashMaterialProperty,
+} from "cesium";
+import { useMapStore } from "@/context/mapStore";
+// Assign a color per group (simple hash to color)
+function getGroupColor(groupId: number) {
+  // Example: cycle through a palette
+  const palette = [
+    Color.YELLOW.withAlpha(0.9),
+    Color.CYAN.withAlpha(0.9),
+    Color.MAGENTA.withAlpha(0.9),
+    Color.LIME.withAlpha(0.9),
+    Color.ORANGE.withAlpha(0.9),
+    Color.RED.withAlpha(0.9),
+    Color.BLUE.withAlpha(0.9),
+    Color.GREEN.withAlpha(0.9),
+  ];
+  return palette[groupId % palette.length];
+}
+
+// Add this function to create the HTML element
+function createStationElement(name: string) {
+  // Create a canvas element
+  const canvas = document.createElement("canvas");
+  canvas.width = 100;
+  canvas.height = 100;
+
+  // Get the context and draw on it
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.beginPath();
+    context.moveTo(50, 90);
+    context.lineTo(75, 60);
+    context.lineTo(75, 20);
+    context.lineTo(25, 20);
+    context.lineTo(25, 60);
+    context.closePath();
+
+    context.fillStyle = "rgba(180, 50, 200, 0.7)"; // Purple with transparency
+    context.fill();
+    context.strokeStyle = "rgb(180, 50, 200)"; // Purple outline
+    context.lineWidth = 2;
+    context.stroke();
+
+    // Add text in the middle
+    context.fillStyle = "white";
+    context.textAlign = "center";
+    context.font = "bold 14px Arial";
+    context.fillText(name, 50, 55);
+  }
+
+  return canvas;
+}
+
+export function AddLayers({
+  viewerRef,
+}: {
+  viewerRef: MutableRefObject<Viewer | null>;
+}) {
+  // Helper to clear all previous point/label/polyline entities
+  function clearEntities() {
+    if (!viewerRef.current) return;
+    const entities = viewerRef.current.entities.values;
+    for (let i = entities.length - 1; i >= 0; i--) {
+      viewerRef.current.entities.remove(entities[i]);
+    }
+  }
+
+  useEffect(() => {
+    // console.log("Adding layers to map", viewerRef.current);
+    if (!viewerRef.current) return;
+    // Sync all points/labels/polylines from store to map
+    const unsubscribe = useMapStore.subscribe((state) => {
+      clearEntities();
+      const stations = state.station;
+      console.log("Stations:", stations);
+      stations.forEach(async (station) => {
+        if (!viewerRef.current) return;
+        // Draw station as a large green circle (100m radius)
+        const stationCartographic = Cartographic.fromDegrees(
+          station.location.longitude,
+          station.location.latitude
+        );
+        const stationTerrainPoint = await sampleTerrainMostDetailed(
+          viewerRef.current.terrainProvider,
+          [stationCartographic]
+        );
+        const stationPointHeight = stationTerrainPoint[0].height || 0;
+
+        viewerRef.current!.entities.add({
+          position: Cartesian3.fromDegrees(
+            station.location.longitude,
+            station.location.latitude,
+            stationPointHeight + station.location.height || 0
+          ),
+          ellipse: {
+            semiMajorAxis: 50.0, // 50 meters radius
+            semiMinorAxis: 50.0, // 50 meters radius
+            material: Color.WHITE.withAlpha(0.7),
+            outline: true,
+            outlineColor: Color.LIME,
+            heightReference: HeightReference.CLAMP_TO_GROUND,
+            zIndex: 1,
+          },
+          // billboard: {
+          //   image: createStationElement(station.name),
+          //   verticalOrigin: VerticalOrigin.BOTTOM,
+          //   disableDepthTestDistance: Number.POSITIVE_INFINITY, // Always show on top
+          //   heightReference: HeightReference.CLAMP_TO_GROUND,
+          //   scale: 1.0,
+          // },
+          label: {
+            text: station.name,
+            font: "bold 16px sans-serif",
+            fillColor: Color.BLACK,
+            pixelOffset: new Cartesian2(0, -3),
+            heightReference: HeightReference.CLAMP_TO_GROUND,
+          },
+        });
+
+        // Draw all waypoints from all groups for this station
+        (station.waypointsGroup || []).forEach((group, groupIdx) => {
+          let positions: Cartesian3[] = [];
+          (group.waypoint || []).forEach(async (wp, wIdx) => {
+            if (!viewerRef.current) return;
+            // Sample the terrain height at the 3D point's longitude/latitude for the clamped point
+            const wpCartographic = Cartographic.fromDegrees(
+              wp.longitude,
+              wp.latitude
+            );
+            const wpPointTerrain = await sampleTerrainMostDetailed(
+              viewerRef.current.terrainProvider,
+              [wpCartographic]
+            );
+            const wpHeight = wpPointTerrain[0].height || 0;
+            if (!viewerRef.current) return;
+            // Add all points/labels (without height, clamped to ground)
+            viewerRef.current.entities.add({
+              id: `waypoint-${station.id}-${group.id}-${wIdx}`,
+              position: Cartesian3.fromDegrees(
+                wp.longitude,
+                wp.latitude,
+                wpHeight
+              ),
+              point: {
+                pixelSize: 50,
+                color: Color.LIGHTGRAY.withAlpha(0.7),
+                heightReference: HeightReference.CLAMP_TO_GROUND,
+              },
+              label: {
+                text: `${group.name || "Group" + groupIdx + 1}-W${wIdx + 1}`,
+                font: "bold 13px sans-serif",
+                fillColor: Color.YELLOW,
+                pixelOffset: new Cartesian2(0, -18),
+                heightReference: HeightReference.CLAMP_TO_GROUND,
+                showBackground: true,
+                backgroundColor: Color.BLACK.withAlpha(0.8),
+              },
+            });
+            // Add all points/labels (with height)
+            viewerRef.current.entities.add({
+              position: Cartesian3.fromDegrees(
+                wp.longitude,
+                wp.latitude,
+                wpHeight + wp.height
+              ),
+              point: {
+                pixelSize: 12,
+                color: Color.YELLOW,
+                outlineColor: Color.WHITE,
+                outlineWidth: 2,
+              },
+            });
+
+            // Add dashed line from terrain to 3D point
+            viewerRef.current.entities.add({
+              polyline: {
+                positions: [
+                  Cartesian3.fromDegrees(wp.longitude, wp.latitude, wpHeight),
+                  Cartesian3.fromDegrees(
+                    wp.longitude,
+                    wp.latitude,
+                    wpHeight + wp.height
+                  ),
+                ],
+                width: 2,
+                material: new PolylineDashMaterialProperty({
+                  color: Color.WHITE,
+                  dashLength: 4.0, // smaller dashes
+                }),
+                clampToGround: false,
+              },
+            });
+            // Position points draw line from station to waypoint
+            if (wIdx === 0) {
+              positions.push(
+                Cartesian3.fromDegrees(
+                  station.location.longitude,
+                  station.location.latitude,
+                  stationPointHeight + station.location.height
+                )
+              );
+              positions.push(
+                Cartesian3.fromDegrees(
+                  wp.longitude,
+                  wp.latitude,
+                  wpHeight + wp.height
+                )
+              );
+            } else {
+              positions.push(
+                Cartesian3.fromDegrees(
+                  wp.longitude,
+                  wp.latitude,
+                  wpHeight + wp.height
+                )
+              );
+            }
+            if (group.waypoint.length - 1 === wIdx) {
+              positions.push(
+                Cartesian3.fromDegrees(
+                  station.location.longitude,
+                  station.location.latitude,
+                  stationPointHeight + station.location.height
+                )
+              );
+            }
+            // Draw line from station to waypoint
+            const polylineId = `drone-polyline-${station.id}-${group.id}`;
+            const existingPolyline =
+              viewerRef.current!.entities.getById(polylineId);
+            if (existingPolyline) {
+              viewerRef.current!.entities.remove(existingPolyline);
+            }
+            viewerRef.current.entities.add({
+              polyline: {
+                positions: positions,
+                width: 3,
+                material: getGroupColor(group.id),
+                clampToGround: false,
+              },
+              id: polylineId,
+            });
+            // --- SPEED IN METERS/SECOND ---
+            const droneSpeed = 10; // meters per second (customize as needed or make dynamic)
+            // Create a sampled position property for animation
+            const property = new SampledPositionProperty();
+            const start = JulianDate.now();
+            let prev = {
+              longitude: station.location.longitude,
+              latitude: station.location.latitude,
+              height: stationPointHeight + station.location.height,
+            };
+            let prevTime = start.clone();
+            // Add initial sample at station position
+            const stationCart = Cartesian3.fromDegrees(
+              station.location.longitude,
+              station.location.latitude,
+              stationPointHeight + station.location.height
+            );
+            property.addSample(start, stationCart);
+            group.waypoint.forEach((wp, idx) => {
+              // Calculate distance from previous point
+              const prevCart = Cartesian3.fromDegrees(
+                prev.longitude,
+                prev.latitude,
+                wpHeight + prev.height
+              );
+              const currCart = Cartesian3.fromDegrees(
+                wp.longitude,
+                wp.latitude,
+                wpHeight + wp.height
+              );
+              const dist = Cartesian3.distance(prevCart, currCart);
+              const seconds = dist / droneSpeed;
+              const time = JulianDate.addSeconds(
+                prevTime,
+                seconds,
+                new JulianDate()
+              );
+              property.addSample(time, currCart);
+              prev = wp;
+              prevTime = time;
+            });
+            // Optionally, return to station
+            const lastCart = Cartesian3.fromDegrees(
+              station.location.longitude,
+              station.location.latitude,
+              wpHeight + station.location.height
+            );
+            const lastWp = group.waypoint[group.waypoint.length - 1];
+            const lastWpCart = Cartesian3.fromDegrees(
+              lastWp.longitude,
+              lastWp.latitude,
+              wpHeight + lastWp.height
+            );
+            const returnDist = Cartesian3.distance(lastWpCart, lastCart);
+            const returnSeconds = returnDist / droneSpeed;
+            const endTime = JulianDate.addSeconds(
+              prevTime,
+              returnSeconds,
+              new JulianDate()
+            );
+            property.addSample(endTime, lastCart);
+            // Load drone model for this group
+            const droneId = `drone-${station.id}-${group.id}`;
+            const existingDrone = viewerRef.current!.entities.getById(droneId);
+            if (existingDrone) {
+              viewerRef.current!.entities.remove(existingDrone);
+            }
+            try {
+              IonResource.fromAssetId(3388132).then((resource: any) => {
+                // Double-check again inside async callback in case of race condition
+                const asyncExistingDrone =
+                  viewerRef.current!.entities.getById(droneId);
+                if (asyncExistingDrone) {
+                  viewerRef.current!.entities.remove(asyncExistingDrone);
+                }
+                viewerRef.current!.entities.add({
+                  position: property,
+                  orientation: new VelocityOrientationProperty(property),
+                  model: {
+                    uri: resource,
+                    scale: 0.1, // Explicitly scale the glTF model
+                    minimumPixelSize: 64,
+                    maximumScale: 200,
+                  },
+                  path: {
+                    resolution: 1,
+                    material: Color.CYAN,
+                    width: 4,
+                  },
+                  show: true, // Show drone for this group
+                  id: droneId,
+                });
+                // Set clock to animate (optional: only for first drone, or sync all)
+                if (station.id === stations[0].id && groupIdx === 0) {
+                  viewerRef.current!.clock.startTime = start.clone();
+                  viewerRef.current!.clock.stopTime = endTime.clone();
+                  viewerRef.current!.clock.currentTime = start.clone();
+                  viewerRef.current!.clock.clockRange = ClockRange.LOOP_STOP;
+                  viewerRef.current!.clock.multiplier = 1;
+                  viewerRef.current!.clock.shouldAnimate = true;
+                }
+              });
+            } catch (err) {
+              console.error("Failed to draw drone model:", err);
+            }
+          });
+        });
+      });
+    });
+    // Clean up event listeners on unmount
+    return () => {
+      if (viewerRef.current) {
+        // viewerRef.current.scene.preRender.removeEventListener(collisionHandler);
+      }
+      clearEntities();
+      unsubscribe();
+      const canvas = viewerRef.current!.scene.canvas as any;
+      if (canvas._drawHandler) {
+        canvas._drawHandler.destroy();
+        canvas._drawHandler = undefined;
+      }
+      if (canvas._waypointDragHandler) {
+        canvas._waypointDragHandler.destroy();
+        canvas._waypointDragHandler = undefined;
+      }
+    };
+  }, [viewerRef.current]);
+  return "";
+}

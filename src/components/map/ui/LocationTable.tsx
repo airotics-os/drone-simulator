@@ -1,7 +1,7 @@
 "use client";
-import { useMapStore } from "@/app/Context/mapStore";
-import { useUIContext } from "@/app/Context/UIContext";
-import { useSelectionStore } from "@/app/Context/mapStore";
+import { useMapStore } from "@/context/mapStore";
+import { useUIContext } from "@/context/UIContext";
+import { useSelectionStore } from "@/context/mapStore";
 import { TrashIcon } from "@heroicons/react/24/outline";
 import { useState } from "react";
 

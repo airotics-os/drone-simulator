@@ -8,7 +8,7 @@ import {
   sampleTerrainMostDetailed,
   Cartographic,
 } from "cesium";
-import { useMapStore, useSelectionStore } from "@/app/Context/mapStore";
+import { useMapStore } from "@/context/mapStore";
 
 export async function clickHandler(
   mainViewerRef: MutableRefObject<Viewer | null>,
@@ -53,7 +53,7 @@ export async function clickHandler(
       ) {
         useMapStore.getState().addStation({
           name: `Station ${stations.length + 1}`,
-          location: { longitude, latitude, height: 0 },
+          location: { longitude, latitude, height: 0, fieldElevation },
           waypointsGroup: [
             {
               id: 1,

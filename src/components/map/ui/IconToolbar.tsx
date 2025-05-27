@@ -5,7 +5,7 @@ import {
   XMarkIcon,
   CubeIcon,
 } from "@heroicons/react/24/outline";
-import { useUIContext } from "@/app/Context/UIContext";
+import { useUIContext } from "@/context/UIContext";
 
 interface IconButtonProps {
   icon: React.ReactNode;

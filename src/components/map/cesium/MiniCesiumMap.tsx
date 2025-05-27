@@ -6,9 +6,9 @@ import {
   createOsmBuildingsAsync,
   createWorldTerrainAsync,
 } from "cesium";
-import { useCesiumContext } from "@/app/Context/CesiumContext";
-import { useUIContext } from "@/app/Context/UIContext";
-import { AddLayers } from "@/app/MapComponent/addLayers";
+import { useCesiumContext } from "@/context/CesiumContext";
+import { useUIContext } from "@/context/UIContext";
+import { AddLayers } from "@/components/map/cesium/logic/AddLayers";
 
 const MiniCesiumMap = ({}) => {
   const { miniViewerRef } = useCesiumContext();
@@ -43,6 +43,10 @@ const MiniCesiumMap = ({}) => {
           shouldAnimate: false,
         }
       );
+      // Enhance rendering resolution for high-DPI screens
+      if (miniViewerRef.current && miniViewerRef.current.resolutionScale !== undefined) {
+        miniViewerRef.current.resolutionScale = 2.0;
+      }
       miniViewerRef.current.terrainProvider = await createWorldTerrainAsync();
       const osmBuildings = await createOsmBuildingsAsync();
       osmBuildings.show = true;
@@ -93,7 +97,7 @@ const MiniCesiumMap = ({}) => {
       >
         <div
           ref={cesiumContainerRef}
-          style={{ width: "100%", height: "100%" }}
+          style={{ width: "100%", height: "100%", imageRendering: "auto" }}
         />
         {viewerReady && <AddLayers viewerRef={miniViewerRef} />}
       </div>
