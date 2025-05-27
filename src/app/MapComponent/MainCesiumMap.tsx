@@ -16,6 +16,7 @@ import { useCesiumContext } from "@/app/Context/CesiumContext";
 import { clickHandler } from "@/app/MapComponent/ClickHandler";
 import { syncMiniMapCamera } from "@/app/MapComponent/syncScreen";
 import "antd/dist/reset.css";
+import { enableWaypointDrag } from "@/app/MapComponent/dragHandler";
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
@@ -66,6 +67,7 @@ export default function MainCesiumMap() {
       mainViewerRef.current.scene.primitives.add(
         await createOsmBuildingsAsync()
       );
+      enableWaypointDrag(mainViewerRef);
       syncMiniMapCamera(mainViewerRef, miniViewerRef);
       setViewerReady(true);
     }
