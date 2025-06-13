@@ -17,9 +17,9 @@ const MiniCesiumMap = ({}) => {
   const [viewerReady, setViewerReady] = useState(false);
 
   useEffect(() => {
-    let destroyed = false;
+    // let destroyed = false; // Commented out unused variable
     async function setupMiniMap() {
-      (window as any).CESIUM_BASE_URL = "/Cesium";
+      (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL = "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
       // Prevent double-initialization
@@ -68,18 +68,18 @@ const MiniCesiumMap = ({}) => {
     }
     setupMiniMap();
     return () => {
-      destroyed = true;
+      // destroyed = true; // Commented out unused variable
       if (miniViewerRef.current) {
         try {
           miniViewerRef.current.destroy();
-        } catch (e) {
+        } catch {
           // Ignore errors on destroy
         }
         miniViewerRef.current = null;
       }
       setViewerReady(false);
     };
-  }, []);
+  }, [miniViewerRef]);
 
   return (
     <>

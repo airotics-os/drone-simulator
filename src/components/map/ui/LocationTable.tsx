@@ -3,7 +3,6 @@ import { useMapStore } from "@/context/mapStore";
 import { useUIContext } from "@/context/UIContext";
 import { useSelectionStore } from "@/context/mapStore";
 import { TrashIcon } from "@heroicons/react/24/outline";
-import { useState } from "react";
 
 const PURPOSE_OPTIONS = [
   { value: "start", label: "Start" },
@@ -12,22 +11,23 @@ const PURPOSE_OPTIONS = [
   { value: "end", label: "End" },
 ];
 
-function exportToCSV(stations: any[]) {
+import { Station, WaypointsGroup, Location } from "@/context/mapStore";
+
+function exportToCSV(stations: Station[]) {
   // Header row
   let confirmDownload = false;
   let csvData = "data:text/csv;charset=utf-8,\uFEFF";
   csvData += "Station ID,Station Name,Longitude,Latitude,Height,Waypoint Group ID,Waypoint Group Name,Waypoint ID,Waypoint Name,Waypoint Longitude,Waypoint Latitude,Waypoint Height,Waypoint Purpose,Waypoint Field Elevation\n";
 
-  stations.forEach((station, idx) => {
+  stations.forEach((station) => {
     const { id: stationId, name: stationName, location, waypointsGroup } = station;
     const { longitude: stationLong, latitude: stationLat, height: stationHeight } = location;
 
-    waypointsGroup.forEach((group: any, idx: number) => {
+    waypointsGroup.forEach((group: WaypointsGroup) => {
       const { id: groupId, name: groupName, waypoint } = group;
 
-      waypoint.forEach((wp: any, idx: number) => {
+      waypoint.forEach((wp: Location, wpIdx: number) => {
         const {
-          groupWaypointsId = "", // May not exist in some entries
           longitude: wpLong,
           latitude: wpLat,
           height: wpHeight,
@@ -35,7 +35,7 @@ function exportToCSV(stations: any[]) {
           fieldElevation = ""
         } = wp;
 
-        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},${groupWaypointsId || ""},${`wp-${idx}`},${wpLong},${wpLat},${wpHeight},${purpose},${fieldElevation}\n`;
+        csvData += `${stationId},${stationName},${stationLong},${stationLat},${stationHeight},${groupId},${groupName},"",${`wp-${wpIdx}`},${wpLong},${wpLat},${wpHeight},${purpose},${fieldElevation}\n`;
       });
     });
   });
@@ -57,14 +57,15 @@ function exportToCSV(stations: any[]) {
   }
 }
 
-function uploadCSV(): Promise<any[]> {
+function uploadCSV(): Promise<Station[]> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = ".csv";
 
-    input.onchange = (event: any) => {
-      const file = event.target.files[0];
+    input.onchange = (event: Event) => {
+      const target = event.target as HTMLInputElement;
+      const file = target.files?.[0];
       if (!file) {
         reject("No file selected"); // ✅ ensure rejection
         return;
@@ -85,7 +86,7 @@ function uploadCSV(): Promise<any[]> {
           }, {} as Record<string, string>);
         });
 
-        const stationMap = new Map<number, any>();
+        const stationMap = new Map<number, Station>();
 
         rows.forEach(row => {
           const stationId = Number(row["Station ID"]);
@@ -104,8 +105,8 @@ function uploadCSV(): Promise<any[]> {
             });
           }
 
-          const station = stationMap.get(stationId);
-          let group = station.waypointsGroup.find((g: any) => g.id === groupId);
+          const station = stationMap.get(stationId)!;
+          let group = station.waypointsGroup.find((g: WaypointsGroup) => g.id === groupId);
 
           if (!group) {
             group = {
@@ -118,11 +119,10 @@ function uploadCSV(): Promise<any[]> {
 
           if (row["Waypoint Longitude"]) {
             group.waypoint.push({
-              groupWaypointsId: Number(row["Waypoint ID"]),
               longitude: parseFloat(row["Waypoint Longitude"]),
               latitude: parseFloat(row["Waypoint Latitude"]),
               height: parseFloat(row["Waypoint Height"]),
-              purpose: row["Waypoint Purpose"] || "wp",
+              purpose: row["Waypoint Purpose"] as "start" | "wp" | "dropoff" | "end" || "wp",
               fieldElevation: row["Waypoint Field Elevation"] ? parseFloat(row["Waypoint Field Elevation"]) : undefined
             });
           }
@@ -143,7 +143,7 @@ function uploadCSV(): Promise<any[]> {
   });
 }
 
-async function handleUploadCSV(setStations: any) {
+async function handleUploadCSV(setStations: (stations: Station[]) => void) {
   try {
     const stations = await uploadCSV()
     setStations(stations)
@@ -161,7 +161,7 @@ export default function LocationTable() {
   const setStations = useMapStore((state) => state.setStations);
   const updateWaypoint = useMapStore((state) => state.updateWaypoint);
   const deleteWaypoint = useMapStore((state) => state.deleteWaypoint);
-  const addWaypointsGroup = useMapStore((state) => state.addWaypointsGroup);
+  // const addWaypointsGroup = useMapStore((state) => state.addWaypointsGroup); // Commented out unused variable
   const updateWaypointsGroup = useMapStore(
     (state) => state.updateWaypointsGroup
   );
@@ -174,7 +174,7 @@ export default function LocationTable() {
     selectedWaypointsGroupId,
     setSelectedWaypointsGroupId,
   } = useSelectionStore();
-  const [purposeSelection, setPurposeSelection] = useState("wp");
+  // const [purposeSelection, setPurposeSelection] = useState("wp"); // Commented out unused variables
 
   if (!locationTableVisible) return null;
 
@@ -332,7 +332,7 @@ export default function LocationTable() {
                 No waypoint groups
               </div>
             )}
-            {(station.waypointsGroup || []).map((group, groupIdx) => (
+            {(station.waypointsGroup || []).map((group) => (
               <div
                 key={group.id}
                 className={`mb-1 ml-2 border-l-2 border-gray-700 pl-2 ${selectedWaypointsGroupId === group.id ? "bg-green-900/30" : ""

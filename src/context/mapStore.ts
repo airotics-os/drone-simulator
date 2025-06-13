@@ -57,7 +57,7 @@ interface MapStore {
   deleteWaypointsGroup: (stationId: number, groupId: number) => void;
 }
 
-export const useMapStore = create<MapStore>((set, get) => ({
+export const useMapStore = create<MapStore>((set) => ({
   station: [],
   addStation: (station) =>
     set((state) => {
@@ -91,7 +91,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
     set((state) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
-          let waypointsGroup =
+          const waypointsGroup =
             s.waypointsGroup && s.waypointsGroup.length > 0
               ? s.waypointsGroup.map((wg) => {
                   if (groupId && wg.id === groupId) {
@@ -135,7 +135,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
     set((state) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
-          let waypointsGroup =
+          const waypointsGroup =
             s.waypointsGroup && s.waypointsGroup.length > 0
               ? s.waypointsGroup.map((wg) =>
                   groupId && wg.id === groupId
@@ -173,7 +173,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
           s.waypointsGroup &&
           s.waypointsGroup.length > 0
         ) {
-          let waypointsGroup = s.waypointsGroup.map((wg) => {
+          const waypointsGroup = s.waypointsGroup.map((wg) => {
             if (groupId && wg.id === groupId) {
               return {
                 ...wg,
@@ -208,7 +208,7 @@ export const useMapStore = create<MapStore>((set, get) => ({
           s.waypointsGroup &&
           s.waypointsGroup.length > 0
         ) {
-          let waypointsGroup = s.waypointsGroup.map((wg) => {
+          const waypointsGroup = s.waypointsGroup.map((wg) => {
             if (groupId && wg.id === groupId) {
               return {
                 ...wg,

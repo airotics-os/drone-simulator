@@ -7,6 +7,7 @@ import {
   ScreenSpaceEventType,
   sampleTerrainMostDetailed,
   Cartographic,
+  Cartesian2,
 } from "cesium";
 import { useMapStore } from "@/context/mapStore";
 
@@ -19,7 +20,9 @@ export async function clickHandler(
   const store = useMapStore.getState();
   if (!drawing) return;
   if (!mainViewerRef.current) return;
-  const canvas = mainViewerRef.current.scene.canvas as any;
+  const canvas = mainViewerRef.current.scene.canvas as HTMLCanvasElement & {
+    _drawHandler?: ScreenSpaceEventHandler;
+  };
   if (canvas._drawHandler) {
     canvas._drawHandler.destroy();
     canvas._drawHandler = undefined;
@@ -28,7 +31,7 @@ export async function clickHandler(
     mainViewerRef.current.scene.canvas
   );
   canvas._drawHandler = handler;
-  handler.setInputAction(async (movement: any) => {
+  handler.setInputAction(async (movement: { position: Cartesian2 }) => {
     const cartesian = mainViewerRef.current!.scene.pickPosition(
       movement.position
     );
@@ -79,7 +82,7 @@ export async function clickHandler(
           .getState()
           .station.find((st) => st.id === selectedStationId);
         useMapStore.getState().addWaypointsGroup(selectedStationId, {
-          name: "Group " + (selectedStation?.waypointsGroup?.length! + 1),
+          name: "Group " + ((selectedStation?.waypointsGroup?.length ?? 0) + 1),
           waypoint: [
             {
               longitude,

@@ -4,22 +4,37 @@ import {
   Ellipsoid,
   ScreenSpaceEventType,
   ScreenSpaceEventHandler,
+  Entity,
+  Cartesian2,
+  Viewer,
+  ConstantPositionProperty,
 } from "cesium";
 import { useMapStore } from "@/context/mapStore";
 
+interface CanvasWithHandlers extends HTMLCanvasElement {
+  _waypointDragHandler?: ScreenSpaceEventHandler;
+}
+
+interface DragInfo {
+  stationId: number;
+  groupId: number;
+  wIdx: number;
+}
+
 // Enables waypoint drag-and-drop on the Cesium viewer
-export function enableWaypointDrag(viewerRef: MutableRefObject<any>) {
+export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   if (!viewerRef.current) return;
-  const canvas = viewerRef.current.scene.canvas as any;
+  const canvas = viewerRef.current.scene.canvas as CanvasWithHandlers;
   if (canvas._waypointDragHandler) return; // Only add drag handler once per map
 
   let dragging: boolean = false;
-  let dragEntity: any = null;
-  let dragInfo: any = null;
+  let dragEntity: Entity | null = null;
+  let dragInfo: DragInfo | null = null;
   const handler = new ScreenSpaceEventHandler(viewerRef.current.scene.canvas);
   canvas._waypointDragHandler = handler;
 
-  handler.setInputAction((click: any) => {
+  handler.setInputAction((click: { position: Cartesian2 }) => {
+    if (!viewerRef.current) return;
     const picked = viewerRef.current.scene.pick(click.position);
     if (
       picked &&
@@ -45,33 +60,34 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<any>) {
     }
   }, ScreenSpaceEventType.LEFT_DOWN);
 
-  handler.setInputAction((movement: any) => {
-    if (dragging && dragEntity) {
+  handler.setInputAction((movement: { endPosition: Cartesian2 }) => {
+    if (dragging && dragEntity && viewerRef.current) {
       const cartesian = viewerRef.current.scene.pickPosition(
         movement.endPosition
       );
       if (cartesian) {
-        dragEntity.position = cartesian;
+        dragEntity.position = new ConstantPositionProperty(cartesian);
       }
     }
   }, ScreenSpaceEventType.MOUSE_MOVE);
 
-  handler.setInputAction((click: any) => {
-    if (dragging && dragEntity && dragInfo) {
-      const cartographic = Ellipsoid.WGS84.cartesianToCartographic(
-        dragEntity.position.getValue()
-      );
-      const longitude = Math.toDegrees(cartographic.longitude);
-      const latitude = Math.toDegrees(cartographic.latitude);
-      // Update the waypoint in the zustand store
-      useMapStore
-        .getState()
-        .updateWaypoint(
-          dragInfo.stationId,
-          dragInfo.wIdx,
-          { longitude, latitude, fieldElevation: cartographic.height },
-          dragInfo.groupId
-        );
+  handler.setInputAction(() => {
+    if (dragging && dragEntity && dragInfo && dragEntity.position && viewerRef.current) {
+      const position = dragEntity.position.getValue();
+      if (position) {
+        const cartographic = Ellipsoid.WGS84.cartesianToCartographic(position);
+        const longitude = Math.toDegrees(cartographic.longitude);
+        const latitude = Math.toDegrees(cartographic.latitude);
+        // Update the waypoint in the zustand store
+        useMapStore
+          .getState()
+          .updateWaypoint(
+            dragInfo.stationId,
+            dragInfo.wIdx,
+            { longitude, latitude, fieldElevation: cartographic.height },
+            dragInfo.groupId
+          );
+      }
       dragging = false;
       dragEntity = null;
       dragInfo = null;
@@ -86,9 +102,9 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<any>) {
 }
 
 // Optional: clean up handler
-export function disableWaypointDrag(viewerRef: MutableRefObject<any>) {
+export function disableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   if (!viewerRef.current) return;
-  const canvas = viewerRef.current.scene.canvas as any;
+  const canvas = viewerRef.current.scene.canvas as CanvasWithHandlers;
   if (canvas._waypointDragHandler) {
     canvas._waypointDragHandler.destroy();
     canvas._waypointDragHandler = undefined;

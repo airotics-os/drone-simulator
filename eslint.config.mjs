@@ -11,6 +11,19 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    ignores: [
+      ".next/**",
+      "out/**", 
+      "public/Cesium/**",
+      "node_modules/**",
+      ".env*",
+      ".vscode/**",
+      ".idea/**",
+      ".DS_Store",
+      "Thumbs.db"
+    ],
+  },
 ];
 
 export default eslintConfig;

@@ -18,13 +18,13 @@ export function syncMiniMapCamera(
     // Get the cartographic position of the main camera
     const carto = Ellipsoid.WGS84.cartesianToCartographic(camera.position);
     // Get terrain height at that location (if available)
-    let height = 0;
+    // let height = 0; // Commented out unused variable
     if (
       miniViewerRef.current &&
       miniViewerRef.current.scene &&
       miniViewerRef.current.scene.globe
     ) {
-      height = miniViewerRef.current.scene.globe.getHeight(carto) || 0;
+      // height = miniViewerRef.current.scene.globe.getHeight(carto) || 0; // Commented out unused variable
     }
     // Set mini map camera 100m above terrain
     miniViewerRef.current!.scene.camera.setView({

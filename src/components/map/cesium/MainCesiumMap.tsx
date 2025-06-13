@@ -30,7 +30,7 @@ export default function MainCesiumMap() {
     let destroyed = false;
     let collisionHandler: (() => void) | undefined;
     async function setupMainMap() {
-      (window as any).CESIUM_BASE_URL = "/Cesium";
+      (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL = "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
       // Prevent double-initialization
@@ -79,7 +79,7 @@ export default function MainCesiumMap() {
         collisionHandler = () => {
           checkCollisions(
             mainViewerRef.current!.entities.values,
-            (droneA, droneB) => {
+            () => {
               // You can customize this alert/logic as needed
               alert("Collision detected between drones!");
             }
@@ -102,7 +102,9 @@ export default function MainCesiumMap() {
       if (mainViewerRef.current) {
         try {
           mainViewerRef.current.destroy();
-        } catch (e) {}
+        } catch {
+          // Ignore destroy errors
+        }
         mainViewerRef.current = null;
       }
       setViewerReady(false);
@@ -120,7 +122,9 @@ export default function MainCesiumMap() {
     // Clean up on unmount or when any dependency changes
     return () => {
       if (mainViewerRef.current) {
-        const canvas = mainViewerRef.current.scene.canvas as any;
+        const canvas = mainViewerRef.current.scene.canvas as HTMLCanvasElement & {
+          _drawHandler?: { destroy: () => void };
+        };
         if (canvas._drawHandler) {
           canvas._drawHandler.destroy();
           canvas._drawHandler = undefined;

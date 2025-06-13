@@ -31,57 +31,61 @@ function getGroupColor(groupId: number) {
   return palette[groupId % palette.length];
 }
 
-// Add this function to create the HTML element
-function createStationElement(name: string) {
-  // Create a canvas element
-  const canvas = document.createElement("canvas");
-  canvas.width = 100;
-  canvas.height = 100;
+// Add this function to create the HTML element (currently unused)
+// function createStationElement(name: string) {
+//   // Create a canvas element
+//   const canvas = document.createElement("canvas");
+//   canvas.width = 100;
+//   canvas.height = 100;
 
-  // Get the context and draw on it
-  const context = canvas.getContext("2d");
-  if (context) {
-    context.beginPath();
-    context.moveTo(50, 90);
-    context.lineTo(75, 60);
-    context.lineTo(75, 20);
-    context.lineTo(25, 20);
-    context.lineTo(25, 60);
-    context.closePath();
+//   // Get the context and draw on it
+//   const context = canvas.getContext("2d");
+//   if (context) {
+//     context.beginPath();
+//     context.moveTo(50, 90);
+//     context.lineTo(75, 60);
+//     context.lineTo(75, 20);
+//     context.lineTo(25, 20);
+//     context.lineTo(25, 60);
+//     context.closePath();
 
-    context.fillStyle = "rgba(180, 50, 200, 0.7)"; // Purple with transparency
-    context.fill();
-    context.strokeStyle = "rgb(180, 50, 200)"; // Purple outline
-    context.lineWidth = 2;
-    context.stroke();
+//     context.fillStyle = "rgba(180, 50, 200, 0.7)"; // Purple with transparency
+//     context.fill();
+//     context.strokeStyle = "rgb(180, 50, 200)"; // Purple outline
+//     context.lineWidth = 2;
+//     context.stroke();
 
-    // Add text in the middle
-    context.fillStyle = "white";
-    context.textAlign = "center";
-    context.font = "bold 14px Arial";
-    context.fillText(name, 50, 55);
-  }
+//     // Add text in the middle
+//     context.fillStyle = "white";
+//     context.textAlign = "center";
+//     context.font = "bold 14px Arial";
+//     context.fillText(name, 50, 55);
+//   }
 
-  return canvas;
-}
+//   return canvas;
+// }
 
 export function AddLayers({
   viewerRef,
 }: {
   viewerRef: MutableRefObject<Viewer | null>;
 }) {
-  // Helper to clear all previous point/label/polyline entities
-  function clearEntities() {
-    if (!viewerRef.current) return;
-    const entities = viewerRef.current.entities.values;
-    for (let i = entities.length - 1; i >= 0; i--) {
-      viewerRef.current.entities.remove(entities[i]);
-    }
-  }
-
   useEffect(() => {
     // console.log("Adding layers to map", viewerRef.current);
     if (!viewerRef.current) return;
+    
+    // Capture current viewer for cleanup
+    const currentViewer = viewerRef.current;
+    
+    // Helper to clear all previous point/label/polyline entities
+    function clearEntities() {
+      if (!viewerRef.current) return;
+      const entities = viewerRef.current.entities.values;
+      for (let i = entities.length - 1; i >= 0; i--) {
+        viewerRef.current.entities.remove(entities[i]);
+      }
+    }
+    
     // Sync all points/labels/polylines from store to map
     const unsubscribe = useMapStore.subscribe((state) => {
       clearEntities();
@@ -133,7 +137,7 @@ export function AddLayers({
 
         // Draw all waypoints from all groups for this station
         (station.waypointsGroup || []).forEach((group, groupIdx) => {
-          let positions: Cartesian3[] = [];
+          const positions: Cartesian3[] = [];
           (group.waypoint || []).forEach(async (wp, wIdx) => {
             if (!viewerRef.current) return;
             // Sample the terrain height at the 3D point's longitude/latitude for the clamped point
@@ -272,7 +276,7 @@ export function AddLayers({
               stationPointHeight + station.location.height
             );
             property.addSample(start, stationCart);
-            group.waypoint.forEach((wp, idx) => {
+            group.waypoint.forEach((wp) => {
               // Calculate distance from previous point
               const prevCart = Cartesian3.fromDegrees(
                 prev.longitude,
@@ -322,7 +326,7 @@ export function AddLayers({
               viewerRef.current!.entities.remove(existingDrone);
             }
             try {
-              IonResource.fromAssetId(3388132).then((resource: any) => {
+              IonResource.fromAssetId(3388132).then((resource) => {
                 // Double-check again inside async callback in case of race condition
                 const asyncExistingDrone =
                   viewerRef.current!.entities.getById(droneId);
@@ -365,21 +369,26 @@ export function AddLayers({
     });
     // Clean up event listeners on unmount
     return () => {
-      if (viewerRef.current) {
-        // viewerRef.current.scene.preRender.removeEventListener(collisionHandler);
+      if (currentViewer) {
+        // currentViewer.scene.preRender.removeEventListener(collisionHandler);
       }
       clearEntities();
       unsubscribe();
-      const canvas = viewerRef.current!.scene.canvas as any;
-      if (canvas._drawHandler) {
-        canvas._drawHandler.destroy();
-        canvas._drawHandler = undefined;
-      }
-      if (canvas._waypointDragHandler) {
-        canvas._waypointDragHandler.destroy();
-        canvas._waypointDragHandler = undefined;
+      if (currentViewer) {
+        const canvas = currentViewer.scene.canvas as HTMLCanvasElement & {
+          _drawHandler?: { destroy: () => void };
+          _waypointDragHandler?: { destroy: () => void };
+        };
+        if (canvas._drawHandler) {
+          canvas._drawHandler.destroy();
+          canvas._drawHandler = undefined;
+        }
+        if (canvas._waypointDragHandler) {
+          canvas._waypointDragHandler.destroy();
+          canvas._waypointDragHandler = undefined;
+        }
       }
     };
-  }, [viewerRef.current]);
+  }, [viewerRef]);
   return "";
 }
