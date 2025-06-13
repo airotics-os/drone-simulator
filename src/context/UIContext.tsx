@@ -21,7 +21,7 @@ const UIContext = createContext<UIContextType | undefined>(undefined);
 export function UIProvider({ children }: { children: ReactNode }) {
   const [locationTableVisible, setLocationTableVisible] = useState(true);
   const [drawing, setDrawing] = useState(false);
-  const [miniVisible, setMiniVisible] = useState(true);
+  const [miniVisible, setMiniVisible] = useState(false);
   return (
     <UIContext.Provider
       value={{

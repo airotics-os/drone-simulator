@@ -61,7 +61,7 @@ export default function MainCesiumMap() {
       setTimeout(() => {
         if (destroyed || !mainViewerRef.current) return;
         mainViewerRef.current.camera.setView({
-          destination: Cartesian3.fromDegrees(129.1147374, 35.5494627, 1000),
+          destination: Cartesian3.fromDegrees(55.2708, 25.2048, 1000), // Dubai, UAE
           orientation: {
             heading: 0,
             pitch: -Math.PI / 2,
