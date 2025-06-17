@@ -26,7 +26,9 @@ export default function MainCesiumMap() {
   const [viewerReady, setViewerReady] = useState(false);
 
   const { drawing } = useUIContext();
+
   useEffect(() => {
+
     let destroyed = false;
     let collisionHandler: (() => void) | undefined;
     async function setupMainMap() {
@@ -138,6 +140,7 @@ export default function MainCesiumMap() {
     selectedStationId,
     selectedWaypointsGroupId,
   ]);
+
 
   return (
     <ConfigProvider
