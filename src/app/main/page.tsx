@@ -1,5 +1,4 @@
 "use client";
-import { useEffect } from "react";
 import MainCesiumMap from "@/components/map/cesium/MainCesiumMap";
 import MiniCesiumMap from "@/components/map/cesium/MiniCesiumMap";
 import { CesiumProvider } from "@/context/CesiumContext";
