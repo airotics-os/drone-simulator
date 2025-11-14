@@ -1,14 +1,22 @@
 "use client";
+import dynamic from "next/dynamic";
 import { CesiumProvider } from "@/context/CesiumContext";
 import { UIProvider } from "@/context/UIContext";
-import LoginPage from "@/components/login/loginpage";
+import ClientOnly from "@/components/ClientOnly";
+
+const LoginPage = dynamic(() => import("@/components/login/loginpage"), {
+  ssr: false,
+  loading: () => <div>Loading...</div>,
+});
 
 export default function Home() {
   return (
-    <UIProvider>
-      <CesiumProvider>
-        <LoginPage />
-      </CesiumProvider>
-    </UIProvider>
+    <ClientOnly>
+      <UIProvider>
+        <CesiumProvider>
+          <LoginPage />
+        </CesiumProvider>
+      </UIProvider>
+    </ClientOnly>
   );
 }

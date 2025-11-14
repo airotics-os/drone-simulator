@@ -1,19 +1,24 @@
 "use client";
-import MainCesiumMap from "@/components/map/cesium/MainCesiumMap";
-import MiniCesiumMap from "@/components/map/cesium/MiniCesiumMap";
+import dynamic from "next/dynamic";
 import { CesiumProvider } from "@/context/CesiumContext";
 import { UIProvider } from "@/context/UIContext";
-import LocationTable from "@/components/map/ui/LocationTable";
-import { IconToolbar } from "@/components/map/ui/IconToolbar";
-import TopNavbar from "@/components/map/ui/TopNavbar";
+import ClientOnly from "@/components/ClientOnly";
+
+const MainCesiumMap = dynamic(() => import("@/components/map/cesium/MainCesiumMap"), { ssr: false });
+const MiniCesiumMap = dynamic(() => import("@/components/map/cesium/MiniCesiumMap"), { ssr: false });
+const LocationTable = dynamic(() => import("@/components/map/ui/LocationTable"), { ssr: false });
+const IconToolbar = dynamic(() => import("@/components/map/ui/IconToolbar").then(mod => ({ default: mod.IconToolbar })), { ssr: false });
+const TopNavbar = dynamic(() => import("@/components/map/ui/TopNavbar"), { ssr: false });
 
 export default function Home() {
   return (
-    <UIProvider>
-      <CesiumProvider>
-        <HomeContent />
-      </CesiumProvider>
-    </UIProvider>
+    <ClientOnly>
+      <UIProvider>
+        <CesiumProvider>
+          <HomeContent />
+        </CesiumProvider>
+      </UIProvider>
+    </ClientOnly>
   );
 }
 

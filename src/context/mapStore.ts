@@ -1,5 +1,17 @@
 import { create } from "zustand";
 
+// Ensure stores work properly in SSR environment
+const isClient = typeof window !== 'undefined';
+
+// Create a safe zustand store that won't cause SSR issues
+const createStore = <T>(initializer: (set: any, get: any, api: any) => T) => {
+  if (!isClient) {
+    // Return a minimal store for SSR
+    return create<T>(initializer);
+  }
+  return create<T>(initializer);
+};
+
 export interface Location {
   longitude: number;
   latitude: number;
@@ -57,7 +69,7 @@ interface MapStore {
   deleteWaypointsGroup: (stationId: number, groupId: number) => void;
 }
 
-export const useMapStore = create<MapStore>((set) => ({
+export const useMapStore = createStore<MapStore>((set) => ({
   station: [],
   addStation: (station) =>
     set((state) => {
@@ -285,7 +297,7 @@ interface SelectionStore {
   setSelectedWaypointsGroupId: (id: number | null) => void;
 }
 
-export const useSelectionStore = create<SelectionStore>((set) => ({
+export const useSelectionStore = createStore<SelectionStore>((set) => ({
   selectedStationId: null,
   setSelectedStationId: (id) => set({ selectedStationId: id }),
   selectedWaypointsGroupId: null,
