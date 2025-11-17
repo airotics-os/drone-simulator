@@ -29,11 +29,16 @@ const createMemoryStorage = (): Storage => {
 };
 
 const ensureStorage = (property: "localStorage" | "sessionStorage") => {
-  const existing = globalThis[property as keyof typeof globalThis];
-  const storage = existing as Partial<Storage> | undefined;
+  try {
+    const existing = globalThis[property as keyof typeof globalThis];
+    const storage = existing as Partial<Storage> | undefined;
 
-  if (storage && typeof storage.getItem === "function") {
-    return;
+    if (storage && typeof storage.getItem === "function") {
+      return;
+    }
+  } catch (error) {
+    // If accessing the property throws (e.g., SecurityError in some environments),
+    // we'll create the memory storage below
   }
 
   Object.defineProperty(globalThis, property, {
