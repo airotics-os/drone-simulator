@@ -29,22 +29,16 @@ const createMemoryStorage = (): Storage => {
 };
 
 const ensureStorage = (property: "localStorage" | "sessionStorage") => {
-  try {
-    const existing = globalThis[property as keyof typeof globalThis];
-    const storage = existing as Partial<Storage> | undefined;
-
-    if (storage && typeof storage.getItem === "function") {
-      return;
-    }
-  } catch (e) {
-    // Accessing localStorage/sessionStorage throws SecurityError in some Node environments
+  // In SSR environment, always use memory storage without trying to access globalThis properties
+  // This avoids SecurityError in VS Code and other Node environments with localStorage restrictions
+  if (typeof window === "undefined") {
+    Object.defineProperty(globalThis, property, {
+      value: createMemoryStorage(),
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    });
   }
-
-  Object.defineProperty(globalThis, property, {
-    value: createMemoryStorage(),
-    writable: true,
-    configurable: true,
-  });
 };
 
 if (typeof window === "undefined") {
