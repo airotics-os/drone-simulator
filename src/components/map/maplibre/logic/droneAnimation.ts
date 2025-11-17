@@ -12,27 +12,52 @@ interface DroneAnimationState {
 const droneStates = new Map<number, DroneAnimationState>();
 
 export function createDroneMarker(): HTMLElement {
+  const container = document.createElement("div");
+  container.style.position = "relative";
+  container.style.width = "30px";
+  container.style.height = "60px"; // Taller to accommodate offset
+  
+  // Shadow on ground
+  const shadow = document.createElement("div");
+  shadow.style.position = "absolute";
+  shadow.style.bottom = "0";
+  shadow.style.left = "50%";
+  shadow.style.transform = "translateX(-50%)";
+  shadow.style.width = "20px";
+  shadow.style.height = "20px";
+  shadow.style.borderRadius = "50%";
+  shadow.style.background = "radial-gradient(circle, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0) 70%)";
+  shadow.style.filter = "blur(3px)";
+  container.appendChild(shadow);
+  
+  // Drone icon elevated
   const el = document.createElement("div");
   el.className = "drone-marker";
+  el.style.position = "absolute";
+  el.style.top = "0";
+  el.style.left = "50%";
+  el.style.transform = "translateX(-50%)";
   el.style.width = "30px";
   el.style.height = "30px";
   el.style.backgroundImage = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff5722'%3E%3Cpath d='M12 2L4 8v8l8 6 8-6V8l-8-6zm0 2.18L17.82 8 12 11.82 6.18 8 12 4.18zM6 9.82L11 13v5.63L6 15.63V9.82zm10 0v5.81l-5 3V13l5-3.18z'/%3E%3C/svg%3E")`;
   el.style.backgroundSize = "contain";
   el.style.backgroundRepeat = "no-repeat";
   el.style.cursor = "pointer";
-  el.style.filter = "drop-shadow(0 2px 4px rgba(0,0,0,0.3))";
-  return el;
+  el.style.filter = "drop-shadow(0 4px 8px rgba(0,0,0,0.5))";
+  container.appendChild(el);
+  
+  return container;
 }
 
 function interpolatePosition(
   start: Location,
   end: Location,
   progress: number
-): { lng: number; lat: number; height: number } {
+): { lng: number; lat: number; altitude: number } {
   return {
     lng: start.longitude + (end.longitude - start.longitude) * progress,
     lat: start.latitude + (end.latitude - start.latitude) * progress,
-    height: (start.height || 0) + ((end.height || 0) - (start.height || 0)) * progress,
+    altitude: (start.height || 0) + ((end.height || 0) - (start.height || 0)) * progress,
   };
 }
 
@@ -69,10 +94,12 @@ function animateDrone(
     const end = state.currentPath[state.currentIndex + 1];
 
     // Interpolate position
-    const pos = interpolatePosition(start, end, state.progress);
+    const position = interpolatePosition(start, end, state.progress);
 
-    // Update marker position
-    state.marker.setLngLat([pos.lng, pos.lat]);
+    // Update drone marker position with altitude offset
+    state.marker.setLngLat([position.lng, position.lat]);
+    // Store altitude for reference (visual height is shown by 3D tubes)
+    (state.marker as any)._altitude = position.altitude;
 
     // Update marker rotation (bearing towards next point)
     const bearing = calculateBearing(start, end);

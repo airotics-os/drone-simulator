@@ -25,8 +25,8 @@ export default function MainMapLibreMap() {
     // Initialize the map with Carto Positron style
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
-      center: [55.2708, 25.2048], // Dubai, UAE
+      style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?lang=en',
+      center: [-74.006, 40.7128], // New York City, USA
       zoom: 13,
       pitch: 60,
       bearing: 0,
@@ -35,7 +35,7 @@ export default function MainMapLibreMap() {
     mainMapRef.current = map;
 
     // Add navigation controls
-    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(new maplibregl.NavigationControl(), "bottom-right");
     map.addControl(new maplibregl.ScaleControl(), "bottom-left");
 
     map.on("load", () => {
