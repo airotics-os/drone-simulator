@@ -34,7 +34,7 @@ function HomeContent() {
       }}
     >
       <TopNavbar />
-      <div style={{ position: "relative", display: "flex", marginTop: 44 }}>
+      <div style={{ position: "relative", display: "flex", flex: 1, marginTop: 44, overflow: "hidden" }}>
         <LocationTable />
         <IconToolbar />
         <MainMapLibreMap />
