@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { CesiumProvider } from "@/context/CesiumContext";
+import { MapLibreProvider } from "@/context/MapLibreContext";
 import { UIProvider } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
 
@@ -13,9 +13,9 @@ export default function Home() {
   return (
     <ClientOnly>
       <UIProvider>
-        <CesiumProvider>
+        <MapLibreProvider>
           <LoginPage />
-        </CesiumProvider>
+        </MapLibreProvider>
       </UIProvider>
     </ClientOnly>
   );
