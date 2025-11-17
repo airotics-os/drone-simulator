@@ -9,6 +9,7 @@ import { AddLayers } from "@/components/map/maplibre/logic/AddLayers";
 import { clickHandler } from "@/components/map/maplibre/logic/clickHandler";
 import { syncMiniMapCamera } from "@/components/map/maplibre/logic/syncScreen";
 import { enableWaypointDrag } from "@/components/map/maplibre/logic/dragHandler";
+import { startDroneAnimation, stopDroneAnimation } from "@/components/map/maplibre/logic/droneAnimation";
 
 export default function MainMapLibreMap() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -50,7 +51,7 @@ export default function MainMapLibreMap() {
       },
       center: [55.2708, 25.2048], // Dubai, UAE
       zoom: 13,
-      pitch: 0,
+      pitch: 60,
       bearing: 0,
     });
 

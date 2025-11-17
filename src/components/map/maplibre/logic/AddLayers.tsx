@@ -1,6 +1,7 @@
 import { MutableRefObject, useEffect } from "react";
 import type { Map, LngLat, GeoJSONSource } from "maplibre-gl";
 import { useMapStore } from "@/context/mapStore";
+import { startDroneAnimation, stopDroneAnimation, stopAllDroneAnimations } from "./droneAnimation";
 
 // Assign a color per group
 function getGroupColor(groupId: number): string {
@@ -30,6 +31,36 @@ export function AddLayers({
     if (!mapRef.current) return;
 
     const map = mapRef.current;
+
+    // Enable 3D terrain and buildings
+    if (!map.getSource('terrain')) {
+      map.addSource('terrain', {
+        type: 'raster-dem',
+        url: 'https://demotiles.maplibre.org/terrain-tiles/tiles.json',
+        tileSize: 256,
+      });
+      
+      map.setTerrain({
+        source: 'terrain',
+        exaggeration: 1.5,
+      });
+    }
+
+    // Add 3D buildings layer if not exists
+    if (!map.getLayer('3d-buildings')) {
+      map.addLayer({
+        id: '3d-buildings',
+        source: 'osm-tiles',
+        type: 'fill-extrusion',
+        minzoom: 15,
+        paint: {
+          'fill-extrusion-color': '#aaa',
+          'fill-extrusion-height': 10,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': 0.6,
+        },
+      });
+    }
 
     // Initialize sources and layers if they don't exist
     if (!map.getSource("stations")) {
@@ -143,6 +174,7 @@ export function AddLayers({
 
     return () => {
       unsubscribe();
+      stopAllDroneAnimations();
     };
   }, [mapRef, selectedStationId, selectedWaypointsGroupId]);
 

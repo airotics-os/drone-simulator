@@ -125,3 +125,14 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Drone marker animation */
+.drone-marker {
+  transition: transform 0.1s linear;
+}
+
+.drone-marker:hover {
+  filter: drop-shadow(0 4px 8px rgba(255, 87, 34, 0.6)) !important;
+  transform: scale(1.1);
+}
+

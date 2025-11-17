@@ -9,6 +9,7 @@ const MiniMapLibreMap = dynamic(() => import("@/components/map/maplibre/MiniMapL
 const LocationTable = dynamic(() => import("@/components/map/ui/LocationTable"), { ssr: false });
 const IconToolbar = dynamic(() => import("@/components/map/ui/IconToolbar").then(mod => ({ default: mod.IconToolbar })), { ssr: false });
 const TopNavbar = dynamic(() => import("@/components/map/ui/TopNavbar"), { ssr: false });
+const DroneControls = dynamic(() => import("@/components/map/ui/DroneControls").then(mod => ({ default: mod.DroneControls })), { ssr: false });
 
 export default function Home() {
   return (
@@ -39,6 +40,7 @@ function HomeContent() {
         <IconToolbar />
         <MainMapLibreMap />
         <MiniMapLibreMap />
+        <DroneControls />
       </div>
     </div>
   );
