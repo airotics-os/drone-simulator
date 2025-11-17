@@ -22,33 +22,10 @@ export default function MainMapLibreMap() {
     if (!mapContainerRef.current) return;
     if (mainMapRef.current) return; // Prevent double-initialization
 
-    // Initialize the map
+    // Initialize the map with Carto Positron style
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style: {
-        version: 8,
-        sources: {
-          "osm-tiles": {
-            type: "raster",
-            tiles: [
-              "https://a.tile.openstreetmap.org/{z}/{x}/{y}.png",
-              "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png",
-              "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
-            ],
-            tileSize: 256,
-            attribution: '© OpenStreetMap contributors',
-          },
-        },
-        layers: [
-          {
-            id: "osm-tiles-layer",
-            type: "raster",
-            source: "osm-tiles",
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
+      style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
       center: [55.2708, 25.2048], // Dubai, UAE
       zoom: 13,
       pitch: 60,

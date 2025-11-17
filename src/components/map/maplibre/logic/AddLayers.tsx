@@ -46,21 +46,7 @@ export function AddLayers({
       });
     }
 
-    // Add 3D buildings layer if not exists
-    if (!map.getLayer('3d-buildings')) {
-      map.addLayer({
-        id: '3d-buildings',
-        source: 'osm-tiles',
-        type: 'fill-extrusion',
-        minzoom: 15,
-        paint: {
-          'fill-extrusion-color': '#aaa',
-          'fill-extrusion-height': 10,
-          'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.6,
-        },
-      });
-    }
+    // Carto style already includes buildings, no need to add them
 
     // Initialize sources and layers if they don't exist
     if (!map.getSource("stations")) {
@@ -72,16 +58,16 @@ export function AddLayers({
         },
       });
 
+      // 3D extruded station markers
       map.addLayer({
-        id: "stations-circle",
-        type: "circle",
+        id: "stations-extrusion",
+        type: "fill-extrusion",
         source: "stations",
         paint: {
-          "circle-radius": 15,
-          "circle-color": "#00FF00",
-          "circle-opacity": 0.7,
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#FFFFFF",
+          "fill-extrusion-color": "#00FF00",
+          "fill-extrusion-height": ["get", "height"],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.8,
         },
       });
 
@@ -112,16 +98,16 @@ export function AddLayers({
         },
       });
 
+      // 3D extruded waypoint markers hovering in the air
       map.addLayer({
-        id: "waypoints-circle",
-        type: "circle",
+        id: "waypoints-extrusion",
+        type: "fill-extrusion",
         source: "waypoints",
         paint: {
-          "circle-radius": 8,
-          "circle-color": "#FFFF00",
-          "circle-opacity": 0.9,
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#FFFFFF",
+          "fill-extrusion-color": ["get", "color"],
+          "fill-extrusion-height": ["get", "height"],
+          "fill-extrusion-base": ["+", ["get", "height"], -5],
+          "fill-extrusion-opacity": 0.9,
         },
       });
 
@@ -186,23 +172,42 @@ function updateMapLayers(map: Map, stations: any[]) {
   const waypointFeatures: any[] = [];
   const routeFeatures: any[] = [];
 
+  // Helper to create a circular polygon around a point
+  const createCirclePolygon = (lng: number, lat: number, radiusInMeters: number = 10) => {
+    const points = 32;
+    const coords: [number, number][] = [];
+    const distanceX = radiusInMeters / (111320 * Math.cos((lat * Math.PI) / 180));
+    const distanceY = radiusInMeters / 110540;
+
+    for (let i = 0; i <= points; i++) {
+      const theta = (i / points) * (2 * Math.PI);
+      const x = distanceX * Math.cos(theta);
+      const y = distanceY * Math.sin(theta);
+      coords.push([lng + x, lat + y]);
+    }
+    return coords;
+  };
+
   stations.forEach((station) => {
-    // Add station marker
+    // Add station marker as 3D polygon
+    const stationHeight = station.location.height || 50;
     stationFeatures.push({
       type: "Feature",
       geometry: {
-        type: "Point",
-        coordinates: [station.location.longitude, station.location.latitude],
+        type: "Polygon",
+        coordinates: [createCirclePolygon(station.location.longitude, station.location.latitude, 15)],
       },
       properties: {
         id: `station-${station.id}`,
         name: station.name,
+        height: stationHeight,
       },
     });
 
     // Process waypoint groups
     (station.waypointsGroup || []).forEach((group: any, groupIdx: number) => {
       const coordinates: [number, number][] = [];
+      const groupColor = getGroupColor(group.id);
 
       // Add station as start point
       coordinates.push([
@@ -210,13 +215,15 @@ function updateMapLayers(map: Map, stations: any[]) {
         station.location.latitude,
       ]);
 
-      // Add waypoints
+      // Add waypoints as 3D polygons hovering at their altitude
       (group.waypoint || []).forEach((wp: any, wIdx: number) => {
+        const wpHeight = wp.height || 100;
+        
         waypointFeatures.push({
           type: "Feature",
           geometry: {
-            type: "Point",
-            coordinates: [wp.longitude, wp.latitude],
+            type: "Polygon",
+            coordinates: [createCirclePolygon(wp.longitude, wp.latitude, 8)],
           },
           properties: {
             id: `waypoint-${station.id}-${group.id}-${wIdx}`,
@@ -224,6 +231,8 @@ function updateMapLayers(map: Map, stations: any[]) {
             stationId: station.id,
             groupId: group.id,
             waypointIndex: wIdx,
+            height: wpHeight,
+            color: groupColor,
           },
         });
 
@@ -245,7 +254,7 @@ function updateMapLayers(map: Map, stations: any[]) {
           },
           properties: {
             id: `route-${station.id}-${group.id}`,
-            color: getGroupColor(group.id),
+            color: groupColor,
           },
         });
       }
