@@ -1,18 +1,13 @@
-# Drone Simulator MVP with Cesium
+# Drone Simulator MVP with MapLibre GL JS
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app). It uses [CesiumJS](https://cesium.com/platform/cesiumjs/) for 3D globe visualization.
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app). It uses [MapLibre GL JS](https://maplibre.org/) for interactive 2D map visualization.
+
+## Branch Information
+
+- **main**: Original Cesium-based implementation
+- **maplibre**: MapLibre GL JS implementation (current branch)
 
 ## Getting Started
-
-### Environment Variables
-
-To use Cesium Ion, create a `.env.local` file in your project root with the following content:
-
-```
-NEXT_PUBLIC_CESIUM_ION_TOKEN=your-cesium-ion-access-token-here
-```
-
-Replace `your-cesium-ion-access-token-here` with your actual Cesium Ion access token.
 
 ### Run the development server
 
