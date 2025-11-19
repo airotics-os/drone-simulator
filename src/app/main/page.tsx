@@ -5,7 +5,7 @@ import { CesiumProvider } from "@/context/CesiumContext";
 import { MapLibreProvider } from "@/context/MapLibreContext";
 import { UIProvider } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
-// Removed TacticalSidebar and MissionQueue imports - sidebars are hidden / removed
+import { TacticalSidebar } from "@/components/map/ui/TacticalSidebar";
 import { DroneStatusBar } from "@/components/map/ui/DroneStatusBar";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
 
@@ -31,6 +31,11 @@ function HomeContent() {
     <div className="h-screen w-screen bg-linear-to-br from-[#0a0e27] to-[#1a1e3a] text-white overflow-hidden">
       {/* Main Map Area */}
       <div className="relative bg-black h-full">
+        {/* Left Sidebar - Fleet Status */}
+        <div className="absolute left-0 top-4 bottom-4 w-[280px] z-10">
+          <TacticalSidebar />
+        </div>
+
         {/* Top Header - Absolute positioned, 50% width, centered */}
         <div className="absolute top-4 left-1/2 -translate-x-1/2 w-1/2 z-10">
           <div className="flex justify-between items-center px-5 py-2.5 bg-[rgba(10,14,39,0.95)] border border-cyan-500/20 rounded-lg shadow-lg">

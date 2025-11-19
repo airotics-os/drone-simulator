@@ -1,12 +1,18 @@
 "use client";
+import { useState } from "react";
 import { useMapStore, useSelectionStore } from "@/context/mapStore";
 
 export function TacticalSidebar() {
   const stations = useMapStore((state) => state.station);
   const { selectedStationId, setSelectedStationId } = useSelectionStore();
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   return (
-    <div className="flex flex-col h-full bg-slate-950/95 overflow-y-auto">
+    <div className="relative flex h-full">
+      {/* Sidebar Content */}
+      <div className={`flex flex-col h-full bg-slate-950/95 overflow-y-auto transition-all duration-300 ${
+        isCollapsed ? 'w-0 opacity-0' : 'w-[280px] opacity-100'
+      }`}>
       {/* Header */}
       <div className="px-6 py-5 border-b border-slate-800">
         <div className="flex items-center gap-3">
@@ -106,6 +112,32 @@ export function TacticalSidebar() {
           </div>
         ))}
       </div>
+      </div>
+
+      {/* Toggle Button */}
+      <button
+        onClick={() => setIsCollapsed(!isCollapsed)}
+        className={`absolute top-1/2 -translate-y-1/2 translate-x-1/2 z-50 w-8 h-16 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 rounded-r-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
+          isCollapsed ? 'left-0' : 'right-0'
+        }`}
+        aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      >
+        <svg
+          className={`w-4 h-4 text-cyan-400 transition-transform duration-300 ${
+            isCollapsed ? 'rotate-0' : 'rotate-180'
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M9 5l7 7-7 7"
+          />
+        </svg>
+      </button>
     </div>
   );
 }
