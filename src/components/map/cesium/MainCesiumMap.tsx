@@ -47,8 +47,8 @@ export default function MainCesiumMap() {
           selectionIndicator: true,
           fullscreenButton: false,
           homeButton: false,
-          geocoder: true,
-          baseLayerPicker: true,
+          geocoder: false,
+          baseLayerPicker: false,
           sceneModePicker: true,
           vrButton: false,
           navigationInstructionsInitiallyVisible: true,
@@ -157,7 +157,7 @@ export default function MainCesiumMap() {
     >
       <div
         ref={cesiumContainerRef}
-        style={{ width: "100vw", height: "calc(100vh - 44px)", imageRendering: "auto" }}
+        style={{ width: "100%", height: "100%", imageRendering: "auto" }}
       />
       {viewerReady && <AddLayers viewerRef={mainViewerRef} />}
     </ConfigProvider>
