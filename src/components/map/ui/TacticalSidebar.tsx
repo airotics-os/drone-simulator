@@ -6,60 +6,105 @@ export function TacticalSidebar() {
   const { selectedStationId, setSelectedStationId } = useSelectionStore();
 
   return (
-    <div className="flex flex-col bg-[rgba(10,14,39,0.95)] border-r border-cyan-500/20 overflow-y-auto">
-      <div className="p-4 border-b border-cyan-500/20">
-        <div className="text-sm font-bold text-cyan-400 mb-2">
-          <span className="text-lg mr-2">⚡</span>
-          <span>TACTICAL COMMAND</span>
-          <br />
-          <span className="text-xs tracking-wider">NEURAL INTERFACE</span>
-        </div>
-        <div className="flex gap-2 mt-2">
-          <span className="px-2 py-1 bg-green-500/20 border border-green-500/50 rounded text-[10px] text-green-500">
-            ⚡ {stations.filter(s => s.location).length} ACTIVE
-          </span>
-          <span className="px-2 py-1 bg-cyan-500/10 border border-cyan-500/30 rounded text-[10px] text-cyan-400">
-            📍 {stations.length} MISSIONS
-          </span>
+    <div className="flex flex-col h-full bg-slate-950/95 overflow-y-auto">
+      {/* Header */}
+      <div className="px-6 py-5 border-b border-slate-800">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-cyan-500/10 rounded flex items-center justify-center">
+            <svg
+              className="w-6 h-6 text-cyan-400"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
+            </svg>
+          </div>
+          <h2 className="text-xl font-bold text-cyan-400 tracking-wide">
+            FLEET STATUS
+          </h2>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4">
-        <h3 className="text-xs text-cyan-400 mb-3 font-bold">🎯 FLEET STATUS</h3>
-        <div className="flex flex-col gap-2.5">
-          {stations.map((station) => (
-            <div
-              key={station.id}
-              className={`bg-[rgba(26,30,58,0.6)] border rounded-md p-2.5 cursor-pointer transition-all hover:bg-[rgba(26,30,58,0.9)] hover:border-cyan-500/50 hover:shadow-[0_0_10px_rgba(0,255,255,0.3)] ${
-                selectedStationId === station.id 
-                  ? "bg-[rgba(26,30,58,0.9)] border-cyan-500/50 shadow-[0_0_10px_rgba(0,255,255,0.3)]" 
-                  : "border-cyan-500/20"
-              }`}
-              onClick={() => setSelectedStationId(station.id)}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <span className={`w-2 h-2 rounded-full ${station.location ? "bg-green-500 shadow-[0_0_6px_#4caf50]" : "bg-orange-500 shadow-[0_0_6px_#ff9800]"}`}></span>
-                <span className="flex-1 text-[13px] font-bold text-white">{station.name}</span>
-                <span className={`px-1.5 py-0.5 rounded text-[9px] uppercase ${
-                  station.location ? "bg-green-500/30 text-green-500" : "bg-orange-500/30 text-orange-500"
-                }`}>
-                  {station.location ? "active" : "standby"}
+      {/* Drone List */}
+      <div className="p-3 space-y-2.5">
+        {stations.map((station) => (
+          <div
+            key={station.id}
+            className={`p-4 rounded border transition-all cursor-pointer ${
+              selectedStationId === station.id
+                ? "bg-slate-800/80 border-slate-700"
+                : "bg-slate-900/60 border-slate-800/80 hover:bg-slate-900/80 hover:border-slate-700"
+            }`}
+            onClick={() => setSelectedStationId(station.id)}
+          >
+            {/* Drone ID and Status */}
+            <div className="flex items-center justify-between mb-3.5">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`w-2 h-2 rounded-full ${
+                    station.location
+                      ? "bg-green-500 shadow-lg shadow-green-500/50"
+                      : "bg-orange-500 shadow-lg shadow-orange-500/50"
+                  }`}
+                />
+                <h3 className="text-lg font-bold text-cyan-400 tracking-wide">
+                  {station.name}
+                </h3>
+              </div>
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-medium border ${
+                  station.location
+                    ? "bg-green-950/40 text-green-400 border-green-800/60"
+                    : "bg-orange-950/40 text-orange-400 border-orange-800/60"
+                }`}
+              >
+                {station.location ? "active" : "standby"}
+              </span>
+            </div>
+
+            {/* Metrics Grid */}
+            <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm mb-3">
+              <div>
+                <span className="text-slate-500 font-medium">BAT:</span>{" "}
+                <span className="text-cyan-400 font-semibold">
+                  {Math.floor(Math.random() * 100)}%
                 </span>
               </div>
-              <div className="flex gap-3 mb-1">
-                <div className="text-[10px] text-gray-400">BAT: {Math.floor(Math.random() * 100)}%</div>
-                <div className="text-[10px] text-gray-400">ALT: {station.location?.height || 0}m</div>
+              <div>
+                <span className="text-slate-500 font-medium">ALT:</span>{" "}
+                <span className="text-cyan-400 font-semibold">
+                  {station.location?.height || 0}m
+                </span>
               </div>
-              <div className="flex gap-3 mb-1">
-                <div className="text-[10px] text-gray-400">SPD: {(Math.random() * 20).toFixed(1)}m/s</div>
-                <div className="text-[10px] text-gray-400">TIME: {Math.floor(Math.random() * 200)}m</div>
+              <div>
+                <span className="text-slate-500 font-medium">SPD:</span>{" "}
+                <span className="text-cyan-400 font-semibold">
+                  {(Math.random() * 20).toFixed(1)}m/s
+                </span>
               </div>
-              <div className="text-[9px] text-gray-600 mt-1.5">
-                MISSION: {station.waypointsGroup?.[0]?.name || "PATROL"}
+              <div>
+                <span className="text-slate-500 font-medium">TIME:</span>{" "}
+                <span className="text-cyan-400 font-semibold">
+                  {Math.floor(Math.random() * 200)}m
+                </span>
               </div>
             </div>
-          ))}
-        </div>
+
+            {/* Mission */}
+            <div className="pt-2.5 border-t border-slate-800">
+              <span className="text-slate-500 text-xs font-medium">MISSION:</span>{" "}
+              <span className="text-cyan-400 font-semibold text-sm">
+                {station.waypointsGroup?.[0]?.name || "PATROL"}
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

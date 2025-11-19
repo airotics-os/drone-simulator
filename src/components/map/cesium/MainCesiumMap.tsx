@@ -93,7 +93,9 @@ export default function MainCesiumMap() {
       setTimeout(() => {
         enableWaypointDrag(mainViewerRef);
       }, 200);
-      syncMiniMapCamera(mainViewerRef, miniViewerRef);
+      if (miniViewerRef && miniViewerRef.current) {
+        syncMiniMapCamera(mainViewerRef, miniViewerRef);
+      }
     }
     setupMainMap();
     return () => {
