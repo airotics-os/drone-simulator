@@ -6,6 +6,7 @@ import { MapLibreProvider } from "@/context/MapLibreContext";
 import { UIProvider } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
 import { TacticalSidebar } from "@/components/map/ui/TacticalSidebar";
+import { MissionQueueSidebar } from "@/components/map/ui/MissionQueueSidebar";
 import { DroneStatusBar } from "@/components/map/ui/DroneStatusBar";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
 
@@ -34,6 +35,11 @@ function HomeContent() {
         {/* Left Sidebar - Fleet Status */}
         <div className="absolute left-0 top-4 bottom-4 w-[280px] z-10">
           <TacticalSidebar />
+        </div>
+
+        {/* Right Sidebar - Mission Queue (80% height) */}
+        <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[280px] h-[80vh] z-10">
+          <MissionQueueSidebar />
         </div>
 
         {/* Top Header - Absolute positioned, 50% width, centered */}
