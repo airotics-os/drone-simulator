@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Eye, EyeOff, Mail, Lock, Sparkles } from "lucide-react"
 import { useRouter } from "next/navigation"
+import { useUser } from "@/context/UserContext"
 
 export default function LoginPage() {
   const [floatingParticles, setFloatingParticles] = useState<{
@@ -29,21 +30,30 @@ export default function LoginPage() {
   }, []);
 
   const router = useRouter()
+  const { login } = useUser()
   const [showPassword, setShowPassword] = useState(false)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState("")
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
+    setError("")
 
     // Simulate login process
-    await new Promise((resolve) => setTimeout(resolve, 2000))
+    await new Promise((resolve) => setTimeout(resolve, 1000))
 
+    const success = await login(email, password)
+    
     setIsLoading(false)
-    alert("Login successful! (This is just a demo)")
-    router.push("/main")
+    
+    if (success) {
+      router.push("/dashboard")
+    } else {
+      setError("Invalid email or password")
+    }
   }
 
   return (
@@ -85,6 +95,12 @@ export default function LoginPage() {
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3">
+              <p className="text-sm text-red-400">{error}</p>
+            </div>
+          )}
+          
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-white font-medium">

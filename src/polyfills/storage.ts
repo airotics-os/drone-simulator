@@ -48,7 +48,16 @@ const ensureStorage = (property: "localStorage" | "sessionStorage") => {
   });
 };
 
-if (typeof window === "undefined") {
+// Always ensure storage is available, even in SSR context
+if (typeof window === "undefined" || typeof globalThis === "undefined") {
   ensureStorage("localStorage");
   ensureStorage("sessionStorage");
+} else {
+  // Also ensure it's available in browser context if there are any issues
+  try {
+    window.localStorage.getItem("test");
+  } catch (e) {
+    ensureStorage("localStorage");
+    ensureStorage("sessionStorage");
+  }
 }
