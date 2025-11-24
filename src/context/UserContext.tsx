@@ -2,6 +2,38 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 
+// Safe storage wrapper
+const safeStorage = {
+  getItem: (key: string): string | null => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        return window.localStorage.getItem(key);
+      }
+    } catch (error) {
+      console.warn("localStorage.getItem failed:", error);
+    }
+    return null;
+  },
+  setItem: (key: string, value: string): void => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem(key, value);
+      }
+    } catch (error) {
+      console.warn("localStorage.setItem failed:", error);
+    }
+  },
+  removeItem: (key: string): void => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch (error) {
+      console.warn("localStorage.removeItem failed:", error);
+    }
+  },
+};
+
 interface User {
   id: string;
   name: string;
@@ -23,16 +55,18 @@ const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // Try to load user from localStorage
-    try {
-      const storedUser = localStorage.getItem("drone_user");
-      if (storedUser) {
+    setMounted(true);
+    // Try to load user from localStorage only on client side
+    const storedUser = safeStorage.getItem("drone_user");
+    if (storedUser) {
+      try {
         setUser(JSON.parse(storedUser));
+      } catch (error) {
+        console.error("Error parsing user from storage:", error);
       }
-    } catch (error) {
-      console.error("Error loading user from storage:", error);
     }
   }, []);
 
@@ -48,12 +82,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
       };
       
       setUser(mockUser);
-      
-      try {
-        localStorage.setItem("drone_user", JSON.stringify(mockUser));
-      } catch (error) {
-        console.error("Error saving user to storage:", error);
-      }
+      safeStorage.setItem("drone_user", JSON.stringify(mockUser));
       
       return true;
     }
@@ -62,12 +91,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     setUser(null);
-    try {
-      localStorage.removeItem("drone_user");
-    } catch (error) {
-      console.error("Error removing user from storage:", error);
-    }
+    safeStorage.removeItem("drone_user");
   };
+
+  // Don't render children until mounted to avoid hydration mismatch
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <UserContext.Provider

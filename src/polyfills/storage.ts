@@ -3,25 +3,49 @@ const createMemoryStorage = (): Storage => {
 
   const storage = {
     getItem(key: string) {
-      return store.has(key) ? store.get(key)! : null;
+      try {
+        return store.has(key) ? store.get(key)! : null;
+      } catch {
+        return null;
+      }
     },
     setItem(key: string, value: string) {
-      store.set(key, String(value));
+      try {
+        store.set(key, String(value));
+      } catch {
+        // Silently fail if storage is not available
+      }
     },
     removeItem(key: string) {
-      store.delete(key);
+      try {
+        store.delete(key);
+      } catch {
+        // Silently fail if storage is not available
+      }
     },
     clear() {
-      store.clear();
+      try {
+        store.clear();
+      } catch {
+        // Silently fail if storage is not available
+      }
     },
     key(index: number) {
-      return Array.from(store.keys())[index] ?? null;
+      try {
+        return Array.from(store.keys())[index] ?? null;
+      } catch {
+        return null;
+      }
     },
   } as Storage;
 
   Object.defineProperty(storage, "length", {
     get() {
-      return store.size;
+      try {
+        return store.size;
+      } catch {
+        return 0;
+      }
     },
   });
 
@@ -34,30 +58,39 @@ const ensureStorage = (property: "localStorage" | "sessionStorage") => {
     const storage = existing as Partial<Storage> | undefined;
 
     if (storage && typeof storage.getItem === "function") {
-      return;
+      // Try to actually use it to make sure it works
+      try {
+        storage.getItem?.("__test__");
+        return;
+      } catch {
+        // If it throws, we need to replace it
+      }
     }
   } catch (error) {
     // If accessing the property throws (e.g., SecurityError in some environments),
     // we'll create the memory storage below
   }
 
-  Object.defineProperty(globalThis, property, {
-    value: createMemoryStorage(),
-    writable: true,
-    configurable: true,
-  });
+  try {
+    Object.defineProperty(globalThis, property, {
+      value: createMemoryStorage(),
+      writable: true,
+      configurable: true,
+    });
+  } catch {
+    // If we can't define the property, try setting it directly
+    try {
+      (globalThis as any)[property] = createMemoryStorage();
+    } catch {
+      // Last resort: do nothing and let the app handle missing storage
+    }
+  }
 };
 
-// Always ensure storage is available, even in SSR context
-if (typeof window === "undefined" || typeof globalThis === "undefined") {
+// Ensure storage is always available
+try {
   ensureStorage("localStorage");
   ensureStorage("sessionStorage");
-} else {
-  // Also ensure it's available in browser context if there are any issues
-  try {
-    window.localStorage.getItem("test");
-  } catch (e) {
-    ensureStorage("localStorage");
-    ensureStorage("sessionStorage");
-  }
+} catch (error) {
+  console.warn("Storage polyfill initialization failed:", error);
 }

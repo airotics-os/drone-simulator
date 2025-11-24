@@ -16,6 +16,19 @@ import {
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 
+// Safe storage wrapper
+const safeStorage = {
+  setItem: (key: string, value: string): void => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem(key, value);
+      }
+    } catch (error) {
+      console.warn("localStorage.setItem failed:", error);
+    }
+  },
+};
+
 export default function ProfilePage() {
   const { user, setUser } = useUser();
   const [isEditing, setIsEditing] = useState(false);
@@ -42,12 +55,7 @@ export default function ProfilePage() {
         initials: formData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
       };
       setUser(updatedUser);
-      
-      try {
-        localStorage.setItem("drone_user", JSON.stringify(updatedUser));
-      } catch (error) {
-        console.error("Error saving user:", error);
-      }
+      safeStorage.setItem("drone_user", JSON.stringify(updatedUser));
     }
     
     setIsEditing(false);
