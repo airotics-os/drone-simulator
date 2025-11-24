@@ -69,18 +69,18 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
+    <div className="min-h-screen bg-background p-6 space-y-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-2">Settings</h1>
-        <p className="text-slate-400">Configure your drone delivery system</p>
+        <h1 className="text-4xl font-bold text-foreground mb-2">Settings</h1>
+        <p className="text-muted-foreground">Configure your drone delivery system</p>
       </div>
 
       {/* Settings Container */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Tabs Sidebar */}
         <div className="lg:col-span-1">
-          <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700 p-4 sticky top-6">
+          <div className="bg-card rounded-xl border border-border p-4 sticky top-6 shadow-sm">
             <div className="space-y-2">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -90,8 +90,8 @@ export default function SettingsPage() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${
                       activeTab === tab.id
-                        ? "bg-cyan-500 text-white shadow-lg shadow-cyan-500/30"
-                        : "text-slate-400 hover:bg-slate-700 hover:text-white"
+                        ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     }`}
                   >
                     <Icon className="w-5 h-5" />
@@ -105,9 +105,9 @@ export default function SettingsPage() {
 
         {/* Settings Content */}
         <div className="lg:col-span-3">
-          <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700 shadow-xl">
-            <div className="p-6 border-b border-slate-700">
-              <h2 className="text-2xl font-bold text-white">
+          <div className="bg-card rounded-xl border border-border shadow-sm">
+            <div className="p-6 border-b border-border">
+              <h2 className="text-2xl font-bold text-foreground">
                 {tabs.find(t => t.id === activeTab)?.label}
               </h2>
             </div>
@@ -117,26 +117,26 @@ export default function SettingsPage() {
               {activeTab === "general" && (
                 <div className="space-y-6">
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       System Name
                     </label>
                     <input
                       type="text"
                       value={settings.systemName}
                       onChange={(e) => setSettings({...settings, systemName: e.target.value})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                      <label className="block text-sm font-semibold text-slate-400 mb-2">
+                      <label className="block text-sm font-semibold text-muted-foreground mb-2">
                         Language
                       </label>
                       <select
                         value={settings.language}
                         onChange={(e) => setSettings({...settings, language: e.target.value})}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                        className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                       >
                         <option value="en">English</option>
                         <option value="es">Spanish</option>
@@ -146,13 +146,13 @@ export default function SettingsPage() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-semibold text-slate-400 mb-2">
+                      <label className="block text-sm font-semibold text-muted-foreground mb-2">
                         Timezone
                       </label>
                       <select
                         value={settings.timezone}
                         onChange={(e) => setSettings({...settings, timezone: e.target.value})}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                        className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                       >
                         <option value="UTC-5">UTC-5 (EST)</option>
                         <option value="UTC-6">UTC-6 (CST)</option>
@@ -164,7 +164,7 @@ export default function SettingsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Measurement Units
                     </label>
                     <div className="flex gap-4">
@@ -172,8 +172,8 @@ export default function SettingsPage() {
                         onClick={() => setSettings({...settings, units: "metric"})}
                         className={`flex-1 py-3 rounded-lg font-medium transition-all ${
                           settings.units === "metric"
-                            ? "bg-cyan-500 text-white"
-                            : "bg-slate-900 text-slate-400 hover:bg-slate-700"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-muted-foreground hover:bg-accent"
                         }`}
                       >
                         Metric (km, kg)
@@ -182,8 +182,8 @@ export default function SettingsPage() {
                         onClick={() => setSettings({...settings, units: "imperial"})}
                         className={`flex-1 py-3 rounded-lg font-medium transition-all ${
                           settings.units === "imperial"
-                            ? "bg-cyan-500 text-white"
-                            : "bg-slate-900 text-slate-400 hover:bg-slate-700"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-muted-foreground hover:bg-accent"
                         }`}
                       >
                         Imperial (mi, lb)
@@ -196,11 +196,11 @@ export default function SettingsPage() {
               {/* Notification Settings */}
               {activeTab === "notifications" && (
                 <div className="space-y-4">
-                  <div className="bg-slate-900/50 rounded-lg p-4 border border-slate-700">
+                  <div className="bg-muted/30 rounded-lg p-4 border border-border">
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-white font-semibold">Email Notifications</div>
-                        <div className="text-sm text-slate-400">Receive updates via email</div>
+                        <div className="text-foreground font-semibold">Email Notifications</div>
+                        <div className="text-sm text-muted-foreground">Receive updates via email</div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
@@ -209,16 +209,16 @@ export default function SettingsPage() {
                           onChange={(e) => setSettings({...settings, emailNotifications: e.target.checked})}
                           className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                        <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                       </label>
                     </div>
                   </div>
 
-                  <div className="bg-slate-900/50 rounded-lg p-4 border border-slate-700">
+                  <div className="bg-muted/30 rounded-lg p-4 border border-border">
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-white font-semibold">Push Notifications</div>
-                        <div className="text-sm text-slate-400">Browser push notifications</div>
+                        <div className="text-foreground font-semibold">Push Notifications</div>
+                        <div className="text-sm text-muted-foreground">Browser push notifications</div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
@@ -227,16 +227,16 @@ export default function SettingsPage() {
                           onChange={(e) => setSettings({...settings, pushNotifications: e.target.checked})}
                           className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                        <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                       </label>
                     </div>
                   </div>
 
-                  <div className="bg-slate-900/50 rounded-lg p-4 border border-slate-700">
+                  <div className="bg-muted/30 rounded-lg p-4 border border-border">
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-white font-semibold">SMS Notifications</div>
-                        <div className="text-sm text-slate-400">Text message alerts</div>
+                        <div className="text-foreground font-semibold">SMS Notifications</div>
+                        <div className="text-sm text-muted-foreground">Text message alerts</div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
@@ -245,16 +245,16 @@ export default function SettingsPage() {
                           onChange={(e) => setSettings({...settings, smsNotifications: e.target.checked})}
                           className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                        <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                       </label>
                     </div>
                   </div>
 
-                  <div className="border-t border-slate-700 my-6 pt-6">
-                    <h3 className="text-lg font-semibold text-white mb-4">Alert Types</h3>
+                  <div className="border-t border-border my-6 pt-6">
+                    <h3 className="text-lg font-semibold text-foreground mb-4">Alert Types</h3>
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-300">Low Battery Alerts</span>
+                        <span className="text-muted-foreground">Low Battery Alerts</span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
@@ -262,11 +262,11 @@ export default function SettingsPage() {
                             onChange={(e) => setSettings({...settings, lowBatteryAlert: e.target.checked})}
                             className="sr-only peer"
                           />
-                          <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                          <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                         </label>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-300">Mission Complete</span>
+                        <span className="text-muted-foreground">Mission Complete</span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
@@ -274,11 +274,11 @@ export default function SettingsPage() {
                             onChange={(e) => setSettings({...settings, missionCompleteAlert: e.target.checked})}
                             className="sr-only peer"
                           />
-                          <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                          <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                         </label>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-300">System Errors</span>
+                        <span className="text-muted-foreground">System Errors</span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
@@ -286,11 +286,11 @@ export default function SettingsPage() {
                             onChange={(e) => setSettings({...settings, systemErrorAlert: e.target.checked})}
                             className="sr-only peer"
                           />
-                          <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                          <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                         </label>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-300">Maintenance Reminders</span>
+                        <span className="text-muted-foreground">Maintenance Reminders</span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
                             type="checkbox"
@@ -298,7 +298,7 @@ export default function SettingsPage() {
                             onChange={(e) => setSettings({...settings, maintenanceReminder: e.target.checked})}
                             className="sr-only peer"
                           />
-                          <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                          <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                         </label>
                       </div>
                     </div>
@@ -310,7 +310,7 @@ export default function SettingsPage() {
               {activeTab === "api" && (
                 <div className="space-y-6">
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Cesium Ion Token
                     </label>
                     <div className="relative">
@@ -318,11 +318,11 @@ export default function SettingsPage() {
                         type={showApiKey ? "text" : "password"}
                         value={settings.cesiumToken}
                         onChange={(e) => setSettings({...settings, cesiumToken: e.target.value})}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 pr-12 text-white focus:outline-none focus:border-cyan-500 font-mono text-sm"
+                        className="w-full bg-background border border-border rounded-lg px-4 py-3 pr-12 text-foreground focus:outline-none focus:border-primary font-mono text-sm"
                       />
                       <button
                         onClick={() => setShowApiKey(!showApiKey)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       >
                         {showApiKey ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                       </button>
@@ -330,35 +330,35 @@ export default function SettingsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       MapLibre API Key
                     </label>
                     <input
                       type={showApiKey ? "text" : "password"}
                       value={settings.mapLibreApiKey}
                       onChange={(e) => setSettings({...settings, mapLibreApiKey: e.target.value})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500 font-mono text-sm"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary font-mono text-sm"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Weather API Key
                     </label>
                     <input
                       type={showApiKey ? "text" : "password"}
                       value={settings.weatherApiKey}
                       onChange={(e) => setSettings({...settings, weatherApiKey: e.target.value})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500 font-mono text-sm"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary font-mono text-sm"
                     />
                   </div>
 
                   <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
                     <div className="flex items-start gap-3">
-                      <Database className="w-5 h-5 text-blue-400 mt-0.5" />
+                      <Database className="w-5 h-5 text-blue-500 mt-0.5" />
                       <div>
-                        <div className="text-sm font-semibold text-blue-400 mb-1">API Configuration</div>
-                        <div className="text-xs text-slate-300">
+                        <div className="text-sm font-semibold text-blue-500 mb-1">API Configuration</div>
+                        <div className="text-xs text-muted-foreground">
                           Keep your API keys secure. Never share them publicly or commit them to version control.
                         </div>
                       </div>
@@ -371,46 +371,46 @@ export default function SettingsPage() {
               {activeTab === "flight" && (
                 <div className="space-y-6">
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Maximum Altitude (meters)
                     </label>
                     <input
                       type="number"
                       value={settings.maxAltitude}
                       onChange={(e) => setSettings({...settings, maxAltitude: parseInt(e.target.value)})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Maximum Speed (km/h)
                     </label>
                     <input
                       type="number"
                       value={settings.maxSpeed}
                       onChange={(e) => setSettings({...settings, maxSpeed: parseInt(e.target.value)})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Minimum Battery for Auto-Return (%)
                     </label>
                     <input
                       type="number"
                       value={settings.minBatteryReturn}
                       onChange={(e) => setSettings({...settings, minBatteryReturn: parseInt(e.target.value)})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
 
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between bg-slate-900/50 rounded-lg p-4 border border-slate-700">
+                    <div className="flex items-center justify-between bg-muted/30 rounded-lg p-4 border border-border">
                       <div>
-                        <div className="text-white font-semibold">Auto-Return Enabled</div>
-                        <div className="text-sm text-slate-400">Automatically return drones at low battery</div>
+                        <div className="text-foreground font-semibold">Auto-Return Enabled</div>
+                        <div className="text-sm text-muted-foreground">Automatically return drones at low battery</div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
@@ -419,14 +419,14 @@ export default function SettingsPage() {
                           onChange={(e) => setSettings({...settings, autoReturnEnabled: e.target.checked})}
                           className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                        <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                       </label>
                     </div>
 
-                    <div className="flex items-center justify-between bg-slate-900/50 rounded-lg p-4 border border-slate-700">
+                    <div className="flex items-center justify-between bg-muted/30 rounded-lg p-4 border border-border">
                       <div>
-                        <div className="text-white font-semibold">Geofencing Enabled</div>
-                        <div className="text-sm text-slate-400">Restrict flight to designated zones</div>
+                        <div className="text-foreground font-semibold">Geofencing Enabled</div>
+                        <div className="text-sm text-muted-foreground">Restrict flight to designated zones</div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
@@ -435,7 +435,7 @@ export default function SettingsPage() {
                           onChange={(e) => setSettings({...settings, geofencingEnabled: e.target.checked})}
                           className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                        <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                       </label>
                     </div>
                   </div>
@@ -445,10 +445,10 @@ export default function SettingsPage() {
               {/* Security Settings */}
               {activeTab === "security" && (
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between bg-slate-900/50 rounded-lg p-4 border border-slate-700">
+                  <div className="flex items-center justify-between bg-muted/30 rounded-lg p-4 border border-border">
                     <div>
-                      <div className="text-white font-semibold">Two-Factor Authentication</div>
-                      <div className="text-sm text-slate-400">Add an extra layer of security</div>
+                      <div className="text-foreground font-semibold">Two-Factor Authentication</div>
+                      <div className="text-sm text-muted-foreground">Add an extra layer of security</div>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input
@@ -457,18 +457,18 @@ export default function SettingsPage() {
                         onChange={(e) => setSettings({...settings, twoFactorAuth: e.target.checked})}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                      <div className="w-11 h-6 bg-muted peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
                     </label>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Session Timeout (minutes)
                     </label>
                     <select
                       value={settings.sessionTimeout}
                       onChange={(e) => setSettings({...settings, sessionTimeout: parseInt(e.target.value)})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     >
                       <option value={15}>15 minutes</option>
                       <option value={30}>30 minutes</option>
@@ -478,13 +478,13 @@ export default function SettingsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-semibold text-slate-400 mb-2">
+                    <label className="block text-sm font-semibold text-muted-foreground mb-2">
                       Password Expiry (days)
                     </label>
                     <select
                       value={settings.passwordExpiry}
                       onChange={(e) => setSettings({...settings, passwordExpiry: parseInt(e.target.value)})}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-cyan-500"
+                      className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     >
                       <option value={30}>30 days</option>
                       <option value={60}>60 days</option>
@@ -493,12 +493,12 @@ export default function SettingsPage() {
                     </select>
                   </div>
 
-                  <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4">
+                  <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-4">
                     <div className="flex items-start gap-3">
-                      <Shield className="w-5 h-5 text-red-400 mt-0.5" />
+                      <Shield className="w-5 h-5 text-destructive mt-0.5" />
                       <div>
-                        <div className="text-sm font-semibold text-red-400 mb-1">Security Notice</div>
-                        <div className="text-xs text-slate-300">
+                        <div className="text-sm font-semibold text-destructive mb-1">Security Notice</div>
+                        <div className="text-xs text-muted-foreground">
                           Enabling two-factor authentication is highly recommended for production environments.
                         </div>
                       </div>
@@ -509,7 +509,7 @@ export default function SettingsPage() {
 
               {/* Save Button */}
               <div className="mt-8 flex justify-end gap-3">
-                <button className="px-6 py-3 bg-slate-700 hover:bg-slate-600 text-white font-semibold rounded-lg transition-all">
+                <button className="px-6 py-3 bg-muted hover:bg-muted/80 text-foreground font-semibold rounded-lg transition-all">
                   Cancel
                 </button>
                 <button
@@ -517,7 +517,7 @@ export default function SettingsPage() {
                   className={`px-6 py-3 font-semibold rounded-lg transition-all flex items-center gap-2 ${
                     saved
                       ? "bg-green-500 text-white"
-                      : "bg-cyan-500 hover:bg-cyan-600 text-white"
+                      : "bg-primary hover:bg-primary/90 text-primary-foreground"
                   }`}
                 >
                   <Save className="w-5 h-5" />

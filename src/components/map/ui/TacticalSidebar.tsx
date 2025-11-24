@@ -10,15 +10,15 @@ export function TacticalSidebar() {
   return (
     <div className="relative flex h-full">
       {/* Sidebar Content */}
-      <div className={`flex flex-col h-full bg-slate-950/95 overflow-y-auto transition-all duration-300 ${
+      <div className={`flex flex-col h-full bg-card/95 backdrop-blur-sm overflow-y-auto transition-all duration-300 border-r border-border ${
         isCollapsed ? 'w-0 opacity-0' : 'w-[280px] opacity-100'
       }`}>
       {/* Header */}
-      <div className="px-6 py-5 border-b border-slate-800">
+      <div className="px-6 py-5 border-b border-border">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-cyan-500/10 rounded flex items-center justify-center">
+          <div className="w-10 h-10 bg-primary/10 rounded flex items-center justify-center">
             <svg
-              className="w-6 h-6 text-cyan-400"
+              className="w-6 h-6 text-primary"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -31,7 +31,7 @@ export function TacticalSidebar() {
               />
             </svg>
           </div>
-          <h2 className="text-xl font-bold text-cyan-400 tracking-wide">
+          <h2 className="text-xl font-bold text-foreground tracking-wide">
             FLEET STATUS
           </h2>
         </div>
@@ -44,8 +44,8 @@ export function TacticalSidebar() {
             key={station.id}
             className={`p-4 rounded border transition-all cursor-pointer ${
               selectedStationId === station.id
-                ? "bg-slate-800/80 border-slate-700"
-                : "bg-slate-900/60 border-slate-800/80 hover:bg-slate-900/80 hover:border-slate-700"
+                ? "bg-primary/10 border-primary shadow-lg shadow-primary/20"
+                : "bg-card border-border hover:bg-accent hover:border-primary/50"
             }`}
             onClick={() => setSelectedStationId(station.id)}
           >
@@ -59,15 +59,17 @@ export function TacticalSidebar() {
                       : "bg-orange-500 shadow-lg shadow-orange-500/50"
                   }`}
                 />
-                <h3 className="text-lg font-bold text-cyan-400 tracking-wide">
+                <h3 className={`text-lg font-bold tracking-wide ${
+                  selectedStationId === station.id ? "text-primary" : "text-foreground"
+                }`}>
                   {station.name}
                 </h3>
               </div>
               <span
                 className={`px-3 py-1 rounded-full text-xs font-medium border ${
                   station.location
-                    ? "bg-green-950/40 text-green-400 border-green-800/60"
-                    : "bg-orange-950/40 text-orange-400 border-orange-800/60"
+                    ? "bg-green-500/10 text-green-500 border-green-500/20"
+                    : "bg-orange-500/10 text-orange-500 border-orange-500/20"
                 }`}
               >
                 {station.location ? "active" : "standby"}
@@ -77,26 +79,26 @@ export function TacticalSidebar() {
             {/* Metrics Grid */}
             <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm mb-3">
               <div>
-                <span className="text-slate-500 font-medium">BAT:</span>{" "}
-                <span className="text-cyan-400 font-semibold">
+                <span className="text-muted-foreground font-medium">BAT:</span>{" "}
+                <span className="text-foreground font-semibold">
                   {Math.floor(Math.random() * 100)}%
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 font-medium">ALT:</span>{" "}
-                <span className="text-cyan-400 font-semibold">
+                <span className="text-muted-foreground font-medium">ALT:</span>{" "}
+                <span className="text-foreground font-semibold">
                   {station.location?.height || 0}m
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 font-medium">SPD:</span>{" "}
-                <span className="text-cyan-400 font-semibold">
+                <span className="text-muted-foreground font-medium">SPD:</span>{" "}
+                <span className="text-foreground font-semibold">
                   {(Math.random() * 20).toFixed(1)}m/s
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 font-medium">TIME:</span>{" "}
-                <span className="text-cyan-400 font-semibold">
+                <span className="text-muted-foreground font-medium">TIME:</span>{" "}
+                <span className="text-foreground font-semibold">
                   {Math.floor(Math.random() * 200)}m
                 </span>
               </div>

@@ -123,73 +123,73 @@ export default function FleetPage() {
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
-      case "active": return "bg-green-500/20 text-green-400 border-green-500/30";
-      case "charging": return "bg-blue-500/20 text-blue-400 border-blue-500/30";
-      case "returning": return "bg-amber-500/20 text-amber-400 border-amber-500/30";
-      case "low battery": return "bg-red-500/20 text-red-400 border-red-500/30";
-      case "maintenance": return "bg-purple-500/20 text-purple-400 border-purple-500/30";
-      default: return "bg-slate-500/20 text-slate-400 border-slate-500/30";
+      case "active": return "bg-green-500/20 text-green-500 border-green-500/30";
+      case "charging": return "bg-blue-500/20 text-blue-500 border-blue-500/30";
+      case "returning": return "bg-orange-500/20 text-orange-500 border-orange-500/30";
+      case "low battery": return "bg-destructive/20 text-destructive border-destructive/30";
+      case "maintenance": return "bg-purple-500/20 text-purple-500 border-purple-500/30";
+      default: return "bg-muted/20 text-muted-foreground border-muted/30";
     }
   };
 
   const getBatteryColor = (battery: number) => {
-    if (battery > 60) return "text-green-400";
-    if (battery > 30) return "text-amber-400";
-    return "text-red-400";
+    if (battery > 60) return "text-green-500";
+    if (battery > 30) return "text-orange-500";
+    return "text-destructive";
   };
 
   const getHealthColor = (health: number) => {
-    if (health >= 90) return "text-green-400";
-    if (health >= 70) return "text-amber-400";
-    return "text-red-400";
+    if (health >= 90) return "text-green-500";
+    if (health >= 70) return "text-orange-500";
+    return "text-destructive";
   };
 
   const selected = drones.find(d => d.id === selectedDrone);
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
+    <div className="min-h-screen bg-background p-6 space-y-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-2">Fleet Management</h1>
-        <p className="text-slate-400">Monitor and manage your drone fleet</p>
+        <h1 className="text-4xl font-bold text-foreground mb-2">Fleet Management</h1>
+        <p className="text-muted-foreground">Monitor and manage your drone fleet</p>
       </div>
 
       {/* Stats Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
-          <div className="text-2xl font-bold text-white">{drones.length}</div>
-          <div className="text-sm text-slate-400">Total Drones</div>
+        <div className="bg-card rounded-lg p-4 border border-border shadow-sm">
+          <div className="text-2xl font-bold text-foreground">{drones.length}</div>
+          <div className="text-sm text-muted-foreground">Total Drones</div>
         </div>
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-green-500/30">
-          <div className="text-2xl font-bold text-green-400">
+        <div className="bg-card rounded-lg p-4 border border-green-500/30 shadow-sm">
+          <div className="text-2xl font-bold text-green-500">
             {drones.filter(d => d.status === "Active").length}
           </div>
-          <div className="text-sm text-slate-400">Active</div>
+          <div className="text-sm text-muted-foreground">Active</div>
         </div>
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-blue-500/30">
-          <div className="text-2xl font-bold text-blue-400">
+        <div className="bg-card rounded-lg p-4 border border-blue-500/30 shadow-sm">
+          <div className="text-2xl font-bold text-blue-500">
             {drones.filter(d => d.status === "Charging").length}
           </div>
-          <div className="text-sm text-slate-400">Charging</div>
+          <div className="text-sm text-muted-foreground">Charging</div>
         </div>
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-red-500/30">
-          <div className="text-2xl font-bold text-red-400">
+        <div className="bg-card rounded-lg p-4 border border-destructive/30 shadow-sm">
+          <div className="text-2xl font-bold text-destructive">
             {drones.filter(d => d.status === "Maintenance" || d.status === "Low Battery").length}
           </div>
-          <div className="text-sm text-slate-400">Needs Attention</div>
+          <div className="text-sm text-muted-foreground">Needs Attention</div>
         </div>
       </div>
 
       {/* Search and Filter */}
       <div className="mb-6 flex flex-col sm:flex-row gap-4">
         <div className="flex-1 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <input
             type="text"
             placeholder="Search drones..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-10 pr-4 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
+            className="w-full bg-card border border-border rounded-lg pl-10 pr-4 py-3 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
           />
         </div>
         <div className="flex gap-2">
@@ -197,8 +197,8 @@ export default function FleetPage() {
             onClick={() => setFilterStatus("all")}
             className={`px-4 py-3 rounded-lg font-medium transition-all flex items-center gap-2 ${
               filterStatus === "all"
-                ? "bg-cyan-500 text-white"
-                : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                ? "bg-primary text-primary-foreground"
+                : "bg-card text-muted-foreground hover:bg-accent"
             }`}
           >
             <Filter className="w-4 h-4" />
@@ -209,7 +209,7 @@ export default function FleetPage() {
             className={`px-4 py-3 rounded-lg font-medium transition-all ${
               filterStatus === "active"
                 ? "bg-green-500 text-white"
-                : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                : "bg-card text-muted-foreground hover:bg-accent"
             }`}
           >
             Active
@@ -219,7 +219,7 @@ export default function FleetPage() {
             className={`px-4 py-3 rounded-lg font-medium transition-all ${
               filterStatus === "maintenance"
                 ? "bg-purple-500 text-white"
-                : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                : "bg-card text-muted-foreground hover:bg-accent"
             }`}
           >
             Service
@@ -235,21 +235,21 @@ export default function FleetPage() {
             <div
               key={drone.id}
               onClick={() => setSelectedDrone(drone.id)}
-              className={`bg-slate-800/50 backdrop-blur-sm rounded-xl border cursor-pointer transition-all ${
+              className={`bg-card rounded-xl border cursor-pointer transition-all ${
                 selectedDrone === drone.id
-                  ? "border-cyan-500 shadow-lg shadow-cyan-500/20"
-                  : "border-slate-700 hover:border-slate-600"
+                  ? "border-primary shadow-lg shadow-primary/20"
+                  : "border-border hover:border-primary/50"
               }`}
             >
               <div className="p-6">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-4">
-                    <div className="bg-cyan-500/20 p-3 rounded-lg">
-                      <Plane className="w-6 h-6 text-cyan-400" />
+                    <div className="bg-primary/10 p-3 rounded-lg">
+                      <Plane className="w-6 h-6 text-primary" />
                     </div>
                     <div>
-                      <h3 className="text-xl font-bold text-white">{drone.id}</h3>
-                      <p className="text-sm text-slate-400">{drone.model}</p>
+                      <h3 className="text-xl font-bold text-foreground">{drone.id}</h3>
+                      <p className="text-sm text-muted-foreground">{drone.model}</p>
                     </div>
                   </div>
                   <div className={`px-3 py-1 rounded-lg text-sm font-semibold border ${getStatusColor(drone.status)}`}>
@@ -261,7 +261,7 @@ export default function FleetPage() {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <Battery className={`w-4 h-4 ${getBatteryColor(drone.battery)}`} />
-                      <span className="text-xs text-slate-400">Battery</span>
+                      <span className="text-xs text-muted-foreground">Battery</span>
                     </div>
                     <div className={`text-lg font-bold ${getBatteryColor(drone.battery)}`}>
                       {drone.battery}%
@@ -269,17 +269,17 @@ export default function FleetPage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2 mb-1">
-                      <MapPin className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-400">Location</span>
+                      <MapPin className="w-4 h-4 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">Location</span>
                     </div>
-                    <div className="text-sm font-semibold text-white truncate">
+                    <div className="text-sm font-semibold text-foreground truncate">
                       {drone.location}
                     </div>
                   </div>
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <Activity className={`w-4 h-4 ${getHealthColor(drone.health)}`} />
-                      <span className="text-xs text-slate-400">Health</span>
+                      <span className="text-xs text-muted-foreground">Health</span>
                     </div>
                     <div className={`text-lg font-bold ${getHealthColor(drone.health)}`}>
                       {drone.health}%
@@ -287,19 +287,19 @@ export default function FleetPage() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2 mb-1">
-                      <Clock className="w-4 h-4 text-slate-400" />
-                      <span className="text-xs text-slate-400">Flight Time</span>
+                      <Clock className="w-4 h-4 text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">Flight Time</span>
                     </div>
-                    <div className="text-sm font-semibold text-white">
+                    <div className="text-sm font-semibold text-foreground">
                       {drone.flightTime}h
                     </div>
                   </div>
                 </div>
 
                 {drone.status === "Active" && (
-                  <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-lg p-3">
-                    <div className="text-xs text-slate-400 mb-1">Current Mission</div>
-                    <div className="text-sm font-semibold text-cyan-400">{drone.mission}</div>
+                  <div className="bg-primary/10 border border-primary/30 rounded-lg p-3">
+                    <div className="text-xs text-muted-foreground mb-1">Current Mission</div>
+                    <div className="text-sm font-semibold text-primary">{drone.mission}</div>
                   </div>
                 )}
               </div>
@@ -310,43 +310,43 @@ export default function FleetPage() {
         {/* Drone Details Panel */}
         <div className="lg:col-span-1">
           {selected ? (
-            <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700 sticky top-6">
-              <div className="p-6 border-b border-slate-700">
-                <h2 className="text-xl font-bold text-white">{selected.id}</h2>
-                <p className="text-sm text-slate-400">{selected.model}</p>
+            <div className="bg-card rounded-xl border border-border sticky top-6 shadow-sm">
+              <div className="p-6 border-b border-border">
+                <h2 className="text-xl font-bold text-foreground">{selected.id}</h2>
+                <p className="text-sm text-muted-foreground">{selected.model}</p>
               </div>
 
               <div className="p-6 space-y-6">
                 {/* Status Overview */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-400 mb-3">Status Overview</h3>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">Status Overview</h3>
                   <div className="space-y-3">
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Battery Level</span>
+                      <span className="text-muted-foreground">Battery Level</span>
                       <span className={`font-semibold ${getBatteryColor(selected.battery)}`}>
                         {selected.battery}%
                       </span>
                     </div>
-                    <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div className="h-2 bg-secondary rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all ${
                           selected.battery > 60 ? "bg-green-500" :
-                          selected.battery > 30 ? "bg-amber-500" : "bg-red-500"
+                          selected.battery > 30 ? "bg-orange-500" : "bg-destructive"
                         }`}
                         style={{ width: `${selected.battery}%` }}
                       />
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400">System Health</span>
+                      <span className="text-muted-foreground">System Health</span>
                       <span className={`font-semibold ${getHealthColor(selected.health)}`}>
                         {selected.health}%
                       </span>
                     </div>
-                    <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div className="h-2 bg-secondary rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all ${
                           selected.health >= 90 ? "bg-green-500" :
-                          selected.health >= 70 ? "bg-amber-500" : "bg-red-500"
+                          selected.health >= 70 ? "bg-orange-500" : "bg-destructive"
                         }`}
                         style={{ width: `${selected.health}%` }}
                       />
@@ -356,49 +356,49 @@ export default function FleetPage() {
 
                 {/* Performance Metrics */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-400 mb-3">Performance</h3>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">Performance</h3>
                   <div className="space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Total Flights</span>
-                      <span className="text-white font-semibold">{selected.totalFlights}</span>
+                      <span className="text-muted-foreground">Total Flights</span>
+                      <span className="text-foreground font-semibold">{selected.totalFlights}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Total Flight Time</span>
-                      <span className="text-white font-semibold">{selected.flightTime}h</span>
+                      <span className="text-muted-foreground">Total Flight Time</span>
+                      <span className="text-foreground font-semibold">{selected.flightTime}h</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Current Altitude</span>
-                      <span className="text-white font-semibold">{selected.altitude}m</span>
+                      <span className="text-muted-foreground">Current Altitude</span>
+                      <span className="text-foreground font-semibold">{selected.altitude}m</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Current Speed</span>
-                      <span className="text-white font-semibold">{selected.speed} km/h</span>
+                      <span className="text-muted-foreground">Current Speed</span>
+                      <span className="text-foreground font-semibold">{selected.speed} km/h</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Maintenance Schedule */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-400 mb-3">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">
                     <Wrench className="w-4 h-4 inline mr-2" />
                     Maintenance
                   </h3>
                   <div className="space-y-3">
-                    <div className="bg-slate-900/50 rounded-lg p-3">
+                    <div className="bg-muted/30 rounded-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
-                        <CheckCircle className="w-4 h-4 text-green-400" />
-                        <span className="text-xs text-slate-400">Last Service</span>
+                        <CheckCircle className="w-4 h-4 text-green-500" />
+                        <span className="text-xs text-muted-foreground">Last Service</span>
                       </div>
-                      <div className="text-sm font-semibold text-white">
+                      <div className="text-sm font-semibold text-foreground">
                         {new Date(selected.lastMaintenance).toLocaleDateString()}
                       </div>
                     </div>
-                    <div className="bg-slate-900/50 rounded-lg p-3">
+                    <div className="bg-muted/30 rounded-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
-                        <Calendar className="w-4 h-4 text-amber-400" />
-                        <span className="text-xs text-slate-400">Next Service</span>
+                        <Calendar className="w-4 h-4 text-orange-500" />
+                        <span className="text-xs text-muted-foreground">Next Service</span>
                       </div>
-                      <div className="text-sm font-semibold text-white">
+                      <div className="text-sm font-semibold text-foreground">
                         {new Date(selected.nextMaintenance).toLocaleDateString()}
                       </div>
                     </div>
@@ -407,14 +407,14 @@ export default function FleetPage() {
 
                 {/* Action Buttons */}
                 <div className="space-y-2">
-                  <button className="w-full bg-cyan-500 hover:bg-cyan-600 text-white font-semibold py-3 rounded-lg transition-all">
+                  <button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 rounded-lg transition-all">
                     View on Map
                   </button>
-                  <button className="w-full bg-slate-700 hover:bg-slate-600 text-white font-semibold py-3 rounded-lg transition-all">
+                  <button className="w-full bg-muted hover:bg-muted/80 text-foreground font-semibold py-3 rounded-lg transition-all">
                     Schedule Maintenance
                   </button>
                   {selected.status === "Low Battery" && (
-                    <button className="w-full bg-red-500 hover:bg-red-600 text-white font-semibold py-3 rounded-lg transition-all flex items-center justify-center gap-2">
+                    <button className="w-full bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-3 rounded-lg transition-all flex items-center justify-center gap-2">
                       <AlertCircle className="w-4 h-4" />
                       Emergency Recall
                     </button>
@@ -423,9 +423,9 @@ export default function FleetPage() {
               </div>
             </div>
           ) : (
-            <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700 p-12 text-center">
-              <Plane className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-              <p className="text-slate-400">Select a drone to view details</p>
+            <div className="bg-card rounded-xl border border-border p-12 text-center shadow-sm">
+              <Plane className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
+              <p className="text-muted-foreground">Select a drone to view details</p>
             </div>
           )}
         </div>

@@ -16,13 +16,13 @@ export function MissionQueueSidebar() {
       {/* Toggle Button */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-50 w-8 h-16 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 rounded-l-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
+        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-50 w-8 h-16 bg-card/95 hover:bg-accent border border-border rounded-l-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
           isCollapsed ? 'right-0' : 'left-0'
         }`}
         aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         <svg
-          className={`w-4 h-4 text-cyan-400 transition-transform duration-300 ${
+          className={`w-4 h-4 text-primary transition-transform duration-300 ${
             isCollapsed ? 'rotate-180' : 'rotate-0'
           }`}
           fill="none"
@@ -39,15 +39,15 @@ export function MissionQueueSidebar() {
       </button>
 
       {/* Sidebar Content */}
-      <div className={`flex flex-col h-full bg-slate-950/95 overflow-y-auto transition-all duration-300 ${
+      <div className={`flex flex-col h-full bg-card/95 backdrop-blur-sm overflow-y-auto transition-all duration-300 border-l border-border ${
         isCollapsed ? 'w-0 opacity-0' : 'w-[280px] opacity-100'
       }`}>
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-800">
+        <div className="px-6 py-5 border-b border-border">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-amber-500/10 rounded flex items-center justify-center">
+            <div className="w-10 h-10 bg-accent/10 rounded flex items-center justify-center">
               <svg
-                className="w-6 h-6 text-amber-400"
+                className="w-6 h-6 text-accent"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -60,7 +60,7 @@ export function MissionQueueSidebar() {
                 />
               </svg>
             </div>
-            <h2 className="text-xl font-bold text-amber-400 tracking-wide">
+            <h2 className="text-xl font-bold text-foreground tracking-wide">
               MISSION QUEUE
             </h2>
           </div>
@@ -71,20 +71,20 @@ export function MissionQueueSidebar() {
           {missions.map((mission) => (
             <div
               key={mission.id}
-              className="p-4 rounded border bg-slate-900/60 border-slate-800/80 hover:bg-slate-900/80 hover:border-slate-700 transition-all cursor-pointer"
+              className="p-4 rounded border bg-card border-border hover:bg-accent hover:border-primary/50 transition-all cursor-pointer"
             >
               {/* Mission Name and Priority */}
               <div className="flex items-center justify-between mb-3.5">
-                <h3 className="text-lg font-bold text-amber-400 tracking-wide">
+                <h3 className="text-lg font-bold text-foreground tracking-wide">
                   {mission.name}
                 </h3>
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-medium border ${
                     mission.priority === "HIGH"
-                      ? "bg-red-950/40 text-red-400 border-red-800/60"
+                      ? "bg-red-500/10 text-red-500 border-red-500/20"
                       : mission.priority === "MEDIUM"
-                      ? "bg-amber-950/40 text-amber-400 border-amber-800/60"
-                      : "bg-blue-950/40 text-blue-400 border-blue-800/60"
+                      ? "bg-orange-500/10 text-orange-500 border-orange-500/20"
+                      : "bg-blue-500/10 text-blue-500 border-blue-500/20"
                   }`}
                 >
                   {mission.priority}
@@ -97,7 +97,7 @@ export function MissionQueueSidebar() {
                   className={`w-2 h-2 rounded-full ${
                     mission.status === "ACTIVE"
                       ? "bg-green-500 shadow-lg shadow-green-500/50"
-                      : "bg-slate-500"
+                      : "bg-muted-foreground"
                   }`}
                 />
                 <span className="text-sm text-slate-400 font-medium">

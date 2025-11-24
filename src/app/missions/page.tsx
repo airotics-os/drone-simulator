@@ -130,18 +130,18 @@ export default function MissionsPage() {
 
   const getStatusColor = (status: MissionStatus) => {
     switch (status) {
-      case "ACTIVE": return "bg-green-500/20 text-green-400 border-green-500/30";
-      case "COMPLETED": return "bg-blue-500/20 text-blue-400 border-blue-500/30";
-      case "QUEUED": return "bg-amber-500/20 text-amber-400 border-amber-500/30";
-      case "FAILED": return "bg-red-500/20 text-red-400 border-red-500/30";
-      case "CANCELLED": return "bg-slate-500/20 text-slate-400 border-slate-500/30";
+      case "ACTIVE": return "bg-green-500/20 text-green-500 border-green-500/30";
+      case "COMPLETED": return "bg-blue-500/20 text-blue-500 border-blue-500/30";
+      case "QUEUED": return "bg-orange-500/20 text-orange-500 border-orange-500/30";
+      case "FAILED": return "bg-destructive/20 text-destructive border-destructive/30";
+      case "CANCELLED": return "bg-muted/20 text-muted-foreground border-muted/30";
     }
   };
 
   const getPriorityColor = (priority: MissionPriority) => {
     switch (priority) {
-      case "HIGH": return "bg-red-500 text-white";
-      case "MEDIUM": return "bg-amber-500 text-white";
+      case "HIGH": return "bg-destructive text-destructive-foreground";
+      case "MEDIUM": return "bg-orange-500 text-white";
       case "LOW": return "bg-blue-500 text-white";
     }
   };
@@ -166,16 +166,16 @@ export default function MissionsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
+    <div className="min-h-screen bg-background p-6 space-y-8">
       {/* Header */}
       <div className="mb-8 flex items-center justify-between">
         <div>
-          <h1 className="text-4xl font-bold text-white mb-2">Mission Control</h1>
-          <p className="text-slate-400">Manage delivery missions and track progress</p>
+          <h1 className="text-4xl font-bold text-foreground mb-2">Mission Control</h1>
+          <p className="text-muted-foreground">Manage delivery missions and track progress</p>
         </div>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="bg-cyan-500 hover:bg-cyan-600 text-white font-semibold px-6 py-3 rounded-lg flex items-center gap-2 transition-all shadow-lg shadow-cyan-500/30"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-6 py-3 rounded-lg flex items-center gap-2 transition-all shadow-lg shadow-primary/30"
         >
           <Plus className="w-5 h-5" />
           New Mission
@@ -184,33 +184,33 @@ export default function MissionsPage() {
 
       {/* Stats Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-green-500/30">
+        <div className="bg-card rounded-lg p-4 border border-green-500/30 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <Clock className="w-5 h-5 text-green-400" />
-            <span className="text-sm text-slate-400">Active</span>
+            <Clock className="w-5 h-5 text-green-500" />
+            <span className="text-sm text-muted-foreground">Active</span>
           </div>
-          <div className="text-2xl font-bold text-green-400">{stats.active}</div>
+          <div className="text-2xl font-bold text-green-500">{stats.active}</div>
         </div>
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-blue-500/30">
+        <div className="bg-card rounded-lg p-4 border border-blue-500/30 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <CheckCircle className="w-5 h-5 text-blue-400" />
-            <span className="text-sm text-slate-400">Completed</span>
+            <CheckCircle className="w-5 h-5 text-blue-500" />
+            <span className="text-sm text-muted-foreground">Completed</span>
           </div>
-          <div className="text-2xl font-bold text-blue-400">{stats.completed}</div>
+          <div className="text-2xl font-bold text-blue-500">{stats.completed}</div>
         </div>
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-amber-500/30">
+        <div className="bg-card rounded-lg p-4 border border-orange-500/30 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <AlertCircle className="w-5 h-5 text-amber-400" />
-            <span className="text-sm text-slate-400">Queued</span>
+            <AlertCircle className="w-5 h-5 text-orange-500" />
+            <span className="text-sm text-muted-foreground">Queued</span>
           </div>
-          <div className="text-2xl font-bold text-amber-400">{stats.queued}</div>
+          <div className="text-2xl font-bold text-orange-500">{stats.queued}</div>
         </div>
-        <div className="bg-slate-800/50 rounded-lg p-4 border border-red-500/30">
+        <div className="bg-card rounded-lg p-4 border border-destructive/30 shadow-sm">
           <div className="flex items-center gap-2 mb-2">
-            <XCircle className="w-5 h-5 text-red-400" />
-            <span className="text-sm text-slate-400">Failed</span>
+            <XCircle className="w-5 h-5 text-destructive" />
+            <span className="text-sm text-muted-foreground">Failed</span>
           </div>
-          <div className="text-2xl font-bold text-red-400">{stats.failed}</div>
+          <div className="text-2xl font-bold text-destructive">{stats.failed}</div>
         </div>
       </div>
 
@@ -222,8 +222,8 @@ export default function MissionsPage() {
             onClick={() => setFilterStatus(status)}
             className={`px-4 py-2 rounded-lg font-medium transition-all whitespace-nowrap ${
               filterStatus === status
-                ? "bg-cyan-500 text-white"
-                : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                ? "bg-primary text-primary-foreground"
+                : "bg-card text-muted-foreground hover:bg-accent"
             }`}
           >
             {status.charAt(0).toUpperCase() + status.slice(1)}
@@ -239,21 +239,21 @@ export default function MissionsPage() {
             <div
               key={mission.id}
               onClick={() => setSelectedMission(mission.id)}
-              className={`bg-slate-800/50 backdrop-blur-sm rounded-xl border cursor-pointer transition-all ${
+              className={`bg-card rounded-xl border cursor-pointer transition-all ${
                 selectedMission === mission.id
-                  ? "border-cyan-500 shadow-lg shadow-cyan-500/20"
-                  : "border-slate-700 hover:border-slate-600"
+                  ? "border-primary shadow-lg shadow-primary/20"
+                  : "border-border hover:border-primary/50"
               }`}
             >
               <div className="p-6">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-4">
-                    <div className="bg-amber-500/20 p-3 rounded-lg">
-                      <Package className="w-6 h-6 text-amber-400" />
+                    <div className="bg-orange-500/10 p-3 rounded-lg">
+                      <Package className="w-6 h-6 text-orange-500" />
                     </div>
                     <div>
-                      <h3 className="text-xl font-bold text-white">{mission.id}</h3>
-                      <p className="text-sm text-slate-400">Drone: {mission.droneId}</p>
+                      <h3 className="text-xl font-bold text-foreground">{mission.id}</h3>
+                      <p className="text-sm text-muted-foreground">Drone: {mission.droneId}</p>
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -268,50 +268,50 @@ export default function MissionsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                  <div className="bg-slate-900/50 rounded-lg p-3">
+                  <div className="bg-muted/30 rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-1">
-                      <MapPin className="w-4 h-4 text-green-400" />
-                      <span className="text-xs text-slate-400">Pickup</span>
+                      <MapPin className="w-4 h-4 text-green-500" />
+                      <span className="text-xs text-muted-foreground">Pickup</span>
                     </div>
-                    <div className="text-sm font-semibold text-white">{mission.pickupLocation}</div>
+                    <div className="text-sm font-semibold text-foreground">{mission.pickupLocation}</div>
                   </div>
-                  <div className="bg-slate-900/50 rounded-lg p-3">
+                  <div className="bg-muted/30 rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-1">
-                      <MapPin className="w-4 h-4 text-red-400" />
-                      <span className="text-xs text-slate-400">Delivery</span>
+                      <MapPin className="w-4 h-4 text-destructive" />
+                      <span className="text-xs text-muted-foreground">Delivery</span>
                     </div>
-                    <div className="text-sm font-semibold text-white">{mission.deliveryLocation}</div>
+                    <div className="text-sm font-semibold text-foreground">{mission.deliveryLocation}</div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-4 gap-3 mb-4 text-xs">
                   <div>
-                    <div className="text-slate-500">Customer</div>
-                    <div className="text-white font-semibold truncate">{mission.customer}</div>
+                    <div className="text-muted-foreground">Customer</div>
+                    <div className="text-foreground font-semibold truncate">{mission.customer}</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Weight</div>
-                    <div className="text-white font-semibold">{mission.packageWeight}kg</div>
+                    <div className="text-muted-foreground">Weight</div>
+                    <div className="text-foreground font-semibold">{mission.packageWeight}kg</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Distance</div>
-                    <div className="text-white font-semibold">{mission.distance}km</div>
+                    <div className="text-muted-foreground">Distance</div>
+                    <div className="text-foreground font-semibold">{mission.distance}km</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">ETA</div>
-                    <div className="text-white font-semibold">{mission.eta}</div>
+                    <div className="text-muted-foreground">ETA</div>
+                    <div className="text-foreground font-semibold">{mission.eta}</div>
                   </div>
                 </div>
 
                 {mission.status === "ACTIVE" && (
                   <div>
                     <div className="flex justify-between text-xs mb-1">
-                      <span className="text-slate-400">Progress</span>
-                      <span className="text-cyan-400 font-semibold">{mission.progress}%</span>
+                      <span className="text-muted-foreground">Progress</span>
+                      <span className="text-primary font-semibold">{mission.progress}%</span>
                     </div>
-                    <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div className="h-2 bg-secondary rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-linear-to-r from-cyan-500 to-blue-500 transition-all"
+                        className="h-full bg-primary transition-all"
                         style={{ width: `${mission.progress}%` }}
                       />
                     </div>
@@ -325,10 +325,10 @@ export default function MissionsPage() {
         {/* Mission Details Panel */}
         <div className="lg:col-span-1">
           {selected ? (
-            <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700 sticky top-6">
-              <div className="p-6 border-b border-slate-700">
+            <div className="bg-card rounded-xl border border-border sticky top-6 shadow-sm">
+              <div className="p-6 border-b border-border">
                 <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-xl font-bold text-white">{selected.id}</h2>
+                  <h2 className="text-xl font-bold text-foreground">{selected.id}</h2>
                   <div className={`px-2 py-1 rounded text-xs font-bold ${getPriorityColor(selected.priority)}`}>
                     {selected.priority}
                   </div>
@@ -342,70 +342,70 @@ export default function MissionsPage() {
               <div className="p-6 space-y-6">
                 {/* Route Information */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-400 mb-3 flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
                     <Route className="w-4 h-4" />
                     Route Details
                   </h3>
                   <div className="space-y-3">
-                    <div className="bg-slate-900/50 rounded-lg p-3">
+                    <div className="bg-muted/30 rounded-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
-                        <div className="w-2 h-2 bg-green-400 rounded-full"></div>
-                        <span className="text-xs text-slate-400">Pickup</span>
+                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                        <span className="text-xs text-muted-foreground">Pickup</span>
                       </div>
-                      <div className="text-sm font-semibold text-white">{selected.pickupLocation}</div>
+                      <div className="text-sm font-semibold text-foreground">{selected.pickupLocation}</div>
                     </div>
-                    <div className="pl-4 border-l-2 border-dashed border-slate-600 py-2">
-                      <div className="text-xs text-slate-500">
+                    <div className="pl-4 border-l-2 border-dashed border-border py-2">
+                      <div className="text-xs text-muted-foreground">
                         {selected.waypoints} waypoints • {selected.distance}km
                       </div>
                     </div>
-                    <div className="bg-slate-900/50 rounded-lg p-3">
+                    <div className="bg-muted/30 rounded-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
-                        <div className="w-2 h-2 bg-red-400 rounded-full"></div>
-                        <span className="text-xs text-slate-400">Delivery</span>
+                        <div className="w-2 h-2 bg-destructive rounded-full"></div>
+                        <span className="text-xs text-muted-foreground">Delivery</span>
                       </div>
-                      <div className="text-sm font-semibold text-white">{selected.deliveryLocation}</div>
+                      <div className="text-sm font-semibold text-foreground">{selected.deliveryLocation}</div>
                     </div>
                   </div>
                 </div>
 
                 {/* Customer Info */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-400 mb-3 flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
                     <User className="w-4 h-4" />
                     Customer
                   </h3>
-                  <div className="bg-slate-900/50 rounded-lg p-3">
-                    <div className="text-sm font-semibold text-white mb-2">{selected.customer}</div>
-                    <div className="text-xs text-slate-400">Package: {selected.packageWeight}kg</div>
+                  <div className="bg-muted/30 rounded-lg p-3">
+                    <div className="text-sm font-semibold text-foreground mb-2">{selected.customer}</div>
+                    <div className="text-xs text-muted-foreground">Package: {selected.packageWeight}kg</div>
                   </div>
                 </div>
 
                 {/* Timeline */}
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-400 mb-3 flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3 flex items-center gap-2">
                     <Calendar className="w-4 h-4" />
                     Timeline
                   </h3>
                   <div className="space-y-2">
                     <div className="flex justify-between text-xs">
-                      <span className="text-slate-400">Created</span>
-                      <span className="text-white">
+                      <span className="text-muted-foreground">Created</span>
+                      <span className="text-foreground">
                         {new Date(selected.createdAt).toLocaleString()}
                       </span>
                     </div>
                     {selected.completedAt && (
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">Completed</span>
-                        <span className="text-white">
+                        <span className="text-muted-foreground">Completed</span>
+                        <span className="text-foreground">
                           {new Date(selected.completedAt).toLocaleString()}
                         </span>
                       </div>
                     )}
                     {selected.status === "ACTIVE" && (
                       <div className="flex justify-between text-xs">
-                        <span className="text-slate-400">ETA</span>
-                        <span className="text-cyan-400 font-semibold">{selected.eta}</span>
+                        <span className="text-muted-foreground">ETA</span>
+                        <span className="text-primary font-semibold">{selected.eta}</span>
                       </div>
                     )}
                   </div>
@@ -414,15 +414,15 @@ export default function MissionsPage() {
                 {/* Progress */}
                 {selected.status === "ACTIVE" && (
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-400 mb-3">Progress</h3>
+                    <h3 className="text-sm font-semibold text-muted-foreground mb-3">Progress</h3>
                     <div className="space-y-2">
                       <div className="flex justify-between text-sm">
-                        <span className="text-slate-400">Completion</span>
-                        <span className="text-cyan-400 font-bold">{selected.progress}%</span>
+                        <span className="text-muted-foreground">Completion</span>
+                        <span className="text-primary font-bold">{selected.progress}%</span>
                       </div>
-                      <div className="h-3 bg-slate-900 rounded-full overflow-hidden">
+                      <div className="h-3 bg-secondary rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-linear-to-r from-cyan-500 to-blue-500 transition-all"
+                          className="h-full bg-primary transition-all"
                           style={{ width: `${selected.progress}%` }}
                         />
                       </div>
@@ -432,16 +432,16 @@ export default function MissionsPage() {
 
                 {/* Action Buttons */}
                 <div className="space-y-2">
-                  <button className="w-full bg-cyan-500 hover:bg-cyan-600 text-white font-semibold py-3 rounded-lg transition-all">
+                  <button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 rounded-lg transition-all">
                     Track on Map
                   </button>
                   {selected.status === "ACTIVE" && (
-                    <button className="w-full bg-red-500 hover:bg-red-600 text-white font-semibold py-3 rounded-lg transition-all">
+                    <button className="w-full bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-3 rounded-lg transition-all">
                       Cancel Mission
                     </button>
                   )}
                   {selected.status === "FAILED" && (
-                    <button className="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-3 rounded-lg transition-all">
+                    <button className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-lg transition-all">
                       Retry Mission
                     </button>
                   )}
@@ -449,9 +449,9 @@ export default function MissionsPage() {
               </div>
             </div>
           ) : (
-            <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl border border-slate-700 p-12 text-center sticky top-6">
-              <Package className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-              <p className="text-slate-400">Select a mission to view details</p>
+            <div className="bg-card rounded-xl border border-border p-12 text-center sticky top-6 shadow-sm">
+              <Package className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
+              <p className="text-muted-foreground">Select a mission to view details</p>
             </div>
           )}
         </div>

@@ -29,9 +29,9 @@ function HomeContent() {
   const [mapEngine, setMapEngine] = useState<MapEngine>("maplibre");
 
   return (
-    <div className="h-screen w-screen bg-linear-to-br from-[#0a0e27] to-[#1a1e3a] text-white overflow-hidden">
+    <div className="h-screen w-full bg-background text-foreground overflow-hidden">
       {/* Main Map Area */}
-      <div className="relative bg-black h-full">
+      <div className="relative bg-background h-full">
         {/* Left Sidebar - Fleet Status */}
         <div className="absolute left-0 top-4 bottom-4 w-[280px] z-10">
           <TacticalSidebar />
@@ -44,8 +44,8 @@ function HomeContent() {
 
         {/* Top Header - Absolute positioned, 50% width, centered */}
         <div className="absolute top-4 left-1/2 -translate-x-1/2 w-1/2 z-10">
-          <div className="flex justify-between items-center px-5 py-2.5 bg-[rgba(10,14,39,0.95)] border border-cyan-500/20 rounded-lg shadow-lg">
-            <div className="text-xs text-cyan-400 font-bold">⏰ 01:01:31 PM</div>
+          <div className="flex justify-between items-center px-5 py-2.5 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-lg">
+            <div className="text-xs text-primary font-bold">⏰ 01:01:31 PM</div>
             <MapEngineSwitcher currentEngine={mapEngine} onSwitch={setMapEngine} />
           </div>
         </div>
