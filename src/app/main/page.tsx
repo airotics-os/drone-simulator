@@ -27,14 +27,17 @@ export default function Home() {
 
 function HomeContent() {
   const [mapEngine, setMapEngine] = useState<MapEngine>("maplibre");
+  const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
 
   return (
     <div className="h-screen w-full bg-background text-foreground overflow-hidden">
       {/* Main Map Area */}
       <div className="relative bg-background h-full">
         {/* Left Sidebar - Fleet Status */}
-        <div className="absolute left-0 top-4 bottom-4 w-[280px] z-10">
-          <TacticalSidebar />
+        <div className={`absolute left-0 top-4 bottom-4 transition-all duration-300 z-10 ${
+          leftSidebarCollapsed ? 'w-8' : 'w-[280px]'
+        }`}>
+          <TacticalSidebar isCollapsed={leftSidebarCollapsed} setIsCollapsed={setLeftSidebarCollapsed} />
         </div>
 
         {/* Right Sidebar - Mission Queue (80% height) */}
@@ -43,7 +46,9 @@ function HomeContent() {
         </div>
 
         {/* Top Header - Absolute positioned, 50% width, centered */}
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 w-1/2 z-10">
+        <div className={`absolute top-4 left-1/2 -translate-x-1/2 w-1/2 transition-all duration-300 z-10 ${
+          leftSidebarCollapsed ? 'ml-0' : 'ml-0'
+        }`}>
           <div className="flex justify-between items-center px-5 py-2.5 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-lg">
             <div className="text-xs text-primary font-bold">⏰ 01:01:31 PM</div>
             <MapEngineSwitcher currentEngine={mapEngine} onSwitch={setMapEngine} />
@@ -52,13 +57,17 @@ function HomeContent() {
         
         {mapEngine === "cesium" ? (
           <CesiumProvider>
-            <div className="w-full h-full">
+            <div className={`w-full h-full transition-all duration-300 ${
+              leftSidebarCollapsed ? 'pl-8' : 'pl-[280px]'
+            }`}>
               <MainCesiumMap />
             </div>
           </CesiumProvider>
         ) : (
           <MapLibreProvider>
-            <div className="w-full h-full">
+            <div className={`w-full h-full transition-all duration-300 ${
+              leftSidebarCollapsed ? 'pl-8' : 'pl-[280px]'
+            }`}>
               <MainMapLibreMap />
             </div>
           </MapLibreProvider>

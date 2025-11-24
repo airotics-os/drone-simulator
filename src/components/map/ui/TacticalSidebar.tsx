@@ -1,11 +1,14 @@
 "use client";
-import { useState } from "react";
 import { useMapStore, useSelectionStore } from "@/context/mapStore";
 
-export function TacticalSidebar() {
+interface TacticalSidebarProps {
+  isCollapsed: boolean;
+  setIsCollapsed: (collapsed: boolean) => void;
+}
+
+export function TacticalSidebar({ isCollapsed, setIsCollapsed }: TacticalSidebarProps) {
   const stations = useMapStore((state) => state.station);
   const { selectedStationId, setSelectedStationId } = useSelectionStore();
-  const [isCollapsed, setIsCollapsed] = useState(false);
 
   return (
     <div className="relative flex h-full">
@@ -105,9 +108,9 @@ export function TacticalSidebar() {
             </div>
 
             {/* Mission */}
-            <div className="pt-2.5 border-t border-slate-800">
-              <span className="text-slate-500 text-xs font-medium">MISSION:</span>{" "}
-              <span className="text-cyan-400 font-semibold text-sm">
+            <div className="pt-2.5 border-t border-border">
+              <span className="text-muted-foreground text-xs font-medium">MISSION:</span>{" "}
+              <span className="text-primary font-semibold text-sm">
                 {station.waypointsGroup?.[0]?.name || "PATROL"}
               </span>
             </div>
@@ -119,13 +122,13 @@ export function TacticalSidebar() {
       {/* Toggle Button */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className={`absolute top-1/2 -translate-y-1/2 translate-x-1/2 z-50 w-8 h-16 bg-slate-900/95 hover:bg-slate-800 border border-slate-700 rounded-r-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
+        className={`absolute top-1/2 -translate-y-1/2 translate-x-1/2 z-50 w-8 h-16 bg-card/95 hover:bg-accent border border-border rounded-r-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
           isCollapsed ? 'left-0' : 'right-0'
         }`}
         aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         <svg
-          className={`w-4 h-4 text-cyan-400 transition-transform duration-300 ${
+          className={`w-4 h-4 text-primary transition-transform duration-300 ${
             isCollapsed ? 'rotate-0' : 'rotate-180'
           }`}
           fill="none"
