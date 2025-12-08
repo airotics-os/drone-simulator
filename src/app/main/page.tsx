@@ -1,14 +1,27 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { CesiumProvider } from "@/context/CesiumContext";
 import { MapLibreProvider } from "@/context/MapLibreContext";
 import { UIProvider } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
-import { TacticalSidebar } from "@/components/map/ui/TacticalSidebar";
-import { MissionQueueSidebar } from "@/components/map/ui/MissionQueueSidebar";
-import { DroneStatusBar } from "@/components/map/ui/DroneStatusBar";
+import { FleetSidebar } from "@/components/map/ui/FleetSidebar";
+import { TelemetryHUD } from "@/components/map/ui/TelemetryHUD";
+import { AlertsPanel, AlertsBadge } from "@/components/map/ui/AlertsPanel";
+import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
+import { useTelemetrySimulation } from "@/context/telemetrySimulation";
+import { useDroneStore } from "@/context/droneStore";
+import {
+  Clock,
+  Wifi,
+  Satellite,
+  Thermometer,
+  Wind,
+  Settings,
+  Maximize2,
+  Grid3X3,
+} from "lucide-react";
 
 const MainCesiumMap = dynamic(
   () => import("@/components/map/cesium/MainCesiumMap"),
@@ -31,9 +44,83 @@ export default function Home() {
   );
 }
 
+// Live clock component
+function LiveClock() {
+  const [time, setTime] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="flex items-center gap-2 text-sm font-mono">
+      <Clock className="w-4 h-4 text-primary" />
+      <span className="text-foreground font-semibold">
+        {time.toLocaleTimeString("en-US", { hour12: false })}
+      </span>
+      <span className="text-muted-foreground text-xs">
+        {time.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+      </span>
+    </div>
+  );
+}
+
+// System status indicators
+function SystemStatus() {
+  const isSimulationRunning = useDroneStore(
+    (state) => state.isSimulationRunning,
+  );
+  const drones = useDroneStore((state) => state.drones);
+  const activeDrones = drones.filter((d) =>
+    ["flying", "hovering", "returning"].includes(d.status),
+  ).length;
+
+  return (
+    <div className="flex items-center gap-4 text-xs">
+      {/* Connection status */}
+      <div className="flex items-center gap-1.5">
+        <Wifi
+          className={`w-3.5 h-3.5 ${isSimulationRunning ? "text-green-400" : "text-gray-500"}`}
+        />
+        <span
+          className={
+            isSimulationRunning ? "text-green-400" : "text-muted-foreground"
+          }
+        >
+          {isSimulationRunning ? "LIVE" : "OFFLINE"}
+        </span>
+      </div>
+
+      {/* Active drones */}
+      <div className="flex items-center gap-1.5">
+        <Satellite className="w-3.5 h-3.5 text-primary" />
+        <span className="text-foreground">{activeDrones}</span>
+        <span className="text-muted-foreground">active</span>
+      </div>
+
+      {/* Simulated weather */}
+      <div className="flex items-center gap-1.5">
+        <Wind className="w-3.5 h-3.5 text-muted-foreground" />
+        <span className="text-muted-foreground">12 km/h NE</span>
+      </div>
+
+      {/* Temperature */}
+      <div className="flex items-center gap-1.5">
+        <Thermometer className="w-3.5 h-3.5 text-muted-foreground" />
+        <span className="text-muted-foreground">28°C</span>
+      </div>
+    </div>
+  );
+}
+
 function HomeContent() {
   const [mapEngine, setMapEngine] = useState<MapEngine>("maplibre");
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+
+  // Initialize telemetry simulation
+  useTelemetrySimulation();
 
   return (
     <div className="h-screen w-full bg-background text-foreground overflow-hidden">
@@ -41,61 +128,123 @@ function HomeContent() {
       <div className="relative bg-background h-full">
         {/* Left Sidebar - Fleet Status */}
         <div
-          className={`absolute left-0 top-4 bottom-4 transition-all duration-300 z-10 ${
-            leftSidebarCollapsed ? "w-8" : "w-[280px]"
+          className={`absolute left-0 top-0 bottom-0 transition-all duration-300 z-20 ${
+            leftSidebarCollapsed ? "w-8" : "w-[300px]"
           }`}
         >
-          <TacticalSidebar
+          <FleetSidebar
             isCollapsed={leftSidebarCollapsed}
             setIsCollapsed={setLeftSidebarCollapsed}
           />
         </div>
 
-        {/* Right Sidebar - Mission Queue (80% height) */}
-        <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[280px] h-[80vh] z-10">
-          <MissionQueueSidebar />
-        </div>
-
-        {/* Top Header - Absolute positioned, 50% width, centered */}
+        {/* Right Panel - Telemetry, Missions, Alerts */}
         <div
-          className={`absolute top-4 left-1/2 -translate-x-1/2 w-1/2 transition-all duration-300 z-10 ${
-            leftSidebarCollapsed ? "ml-0" : "ml-0"
+          className={`absolute right-0 top-0 bottom-0 transition-all duration-300 z-20 ${
+            rightPanelCollapsed ? "w-0" : "w-[320px]"
           }`}
         >
-          <div className="flex justify-between items-center px-5 py-2.5 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-lg">
-            <div className="text-xs text-primary font-bold">⏰ 01:01:31 PM</div>
-            <MapEngineSwitcher
-              currentEngine={mapEngine}
-              onSwitch={setMapEngine}
-            />
+          <div className="h-full flex flex-col p-3 gap-3 overflow-y-auto bg-card/30 backdrop-blur-sm border-l border-border">
+            {/* Telemetry HUD */}
+            <TelemetryHUD />
+
+            {/* Mission Control */}
+            <MissionControlPanel />
+
+            {/* Alerts */}
+            <AlertsPanel />
           </div>
         </div>
 
-        {mapEngine === "cesium" ? (
-          <CesiumProvider>
-            <div
-              className={`w-full h-full transition-all duration-300 ${
-                leftSidebarCollapsed ? "pl-8" : "pl-[280px]"
-              }`}
-            >
-              <MainCesiumMap />
+        {/* Top Header Bar */}
+        <div
+          className={`absolute top-0 left-0 right-0 h-14 bg-card/95 backdrop-blur-md border-b border-border z-30 transition-all duration-300 ${
+            leftSidebarCollapsed ? "pl-12" : "pl-[312px]"
+          } ${rightPanelCollapsed ? "pr-4" : "pr-[332px]"}`}
+        >
+          <div className="h-full flex items-center justify-between px-4">
+            {/* Left: Time and System Status */}
+            <div className="flex items-center gap-6">
+              <LiveClock />
+              <div className="h-6 w-px bg-border" />
+              <SystemStatus />
             </div>
-          </CesiumProvider>
-        ) : (
-          <MapLibreProvider>
-            <div
-              className={`w-full h-full transition-all duration-300 ${
-                leftSidebarCollapsed ? "pl-8" : "pl-[280px]"
-              }`}
-            >
-              <MainMapLibreMap />
-            </div>
-          </MapLibreProvider>
-        )}
 
-        {/* Bottom Status Bar - Absolute positioned, 50% width, centered */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-1/2 z-10">
-          <DroneStatusBar />
+            {/* Center: Map Controls */}
+            <div className="flex items-center gap-3">
+              <MapEngineSwitcher
+                currentEngine={mapEngine}
+                onSwitch={setMapEngine}
+              />
+              <button
+                className="p-2 rounded-lg hover:bg-accent transition-colors"
+                title="Grid view"
+              >
+                <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+              </button>
+              <button
+                className="p-2 rounded-lg hover:bg-accent transition-colors"
+                title="Fullscreen"
+              >
+                <Maximize2 className="w-4 h-4 text-muted-foreground" />
+              </button>
+            </div>
+
+            {/* Right: Alerts Badge and Settings */}
+            <div className="flex items-center gap-3">
+              <AlertsBadge />
+              <button
+                onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
+                className="p-2 rounded-lg hover:bg-accent transition-colors"
+                title="Toggle right panel"
+              >
+                <Settings className="w-4 h-4 text-muted-foreground" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Map Container */}
+        <div
+          className={`absolute top-14 bottom-0 transition-all duration-300 ${
+            leftSidebarCollapsed ? "left-8" : "left-[300px]"
+          } ${rightPanelCollapsed ? "right-0" : "right-[320px]"}`}
+        >
+          {mapEngine === "cesium" ? (
+            <CesiumProvider>
+              <div className="w-full h-full">
+                <MainCesiumMap />
+              </div>
+            </CesiumProvider>
+          ) : (
+            <MapLibreProvider>
+              <div className="w-full h-full">
+                <MainMapLibreMap />
+              </div>
+            </MapLibreProvider>
+          )}
+        </div>
+
+        {/* Quick Actions Bar - Bottom Center */}
+        <div
+          className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 transition-all duration-300 ${
+            leftSidebarCollapsed ? "ml-0" : "ml-0"
+          }`}
+        >
+          <div className="flex items-center gap-2 px-4 py-2 bg-card/95 backdrop-blur-md border border-border rounded-full shadow-lg">
+            <span className="text-xs text-muted-foreground px-2">
+              Quick Actions:
+            </span>
+            <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-primary/20 text-primary hover:bg-primary/30 transition-colors">
+              New Mission
+            </button>
+            <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+              RTH All
+            </button>
+            <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+              Emergency Stop
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,0 +1,251 @@
+"use client";
+import { useState } from "react";
+import {
+  useDroneStore,
+  useActiveDrones,
+  useCriticalAlerts,
+  Alert,
+  AlertSeverity,
+} from "@/context/droneStore";
+import {
+  Bell,
+  AlertTriangle,
+  AlertCircle,
+  Info,
+  X,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+} from "lucide-react";
+
+const severityConfig: Record<
+  AlertSeverity,
+  { icon: typeof AlertTriangle; color: string; bg: string; border: string }
+> = {
+  info: {
+    icon: Info,
+    color: "text-blue-400",
+    bg: "bg-blue-400/10",
+    border: "border-blue-400/30",
+  },
+  warning: {
+    icon: AlertTriangle,
+    color: "text-yellow-400",
+    bg: "bg-yellow-400/10",
+    border: "border-yellow-400/30",
+  },
+  critical: {
+    icon: AlertCircle,
+    color: "text-orange-500",
+    bg: "bg-orange-500/10",
+    border: "border-orange-500/30",
+  },
+  emergency: {
+    icon: AlertCircle,
+    color: "text-red-500",
+    bg: "bg-red-500/10",
+    border: "border-red-500/30 animate-pulse",
+  },
+};
+
+function formatTimestamp(timestamp: number): string {
+  const diff = Date.now() - timestamp;
+  if (diff < 60000) return "Just now";
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  return new Date(timestamp).toLocaleDateString();
+}
+
+function AlertItem({
+  alert,
+  onAcknowledge,
+  onClear,
+}: {
+  alert: Alert;
+  onAcknowledge: () => void;
+  onClear: () => void;
+}) {
+  const config = severityConfig[alert.severity];
+  const Icon = config.icon;
+
+  return (
+    <div
+      className={`p-3 rounded-lg border ${config.bg} ${config.border} ${
+        alert.acknowledged ? "opacity-60" : ""
+      } transition-all`}
+    >
+      <div className="flex items-start gap-3">
+        <Icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${config.color}`} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className={`font-semibold text-sm ${config.color}`}>
+              {alert.title}
+            </h4>
+            <span className="text-xs text-muted-foreground whitespace-nowrap">
+              {formatTimestamp(alert.timestamp)}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">{alert.message}</p>
+          {alert.droneId && (
+            <span className="inline-block mt-1.5 px-2 py-0.5 rounded-full text-xs bg-primary/20 text-primary">
+              {alert.droneId}
+            </span>
+          )}
+        </div>
+      </div>
+      {!alert.acknowledged && (
+        <div className="flex gap-2 mt-2 pt-2 border-t border-border/50">
+          <button
+            onClick={onAcknowledge}
+            className="flex-1 flex items-center justify-center gap-1 px-2 py-1 text-xs rounded bg-secondary hover:bg-secondary/80 text-foreground transition-colors"
+          >
+            <Check className="w-3 h-3" /> Acknowledge
+          </button>
+          <button
+            onClick={onClear}
+            className="flex items-center justify-center px-2 py-1 text-xs rounded bg-destructive/20 hover:bg-destructive/30 text-destructive transition-colors"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AlertsPanel() {
+  const [isExpanded, setIsExpanded] = useState(true);
+  const [filter, setFilter] = useState<"all" | "unread">("unread");
+
+  const alerts = useDroneStore((state) => state.alerts);
+  const unacknowledgedCount = useDroneStore(
+    (state) => state.unacknowledgedCount,
+  );
+  const acknowledgeAlert = useDroneStore((state) => state.acknowledgeAlert);
+  const clearAlert = useDroneStore((state) => state.clearAlert);
+  const clearAllAlerts = useDroneStore((state) => state.clearAllAlerts);
+
+  const filteredAlerts =
+    filter === "unread" ? alerts.filter((a) => !a.acknowledged) : alerts;
+
+  const criticalCount = alerts.filter(
+    (a) => !a.acknowledged && ["critical", "emergency"].includes(a.severity),
+  ).length;
+
+  return (
+    <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
+      {/* Header */}
+      <div
+        className="px-4 py-3 border-b border-border flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <Bell
+              className={`w-5 h-5 ${criticalCount > 0 ? "text-red-500" : "text-primary"}`}
+            />
+            {unacknowledgedCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-destructive-foreground text-xs rounded-full flex items-center justify-center font-bold">
+                {unacknowledgedCount > 9 ? "9+" : unacknowledgedCount}
+              </span>
+            )}
+          </div>
+          <span className="font-semibold text-foreground">Alerts</span>
+          {criticalCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-xs bg-red-500/20 text-red-500 font-bold animate-pulse">
+              {criticalCount} Critical
+            </span>
+          )}
+        </div>
+        {isExpanded ? (
+          <ChevronUp className="w-4 h-4 text-muted-foreground" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+        )}
+      </div>
+
+      {isExpanded && (
+        <>
+          {/* Filter tabs */}
+          <div className="px-4 py-2 border-b border-border flex items-center justify-between">
+            <div className="flex gap-2">
+              <button
+                onClick={() => setFilter("unread")}
+                className={`px-3 py-1 text-xs rounded-full transition-colors ${
+                  filter === "unread"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Unread ({alerts.filter((a) => !a.acknowledged).length})
+              </button>
+              <button
+                onClick={() => setFilter("all")}
+                className={`px-3 py-1 text-xs rounded-full transition-colors ${
+                  filter === "all"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                All ({alerts.length})
+              </button>
+            </div>
+            {alerts.length > 0 && (
+              <button
+                onClick={clearAllAlerts}
+                className="flex items-center gap-1 px-2 py-1 text-xs text-destructive hover:bg-destructive/10 rounded transition-colors"
+              >
+                <Trash2 className="w-3 h-3" /> Clear All
+              </button>
+            )}
+          </div>
+
+          {/* Alert list */}
+          <div className="max-h-80 overflow-y-auto p-3 space-y-2">
+            {filteredAlerts.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <Bell className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                <p className="text-sm">No alerts</p>
+              </div>
+            ) : (
+              filteredAlerts.map((alert) => (
+                <AlertItem
+                  key={alert.id}
+                  alert={alert}
+                  onAcknowledge={() => acknowledgeAlert(alert.id)}
+                  onClear={() => clearAlert(alert.id)}
+                />
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Compact alerts badge for header
+export function AlertsBadge() {
+  const unacknowledgedCount = useDroneStore(
+    (state) => state.unacknowledgedCount,
+  );
+  const criticalAlerts = useCriticalAlerts();
+
+  if (unacknowledgedCount === 0) return null;
+
+  return (
+    <div
+      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border ${
+        criticalAlerts.length > 0
+          ? "bg-red-500/10 border-red-500/30 text-red-500"
+          : "bg-yellow-500/10 border-yellow-500/30 text-yellow-500"
+      }`}
+    >
+      <Bell
+        className={`w-4 h-4 ${criticalAlerts.length > 0 ? "animate-pulse" : ""}`}
+      />
+      <span className="text-sm font-semibold">{unacknowledgedCount}</span>
+    </div>
+  );
+}

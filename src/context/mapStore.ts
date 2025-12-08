@@ -4,7 +4,13 @@ import { create } from "zustand";
 const isClient = typeof window !== "undefined";
 
 // Create a safe zustand store that won't cause SSR issues
-const createStore = <T>(initializer: (set: any, get: any, api: any) => T) => {
+const createStore = <T>(
+  initializer: (
+    set: (fn: (state: T) => T | Partial<T>) => void,
+    get: () => T,
+    api: any,
+  ) => T,
+) => {
   if (!isClient) {
     // Return a minimal store for SSR
     return create<T>(initializer);
@@ -72,7 +78,7 @@ interface MapStore {
 export const useMapStore = createStore<MapStore>((set) => ({
   station: [],
   addStation: (station) =>
-    set((state) => {
+    set((state: MapStore) => {
       const id =
         state.station.length > 0
           ? Math.max(...state.station.map((s) => s.id)) + 1
@@ -87,20 +93,20 @@ export const useMapStore = createStore<MapStore>((set) => ({
         ],
       };
     }),
-  setStations: (stations) => set({ station: stations }),
+  setStations: (stations) => set((state: MapStore) => ({ station: stations })),
   updateStation: (id, update) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) =>
         s.id === id ? { ...s, ...update } : s,
       ),
     })),
   deleteStation: (id) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.filter((s) => s.id !== id),
     })),
   // Add a waypoint to a specific group (by groupId, never by index)
   addWaypoint: (stationId, waypoint, groupId) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
           const waypointsGroup =
@@ -144,7 +150,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
 
   // Set all waypoints for a specific group (by groupId)
   setWaypoints: (stationId, waypoints, groupId) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
           const waypointsGroup =
@@ -178,7 +184,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
 
   // Update a waypoint in a specific group by index (by groupId)
   updateWaypoint: (stationId, idx, update, groupId) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (
           s.id === stationId &&
@@ -213,7 +219,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
 
   // Delete a waypoint in a specific group by index (by groupId)
   deleteWaypoint: (stationId, idx, groupId) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (
           s.id === stationId &&
@@ -235,7 +241,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
       }),
     })),
   addWaypointsGroup: (stationId, group) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
           const nextId =
@@ -262,7 +268,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
       }),
     })),
   updateWaypointsGroup: (stationId, groupId, update) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
           return {
@@ -276,7 +282,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
       }),
     })),
   deleteWaypointsGroup: (stationId, groupId) =>
-    set((state) => ({
+    set((state: MapStore) => ({
       station: state.station.map((s) => {
         if (s.id === stationId) {
           return {
@@ -299,7 +305,9 @@ interface SelectionStore {
 
 export const useSelectionStore = createStore<SelectionStore>((set) => ({
   selectedStationId: null,
-  setSelectedStationId: (id) => set({ selectedStationId: id }),
+  setSelectedStationId: (id) =>
+    set((state: SelectionStore) => ({ selectedStationId: id })),
   selectedWaypointsGroupId: null,
-  setSelectedWaypointsGroupId: (id) => set({ selectedWaypointsGroupId: id }),
+  setSelectedWaypointsGroupId: (id) =>
+    set((state: SelectionStore) => ({ selectedWaypointsGroupId: id })),
 }));

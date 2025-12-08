@@ -1,6 +1,5 @@
 "use client";
 
-import "@ant-design/v5-patch-for-react-19";
 import "@/polyfills/storage";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
