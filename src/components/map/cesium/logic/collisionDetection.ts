@@ -4,7 +4,10 @@ import { Cartesian3, Entity } from "cesium";
  * Checks for collisions between all drones flying on the map.
  * Calls onCollision if two drones are within 0.5m of each other.
  */
-export function checkCollisions(entities: Entity[], onCollision: (droneA: Entity, droneB: Entity) => void) {
+export function checkCollisions(
+  entities: Entity[],
+  onCollision: (droneA: Entity, droneB: Entity) => void,
+) {
   const drones = entities.filter((entity) => entity.id?.startsWith("drone-"));
   for (let i = 0; i < drones.length; i++) {
     for (let j = i + 1; j < drones.length; j++) {

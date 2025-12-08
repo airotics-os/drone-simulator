@@ -2,7 +2,7 @@ import { MutableRefObject } from "react";
 import { Math, Ellipsoid, Cartesian3, Viewer } from "cesium";
 export function syncMiniMapCamera(
   mainViewerRef: MutableRefObject<Viewer | null>,
-  miniViewerRef: MutableRefObject<Viewer | null>
+  miniViewerRef: MutableRefObject<Viewer | null>,
 ) {
   mainViewerRef.current!.scene.postRender.addEventListener(() => {
     if (

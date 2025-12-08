@@ -28,11 +28,11 @@ export default function MainCesiumMap() {
   const { drawing } = useUIContext();
 
   useEffect(() => {
-
     let destroyed = false;
     let collisionHandler: (() => void) | undefined;
     async function setupMainMap() {
-      (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL = "/Cesium";
+      (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
+        "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
       // Prevent double-initialization
@@ -54,10 +54,13 @@ export default function MainCesiumMap() {
           navigationInstructionsInitiallyVisible: true,
           scene3DOnly: false,
           shouldAnimate: false,
-        }
+        },
       );
       // Enhance rendering resolution for high-DPI screens
-      if (mainViewerRef.current && mainViewerRef.current.resolutionScale !== undefined) {
+      if (
+        mainViewerRef.current &&
+        mainViewerRef.current.resolutionScale !== undefined
+      ) {
         mainViewerRef.current.resolutionScale = 2.0;
       }
       setTimeout(() => {
@@ -73,21 +76,20 @@ export default function MainCesiumMap() {
       }, 100);
       mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
       mainViewerRef.current.scene.primitives.add(
-        await createOsmBuildingsAsync()
+        await createOsmBuildingsAsync(),
       );
       setViewerReady(true);
       // Add collision detection on each render
       if (mainViewerRef.current) {
         collisionHandler = () => {
-          checkCollisions(
-            mainViewerRef.current!.entities.values,
-            () => {
-              // You can customize this alert/logic as needed
-              alert("Collision detected between drones!");
-            }
-          );
+          checkCollisions(mainViewerRef.current!.entities.values, () => {
+            // You can customize this alert/logic as needed
+            alert("Collision detected between drones!");
+          });
         };
-        mainViewerRef.current.scene.preRender.addEventListener(collisionHandler);
+        mainViewerRef.current.scene.preRender.addEventListener(
+          collisionHandler,
+        );
       }
       // Enable waypoint drag after viewer is ready and layers are added
       setTimeout(() => {
@@ -101,7 +103,9 @@ export default function MainCesiumMap() {
     return () => {
       destroyed = true;
       if (mainViewerRef.current && collisionHandler) {
-        mainViewerRef.current.scene.preRender.removeEventListener(collisionHandler);
+        mainViewerRef.current.scene.preRender.removeEventListener(
+          collisionHandler,
+        );
       }
       if (mainViewerRef.current) {
         try {
@@ -121,12 +125,13 @@ export default function MainCesiumMap() {
       mainViewerRef,
       drawing,
       selectedStationId,
-      selectedWaypointsGroupId
+      selectedWaypointsGroupId,
     );
     // Clean up on unmount or when any dependency changes
     return () => {
       if (mainViewerRef.current) {
-        const canvas = mainViewerRef.current.scene.canvas as HTMLCanvasElement & {
+        const canvas = mainViewerRef.current.scene
+          .canvas as HTMLCanvasElement & {
           _drawHandler?: { destroy: () => void };
         };
         if (canvas._drawHandler) {
@@ -142,7 +147,6 @@ export default function MainCesiumMap() {
     selectedStationId,
     selectedWaypointsGroupId,
   ]);
-
 
   return (
     <ConfigProvider

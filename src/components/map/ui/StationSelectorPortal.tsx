@@ -6,7 +6,11 @@ export interface StationSelectorPortalProps {
   onCancel: () => void;
 }
 
-const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({ stations, onSelect, onCancel }) => {
+const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({
+  stations,
+  onSelect,
+  onCancel,
+}) => {
   return (
     <div
       style={{
@@ -28,9 +32,9 @@ const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({ stations,
         id="station-select"
         style={{ margin: "0 10px", fontSize: 16, padding: "2px 8px" }}
         defaultValue={stations[0]?.id}
-        onChange={e => onSelect(Number(e.target.value))}
+        onChange={(e) => onSelect(Number(e.target.value))}
       >
-        {stations.map(s => (
+        {stations.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>
@@ -39,16 +43,15 @@ const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({ stations,
       <button
         style={{ marginLeft: 10, fontSize: 16 }}
         onClick={() => {
-          const select = document.getElementById("station-select") as HTMLSelectElement;
+          const select = document.getElementById(
+            "station-select",
+          ) as HTMLSelectElement;
           if (select) onSelect(Number(select.value));
         }}
       >
         OK
       </button>
-      <button
-        style={{ marginLeft: 10, fontSize: 16 }}
-        onClick={onCancel}
-      >
+      <button style={{ marginLeft: 10, fontSize: 16 }} onClick={onCancel}>
         Cancel
       </button>
     </div>

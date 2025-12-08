@@ -13,7 +13,8 @@ export default function MainMapLibreMap() {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?lang=en",
+      style:
+        "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?lang=en",
       center: [-74.006, 40.7128], // New York City
       zoom: 13,
       pitch: 60,
@@ -30,9 +31,6 @@ export default function MainMapLibreMap() {
   }, [mainMapRef]);
 
   return (
-    <div
-      ref={mapContainer}
-      className="w-full h-full absolute top-0 left-0"
-    />
+    <div ref={mapContainer} className="w-full h-full absolute top-0 left-0" />
   );
 }

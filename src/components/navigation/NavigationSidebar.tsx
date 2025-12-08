@@ -15,7 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
-  User as UserIcon
+  User as UserIcon,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 
@@ -28,41 +28,41 @@ export default function NavigationSidebar() {
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const navItems = [
-    { 
-      name: "Dashboard", 
-      href: "/dashboard", 
+    {
+      name: "Dashboard",
+      href: "/dashboard",
       icon: LayoutDashboard,
-      description: "Overview & metrics"
+      description: "Overview & metrics",
     },
-    { 
-      name: "Flight Control", 
-      href: "/main", 
+    {
+      name: "Flight Control",
+      href: "/main",
       icon: Map,
-      description: "Live map control"
+      description: "Live map control",
     },
-    { 
-      name: "Fleet", 
-      href: "/fleet", 
+    {
+      name: "Fleet",
+      href: "/fleet",
       icon: Plane,
-      description: "Manage drones"
+      description: "Manage drones",
     },
-    { 
-      name: "Missions", 
-      href: "/missions", 
+    {
+      name: "Missions",
+      href: "/missions",
       icon: Package,
-      description: "Delivery missions"
+      description: "Delivery missions",
     },
-    { 
-      name: "Reports", 
-      href: "/reports", 
+    {
+      name: "Reports",
+      href: "/reports",
       icon: BarChart3,
-      description: "Analytics & stats"
+      description: "Analytics & stats",
     },
-    { 
-      name: "Settings", 
-      href: "/settings", 
+    {
+      name: "Settings",
+      href: "/settings",
       icon: Settings,
-      description: "System config"
+      description: "System config",
     },
   ];
 
@@ -78,9 +78,12 @@ export default function NavigationSidebar() {
         onClick={() => setIsMobileOpen(!isMobileOpen)}
         className="fixed top-4 left-4 z-50 lg:hidden bg-sidebar border border-sidebar-border p-2 rounded-lg text-sidebar-foreground hover:bg-sidebar-accent transition-all"
       >
-        {isMobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+        {isMobileOpen ? (
+          <X className="w-6 h-6" />
+        ) : (
+          <Menu className="w-6 h-6" />
+        )}
       </button>
-
       {/* Mobile Overlay */}
       {isMobileOpen && (
         <div
@@ -88,7 +91,6 @@ export default function NavigationSidebar() {
           className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
         />
       )}
-
       {/* Sidebar */}
       <div
         className={`fixed top-0 left-0 h-full bg-sidebar border-r border-sidebar-border transition-all duration-300 z-50 ${
@@ -101,8 +103,12 @@ export default function NavigationSidebar() {
         <div className="h-16 border-b border-sidebar-border flex items-center justify-between px-4">
           {!isCollapsed && (
             <div>
-              <h1 className="text-xl font-bold text-sidebar-foreground tracking-tight">Drone Control</h1>
-              <p className="text-xs text-sidebar-foreground/60">Delivery System</p>
+              <h1 className="text-xl font-bold text-sidebar-foreground tracking-tight">
+                Drone Control
+              </h1>
+              <p className="text-xs text-sidebar-foreground/60">
+                Delivery System
+              </p>
             </div>
           )}
           {isCollapsed && (
@@ -117,7 +123,7 @@ export default function NavigationSidebar() {
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
-            
+
             return (
               <Link
                 key={item.href}
@@ -138,8 +144,12 @@ export default function NavigationSidebar() {
                 )}
                 {isCollapsed && (
                   <div className="absolute left-20 bg-popover border border-border px-3 py-2 rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 shadow-xl">
-                    <div className="text-sm font-medium text-popover-foreground">{item.name}</div>
-                    <div className="text-xs text-muted-foreground">{item.description}</div>
+                    <div className="text-sm font-medium text-popover-foreground">
+                      {item.name}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {item.description}
+                    </div>
                   </div>
                 )}
               </Link>
@@ -172,8 +182,12 @@ export default function NavigationSidebar() {
                     {user?.initials || "A"}
                   </div>
                   <div className="flex-1 text-left">
-                    <div className="text-sm font-semibold text-sidebar-foreground">{user?.name || "Admin User"}</div>
-                    <div className="text-xs text-sidebar-foreground/60">{user?.role || "System Administrator"}</div>
+                    <div className="text-sm font-semibold text-sidebar-foreground">
+                      {user?.name || "Admin User"}
+                    </div>
+                    <div className="text-xs text-sidebar-foreground/60">
+                      {user?.role || "System Administrator"}
+                    </div>
                   </div>
                 </div>
               </button>
@@ -241,8 +255,12 @@ export default function NavigationSidebar() {
                   />
                   <div className="absolute bottom-0 left-20 bg-popover border border-border rounded-lg shadow-xl z-50 overflow-hidden w-56 ring-1 ring-border">
                     <div className="px-4 py-3 border-b border-border bg-muted/50">
-                      <div className="text-sm font-semibold text-popover-foreground">{user?.name || "Admin User"}</div>
-                      <div className="text-xs text-muted-foreground">{user?.email || "admin@drone.com"}</div>
+                      <div className="text-sm font-semibold text-popover-foreground">
+                        {user?.name || "Admin User"}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {user?.email || "admin@drone.com"}
+                      </div>
                     </div>
                     <Link
                       href="/settings"
@@ -281,6 +299,7 @@ export default function NavigationSidebar() {
             </div>
           )}
         </div>
-      </div>    </>
+      </div>{" "}
+    </>
   );
 }

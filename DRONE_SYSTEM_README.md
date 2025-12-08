@@ -15,6 +15,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 ## ✨ Features
 
 ### 🎯 Core Functionality
+
 - **Real-time drone monitoring** with 3D/2D map visualization
 - **Fleet management** with maintenance tracking
 - **Mission control** for delivery operations
@@ -23,6 +24,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - **System settings** and configuration
 
 ### 🎨 UI/UX
+
 - Modern, tactical dark theme with cyan accents
 - Fully responsive design (mobile, tablet, desktop)
 - Collapsible navigation sidebar
@@ -31,6 +33,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - Smooth animations and transitions
 
 ### 🗺️ Mapping
+
 - **Cesium** for 3D globe visualization
 - **MapLibre** for 2D map rendering
 - Switch between map engines seamlessly
@@ -52,12 +55,14 @@ A comprehensive, production-ready drone delivery management platform built with 
 ## 📄 Pages Overview
 
 ### 1. **Login Page** (`/`)
+
 - Secure authentication system
 - Beautiful gradient background with floating particles
 - Email/password login
 - Session management with localStorage
 
 ### 2. **Dashboard** (`/dashboard`)
+
 - Command center overview
 - Key performance indicators (KPIs)
 - Active drone count and status
@@ -67,6 +72,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - Time range filtering (1h, 24h, 7d, 30d)
 
 ### 3. **Flight Control** (`/main`)
+
 - Interactive 3D/2D map view
 - Real-time drone tracking
 - Fleet status sidebar (collapsible)
@@ -75,6 +81,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - Responsive drone status bar
 
 ### 4. **Fleet Management** (`/fleet`)
+
 - Complete drone inventory
 - Search and filter functionality
 - Detailed drone information:
@@ -87,6 +94,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - Quick actions (View on Map, Schedule Maintenance, Emergency Recall)
 
 ### 5. **Missions** (`/missions`)
+
 - Mission queue management
 - Priority levels (HIGH, MEDIUM, LOW)
 - Status tracking (ACTIVE, COMPLETED, QUEUED, FAILED, CANCELLED)
@@ -97,6 +105,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - Filter by status
 
 ### 6. **Reports & Analytics** (`/reports`)
+
 - Performance metrics dashboard
 - Delivery trends visualization
 - Success vs failed delivery analytics
@@ -110,6 +119,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - Export functionality
 
 ### 7. **Settings** (`/settings`)
+
 - **General Settings:** System name, language, timezone, units
 - **Notifications:** Email, push, SMS alerts with customizable types
 - **API & Integrations:** Cesium Ion, MapLibre, Weather API keys
@@ -117,6 +127,7 @@ A comprehensive, production-ready drone delivery management platform built with 
 - **Security:** Two-factor auth, session timeout, password expiry
 
 ### 8. **Profile** (`/profile`)
+
 - User profile management
 - Personal information editing
 - Activity statistics
@@ -128,36 +139,40 @@ A comprehensive, production-ready drone delivery management platform built with 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Node.js 18+ 
+
+- Node.js 18+
 - pnpm (recommended) or npm
 
 ### Installation
 
 1. Clone the repository:
-\`\`\`bash
-git clone <repository-url>
-cd drone-simulator
-\`\`\`
+   \`\`\`bash
+   git clone <repository-url>
+   cd drone-simulator
+   \`\`\`
 
 2. Install dependencies:
-\`\`\`bash
-pnpm install
-\`\`\`
+   \`\`\`bash
+   pnpm install
+   \`\`\`
 
 3. Set up environment variables:
-\`\`\`bash
+   \`\`\`bash
+
 # Create .env.local file
+
 NEXT_PUBLIC_CESIUM_ION_TOKEN=your_cesium_token_here
 \`\`\`
 
 4. Run the development server:
-\`\`\`bash
-pnpm dev
-\`\`\`
+   \`\`\`bash
+   pnpm dev
+   \`\`\`
 
 5. Open [http://localhost:3000](http://localhost:3000) in your browser
 
 ### Default Login
+
 Use any email and password to login (mock authentication for demo purposes)
 
 ## 📁 Project Structure
@@ -165,32 +180,32 @@ Use any email and password to login (mock authentication for demo purposes)
 \`\`\`
 src/
 ├── app/
-│   ├── dashboard/          # Dashboard page
-│   ├── fleet/              # Fleet management page
-│   ├── main/               # Flight control map page
-│   ├── missions/           # Mission control page
-│   ├── profile/            # User profile page
-│   ├── reports/            # Analytics page
-│   ├── settings/           # Settings page
-│   ├── layout.tsx          # Root layout with navigation
-│   └── page.tsx            # Login page
+│ ├── dashboard/ # Dashboard page
+│ ├── fleet/ # Fleet management page
+│ ├── main/ # Flight control map page
+│ ├── missions/ # Mission control page
+│ ├── profile/ # User profile page
+│ ├── reports/ # Analytics page
+│ ├── settings/ # Settings page
+│ ├── layout.tsx # Root layout with navigation
+│ └── page.tsx # Login page
 ├── components/
-│   ├── login/              # Login page components
-│   ├── map/                # Map-related components
-│   │   ├── cesium/         # Cesium 3D map components
-│   │   ├── maplibre/       # MapLibre 2D map components
-│   │   └── ui/             # Map UI overlays (sidebars, status bar)
-│   ├── navigation/         # Navigation sidebar
-│   └── ui/                 # Reusable UI components
+│ ├── login/ # Login page components
+│ ├── map/ # Map-related components
+│ │ ├── cesium/ # Cesium 3D map components
+│ │ ├── maplibre/ # MapLibre 2D map components
+│ │ └── ui/ # Map UI overlays (sidebars, status bar)
+│ ├── navigation/ # Navigation sidebar
+│ └── ui/ # Reusable UI components
 ├── context/
-│   ├── CesiumContext.tsx   # Cesium state management
-│   ├── UIContext.tsx       # UI state management
-│   ├── UserContext.tsx     # User authentication state
-│   └── mapStore.ts         # Zustand store for map data
+│ ├── CesiumContext.tsx # Cesium state management
+│ ├── UIContext.tsx # UI state management
+│ ├── UserContext.tsx # User authentication state
+│ └── mapStore.ts # Zustand store for map data
 ├── lib/
-│   └── utils.ts            # Utility functions
+│ └── utils.ts # Utility functions
 └── polyfills/
-    └── storage.ts          # localStorage polyfill for SSR
+└── storage.ts # localStorage polyfill for SSR
 \`\`\`
 
 ## 🔐 Authentication
@@ -208,16 +223,16 @@ The application uses a context-based authentication system:
 import { useUser } from "@/context/UserContext";
 
 function MyComponent() {
-  const { user, login, logout, isAuthenticated } = useUser();
-  
-  // Access user data
-  console.log(user?.name, user?.email);
-  
-  // Login
-  await login(email, password);
-  
-  // Logout
-  logout();
+const { user, login, logout, isAuthenticated } = useUser();
+
+// Access user data
+console.log(user?.name, user?.email);
+
+// Login
+await login(email, password);
+
+// Logout
+logout();
 }
 \`\`\`
 
@@ -233,6 +248,7 @@ cesiumToken: "your_cesium_ion_token_here"
 ### Flight Settings
 
 Configure flight parameters in Settings page:
+
 - Maximum altitude (default: 120m)
 - Maximum speed (default: 60 km/h)
 - Minimum battery for auto-return (default: 25%)
@@ -242,6 +258,7 @@ Configure flight parameters in Settings page:
 ### Notification Settings
 
 Configure alerts in Settings page:
+
 - Email notifications
 - Push notifications
 - SMS notifications
@@ -252,6 +269,7 @@ Configure alerts in Settings page:
 ### Theme Colors
 
 Main color scheme defined in Tailwind config:
+
 - Primary: Cyan (500)
 - Secondary: Slate (800, 900)
 - Accent colors: Green, Amber, Red, Purple for status indicators
@@ -274,12 +292,15 @@ All pages use mock data for demonstration. To connect to a real backend:
 ## 🐛 Troubleshooting
 
 ### localStorage Error
+
 If you see localStorage errors during SSR, the polyfill in `src/polyfills/storage.ts` should handle it automatically.
 
 ### Cesium Not Loading
+
 Ensure your Cesium Ion token is valid and set correctly in environment variables or settings.
 
 ### Map Display Issues
+
 Check browser console for errors and ensure all map assets are properly loaded.
 
 ## 📝 License

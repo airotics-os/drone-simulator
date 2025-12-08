@@ -46,8 +46,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
       dragEntity = picked.id;
       // Prevent Cesium camera drag
       viewerRef.current.scene.screenSpaceCameraController.enableRotate = false;
-      viewerRef.current.scene.screenSpaceCameraController.enableTranslate =
-        false;
+      viewerRef.current.scene.screenSpaceCameraController.enableTranslate = false;
       viewerRef.current.scene.screenSpaceCameraController.enableTilt = false;
       viewerRef.current.scene.screenSpaceCameraController.enableLook = false;
       // Parse station/group/wIdx from id
@@ -63,7 +62,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   handler.setInputAction((movement: { endPosition: Cartesian2 }) => {
     if (dragging && dragEntity && viewerRef.current) {
       const cartesian = viewerRef.current.scene.pickPosition(
-        movement.endPosition
+        movement.endPosition,
       );
       if (cartesian) {
         dragEntity.position = new ConstantPositionProperty(cartesian);
@@ -72,7 +71,13 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   }, ScreenSpaceEventType.MOUSE_MOVE);
 
   handler.setInputAction(() => {
-    if (dragging && dragEntity && dragInfo && dragEntity.position && viewerRef.current) {
+    if (
+      dragging &&
+      dragEntity &&
+      dragInfo &&
+      dragEntity.position &&
+      viewerRef.current
+    ) {
       const position = dragEntity.position.getValue();
       if (position) {
         const cartographic = Ellipsoid.WGS84.cartesianToCartographic(position);
@@ -85,7 +90,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
             dragInfo.stationId,
             dragInfo.wIdx,
             { longitude, latitude, fieldElevation: cartographic.height },
-            dragInfo.groupId
+            dragInfo.groupId,
           );
       }
       dragging = false;
@@ -93,8 +98,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
       dragInfo = null;
       // Re-enable Cesium camera drag
       viewerRef.current.scene.screenSpaceCameraController.enableRotate = true;
-      viewerRef.current.scene.screenSpaceCameraController.enableTranslate =
-        true;
+      viewerRef.current.scene.screenSpaceCameraController.enableTranslate = true;
       viewerRef.current.scene.screenSpaceCameraController.enableTilt = true;
       viewerRef.current.scene.screenSpaceCameraController.enableLook = true;
     }
@@ -102,7 +106,9 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
 }
 
 // Optional: clean up handler
-export function disableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
+export function disableWaypointDrag(
+  viewerRef: MutableRefObject<Viewer | null>,
+) {
   if (!viewerRef.current) return;
   const canvas = viewerRef.current.scene.canvas as CanvasWithHandlers;
   if (canvas._waypointDragHandler) {

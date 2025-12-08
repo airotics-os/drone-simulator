@@ -6,9 +6,27 @@ export function MissionQueueSidebar() {
 
   // Mock mission data
   const missions = [
-    { id: 1, name: "RECON ALPHA", priority: "HIGH", status: "ACTIVE", progress: 75 },
-    { id: 2, name: "PATROL BRAVO", priority: "MEDIUM", status: "QUEUED", progress: 0 },
-    { id: 3, name: "DELIVERY CHARLIE", priority: "LOW", status: "QUEUED", progress: 0 },
+    {
+      id: 1,
+      name: "RECON ALPHA",
+      priority: "HIGH",
+      status: "ACTIVE",
+      progress: 75,
+    },
+    {
+      id: 2,
+      name: "PATROL BRAVO",
+      priority: "MEDIUM",
+      status: "QUEUED",
+      progress: 0,
+    },
+    {
+      id: 3,
+      name: "DELIVERY CHARLIE",
+      priority: "LOW",
+      status: "QUEUED",
+      progress: 0,
+    },
   ];
 
   return (
@@ -17,13 +35,13 @@ export function MissionQueueSidebar() {
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
         className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-50 w-8 h-16 bg-card/95 hover:bg-accent border border-border rounded-l-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
-          isCollapsed ? 'right-0' : 'left-0'
+          isCollapsed ? "right-0" : "left-0"
         }`}
         aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         <svg
           className={`w-4 h-4 text-primary transition-transform duration-300 ${
-            isCollapsed ? 'rotate-180' : 'rotate-0'
+            isCollapsed ? "rotate-180" : "rotate-0"
           }`}
           fill="none"
           stroke="currentColor"
@@ -39,9 +57,11 @@ export function MissionQueueSidebar() {
       </button>
 
       {/* Sidebar Content */}
-      <div className={`flex flex-col h-full bg-card/95 backdrop-blur-sm overflow-y-auto transition-all duration-300 border-l border-border ${
-        isCollapsed ? 'w-0 opacity-0' : 'w-[280px] opacity-100'
-      }`}>
+      <div
+        className={`flex flex-col h-full bg-card/95 backdrop-blur-sm overflow-y-auto transition-all duration-300 border-l border-border ${
+          isCollapsed ? "w-0 opacity-0" : "w-[280px] opacity-100"
+        }`}
+      >
         {/* Header */}
         <div className="px-6 py-5 border-b border-border">
           <div className="flex items-center gap-3">
@@ -83,8 +103,8 @@ export function MissionQueueSidebar() {
                     mission.priority === "HIGH"
                       ? "bg-red-500/10 text-red-500 border-red-500/20"
                       : mission.priority === "MEDIUM"
-                      ? "bg-orange-500/10 text-orange-500 border-orange-500/20"
-                      : "bg-blue-500/10 text-blue-500 border-blue-500/20"
+                        ? "bg-orange-500/10 text-orange-500 border-orange-500/20"
+                        : "bg-blue-500/10 text-blue-500 border-blue-500/20"
                   }`}
                 >
                   {mission.priority}
@@ -109,7 +129,9 @@ export function MissionQueueSidebar() {
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-500 font-medium">PROGRESS</span>
-                  <span className="text-amber-400 font-semibold">{mission.progress}%</span>
+                  <span className="text-amber-400 font-semibold">
+                    {mission.progress}%
+                  </span>
                 </div>
                 <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
                   <div
@@ -130,7 +152,8 @@ export function MissionQueueSidebar() {
                 <div>
                   <span className="text-slate-500 font-medium">WP:</span>{" "}
                   <span className="text-amber-400 font-semibold">
-                    {Math.floor(Math.random() * 10)}/{Math.floor(Math.random() * 10) + 10}
+                    {Math.floor(Math.random() * 10)}/
+                    {Math.floor(Math.random() * 10) + 10}
                   </span>
                 </div>
               </div>

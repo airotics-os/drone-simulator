@@ -30,14 +30,21 @@ export default function RootLayout({
     <html lang="en">
       <head>
         <title>Drone Delivery Management System</title>
-        <meta name="description" content="Professional drone delivery control and management platform" />
+        <meta
+          name="description"
+          content="Professional drone delivery control and management platform"
+        />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <UserProvider>
           {!isLoginPage && <NavigationSidebar />}
-          <div className={!isLoginPage ? "lg:ml-64 transition-all duration-300" : ""}>
+          <div
+            className={
+              !isLoginPage ? "lg:ml-64 transition-all duration-300" : ""
+            }
+          >
             {children}
           </div>
         </UserProvider>

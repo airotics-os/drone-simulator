@@ -13,7 +13,8 @@ export default function MiniMapLibreMap() {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?lang=en",
+      style:
+        "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?lang=en",
       center: [-74.006, 40.7128], // New York City
       zoom: 11,
       interactive: false,
@@ -27,10 +28,5 @@ export default function MiniMapLibreMap() {
     };
   }, [miniMapRef]);
 
-  return (
-    <div
-      ref={mapContainer}
-      className="w-full h-full"
-    />
-  );
+  return <div ref={mapContainer} className="w-full h-full" />;
 }

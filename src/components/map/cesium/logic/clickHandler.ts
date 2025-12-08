@@ -15,7 +15,7 @@ export async function clickHandler(
   mainViewerRef: MutableRefObject<Viewer | null>,
   drawing: boolean,
   selectedStationId: number | null,
-  selectedWaypointsGroupId: number | null
+  selectedWaypointsGroupId: number | null,
 ) {
   const store = useMapStore.getState();
   if (!drawing) return;
@@ -28,12 +28,12 @@ export async function clickHandler(
     canvas._drawHandler = undefined;
   }
   const handler = new ScreenSpaceEventHandler(
-    mainViewerRef.current.scene.canvas
+    mainViewerRef.current.scene.canvas,
   );
   canvas._drawHandler = handler;
   handler.setInputAction(async (movement: { position: Cartesian2 }) => {
     const cartesian = mainViewerRef.current!.scene.pickPosition(
-      movement.position
+      movement.position,
     );
     if (!cartesian) return;
     const cartographic = Ellipsoid.WGS84.cartesianToCartographic(cartesian);
@@ -44,7 +44,7 @@ export async function clickHandler(
     try {
       const terrain = await sampleTerrainMostDetailed(
         mainViewerRef.current!.terrainProvider,
-        [Cartographic.fromDegrees(longitude, latitude)]
+        [Cartographic.fromDegrees(longitude, latitude)],
       );
       fieldElevation = terrain[0]?.height || 0;
     } catch {}
@@ -75,7 +75,7 @@ export async function clickHandler(
             purpose: "wp",
             fieldElevation,
           },
-          selectedWaypointsGroupId!
+          selectedWaypointsGroupId!,
         );
       } else if (selectedStationId && !selectedWaypointsGroupId) {
         const selectedStation = useMapStore

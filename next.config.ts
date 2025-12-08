@@ -2,10 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  basePath: '',
+  basePath: "",
   assetPrefix: "/",
-  publicRuntimeConfig: {
-    CESIUM_BASE_URL: "/Cesium"
+  // NEXT_PUBLIC_CESIUM_BASE_URL exposed to the client for Cesium asset path
+  env: {
+    NEXT_PUBLIC_CESIUM_BASE_URL: "/Cesium",
   },
   async rewrites() {
     return [

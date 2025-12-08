@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  ReactNode,
+} from "react";
 
 // Safe storage wrapper
 const safeStorage = {
@@ -80,10 +86,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
         role: "System Administrator",
         initials: email.substring(0, 2).toUpperCase(),
       };
-      
+
       setUser(mockUser);
       safeStorage.setItem("drone_user", JSON.stringify(mockUser));
-      
+
       return true;
     }
     return false;

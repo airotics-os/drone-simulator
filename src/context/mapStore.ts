@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 // Ensure stores work properly in SSR environment
-const isClient = typeof window !== 'undefined';
+const isClient = typeof window !== "undefined";
 
 // Create a safe zustand store that won't cause SSR issues
 const createStore = <T>(initializer: (set: any, get: any, api: any) => T) => {
@@ -41,30 +41,30 @@ interface MapStore {
   addWaypoint: (
     stationId: number,
     waypoint: Location,
-    groupId?: number
+    groupId?: number,
   ) => void;
   // Set all waypoints for a specific group (by groupId)
   setWaypoints: (
     stationId: number,
     waypoints: Location[],
-    groupId?: number
+    groupId?: number,
   ) => void;
   updateWaypoint: (
     stationId: number,
     idx: number,
     update: Partial<Location>,
-    groupId?: number
+    groupId?: number,
   ) => void;
   // Delete a waypoint in a specific group by index (by groupId)
   deleteWaypoint: (stationId: number, idx: number, groupId?: number) => void;
   addWaypointsGroup: (
     stationId: number,
-    group: Omit<WaypointsGroup, "id">
+    group: Omit<WaypointsGroup, "id">,
   ) => void;
   updateWaypointsGroup: (
     stationId: number,
     groupId: number,
-    update: Partial<WaypointsGroup>
+    update: Partial<WaypointsGroup>,
   ) => void;
   deleteWaypointsGroup: (stationId: number, groupId: number) => void;
 }
@@ -91,7 +91,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
   updateStation: (id, update) =>
     set((state) => ({
       station: state.station.map((s) =>
-        s.id === id ? { ...s, ...update } : s
+        s.id === id ? { ...s, ...update } : s,
       ),
     })),
   deleteStation: (id) =>
@@ -158,7 +158,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
                           groupWaypointsId: groupId,
                         })),
                       }
-                    : wg
+                    : wg,
                 )
               : [
                   {
@@ -199,7 +199,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
                         fieldElevation:
                           update.fieldElevation ?? w.fieldElevation ?? 0,
                       }
-                    : w
+                    : w,
                 ),
               };
             }
@@ -268,7 +268,7 @@ export const useMapStore = createStore<MapStore>((set) => ({
           return {
             ...s,
             waypointsGroup: s.waypointsGroup.map((g) =>
-              g.id === groupId ? { ...g, ...update } : g
+              g.id === groupId ? { ...g, ...update } : g,
             ),
           };
         }

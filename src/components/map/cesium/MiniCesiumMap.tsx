@@ -19,7 +19,8 @@ const MiniCesiumMap = ({}) => {
   useEffect(() => {
     // let destroyed = false; // Commented out unused variable
     async function setupMiniMap() {
-      (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL = "/Cesium";
+      (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
+        "/Cesium";
       Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
       // Prevent double-initialization
@@ -41,10 +42,13 @@ const MiniCesiumMap = ({}) => {
           navigationInstructionsInitiallyVisible: true,
           scene3DOnly: true,
           shouldAnimate: false,
-        }
+        },
       );
       // Enhance rendering resolution for high-DPI screens
-      if (miniViewerRef.current && miniViewerRef.current.resolutionScale !== undefined) {
+      if (
+        miniViewerRef.current &&
+        miniViewerRef.current.resolutionScale !== undefined
+      ) {
         miniViewerRef.current.resolutionScale = 2.0;
       }
       miniViewerRef.current.terrainProvider = await createWorldTerrainAsync();
@@ -59,8 +63,7 @@ const MiniCesiumMap = ({}) => {
       miniViewerRef.current.scene.requestRender();
       miniViewerRef.current.scene.screenSpaceCameraController.enableZoom = true;
       miniViewerRef.current.scene.screenSpaceCameraController.enableTilt = true;
-      miniViewerRef.current.scene.screenSpaceCameraController.enableRotate =
-        true;
+      miniViewerRef.current.scene.screenSpaceCameraController.enableRotate = true;
       miniViewerRef.current.scene.screenSpaceCameraController.enableLook = true;
 
       // Set viewer ready state to trigger AddLayers rendering

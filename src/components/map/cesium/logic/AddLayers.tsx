@@ -73,10 +73,10 @@ export function AddLayers({
   useEffect(() => {
     // console.log("Adding layers to map", viewerRef.current);
     if (!viewerRef.current) return;
-    
+
     // Capture current viewer for cleanup
     const currentViewer = viewerRef.current;
-    
+
     // Helper to clear all previous point/label/polyline entities
     function clearEntities() {
       if (!viewerRef.current) return;
@@ -85,7 +85,7 @@ export function AddLayers({
         viewerRef.current.entities.remove(entities[i]);
       }
     }
-    
+
     // Sync all points/labels/polylines from store to map
     const unsubscribe = useMapStore.subscribe((state) => {
       clearEntities();
@@ -96,11 +96,11 @@ export function AddLayers({
         // Draw station as a large green circle (100m radius)
         const stationCartographic = Cartographic.fromDegrees(
           station.location.longitude,
-          station.location.latitude
+          station.location.latitude,
         );
         const stationTerrainPoint = await sampleTerrainMostDetailed(
           viewerRef.current.terrainProvider,
-          [stationCartographic]
+          [stationCartographic],
         );
         const stationPointHeight = stationTerrainPoint[0].height || 0;
 
@@ -108,7 +108,7 @@ export function AddLayers({
           position: Cartesian3.fromDegrees(
             station.location.longitude,
             station.location.latitude,
-            stationPointHeight + station.location.height || 0
+            stationPointHeight + station.location.height || 0,
           ),
           ellipse: {
             semiMajorAxis: 50.0, // 50 meters radius
@@ -143,11 +143,11 @@ export function AddLayers({
             // Sample the terrain height at the 3D point's longitude/latitude for the clamped point
             const wpCartographic = Cartographic.fromDegrees(
               wp.longitude,
-              wp.latitude
+              wp.latitude,
             );
             const wpPointTerrain = await sampleTerrainMostDetailed(
               viewerRef.current.terrainProvider,
-              [wpCartographic]
+              [wpCartographic],
             );
             const wpHeight = wpPointTerrain[0].height || 0;
             if (!viewerRef.current) return;
@@ -157,7 +157,7 @@ export function AddLayers({
               position: Cartesian3.fromDegrees(
                 wp.longitude,
                 wp.latitude,
-                wpHeight
+                wpHeight,
               ),
               point: {
                 pixelSize: 50,
@@ -179,7 +179,7 @@ export function AddLayers({
               position: Cartesian3.fromDegrees(
                 wp.longitude,
                 wp.latitude,
-                wpHeight + wp.height
+                wpHeight + wp.height,
               ),
               point: {
                 pixelSize: 12,
@@ -197,7 +197,7 @@ export function AddLayers({
                   Cartesian3.fromDegrees(
                     wp.longitude,
                     wp.latitude,
-                    wpHeight + wp.height
+                    wpHeight + wp.height,
                   ),
                 ],
                 width: 2,
@@ -214,23 +214,23 @@ export function AddLayers({
                 Cartesian3.fromDegrees(
                   station.location.longitude,
                   station.location.latitude,
-                  stationPointHeight + station.location.height
-                )
+                  stationPointHeight + station.location.height,
+                ),
               );
               positions.push(
                 Cartesian3.fromDegrees(
                   wp.longitude,
                   wp.latitude,
-                  wpHeight + wp.height
-                )
+                  wpHeight + wp.height,
+                ),
               );
             } else {
               positions.push(
                 Cartesian3.fromDegrees(
                   wp.longitude,
                   wp.latitude,
-                  wpHeight + wp.height
-                )
+                  wpHeight + wp.height,
+                ),
               );
             }
             if (group.waypoint.length - 1 === wIdx) {
@@ -238,8 +238,8 @@ export function AddLayers({
                 Cartesian3.fromDegrees(
                   station.location.longitude,
                   station.location.latitude,
-                  stationPointHeight + station.location.height
-                )
+                  stationPointHeight + station.location.height,
+                ),
               );
             }
             // Draw line from station to waypoint
@@ -273,7 +273,7 @@ export function AddLayers({
             const stationCart = Cartesian3.fromDegrees(
               station.location.longitude,
               station.location.latitude,
-              stationPointHeight + station.location.height
+              stationPointHeight + station.location.height,
             );
             property.addSample(start, stationCart);
             group.waypoint.forEach((wp) => {
@@ -281,19 +281,19 @@ export function AddLayers({
               const prevCart = Cartesian3.fromDegrees(
                 prev.longitude,
                 prev.latitude,
-                wpHeight + prev.height
+                wpHeight + prev.height,
               );
               const currCart = Cartesian3.fromDegrees(
                 wp.longitude,
                 wp.latitude,
-                wpHeight + wp.height
+                wpHeight + wp.height,
               );
               const dist = Cartesian3.distance(prevCart, currCart);
               const seconds = dist / droneSpeed;
               const time = JulianDate.addSeconds(
                 prevTime,
                 seconds,
-                new JulianDate()
+                new JulianDate(),
               );
               property.addSample(time, currCart);
               prev = wp;
@@ -303,20 +303,20 @@ export function AddLayers({
             const lastCart = Cartesian3.fromDegrees(
               station.location.longitude,
               station.location.latitude,
-              wpHeight + station.location.height
+              wpHeight + station.location.height,
             );
             const lastWp = group.waypoint[group.waypoint.length - 1];
             const lastWpCart = Cartesian3.fromDegrees(
               lastWp.longitude,
               lastWp.latitude,
-              wpHeight + lastWp.height
+              wpHeight + lastWp.height,
             );
             const returnDist = Cartesian3.distance(lastWpCart, lastCart);
             const returnSeconds = returnDist / droneSpeed;
             const endTime = JulianDate.addSeconds(
               prevTime,
               returnSeconds,
-              new JulianDate()
+              new JulianDate(),
             );
             property.addSample(endTime, lastCart);
             // Load drone model for this group

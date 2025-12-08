@@ -1,24 +1,33 @@
-"use client"
+"use client";
 
-import type React from "react"
+import type React from "react";
 
-import { useState, useEffect } from "react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Eye, EyeOff, Mail, Lock, Sparkles } from "lucide-react"
-import { useRouter } from "next/navigation"
-import { useUser } from "@/context/UserContext"
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Eye, EyeOff, Mail, Lock, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useUser } from "@/context/UserContext";
 
 export default function LoginPage() {
-  const [floatingParticles, setFloatingParticles] = useState<{
-    left: string;
-    top: string;
-    animationDelay: string;
-    animationDuration: string;
-  }[] | null>(null);
-  
+  const [floatingParticles, setFloatingParticles] = useState<
+    | {
+        left: string;
+        top: string;
+        animationDelay: string;
+        animationDuration: string;
+      }[]
+    | null
+  >(null);
+
   useEffect(() => {
     const particles = Array.from({ length: 20 }).map(() => ({
       left: `${Math.random() * 100}%`,
@@ -29,32 +38,32 @@ export default function LoginPage() {
     setFloatingParticles(particles);
   }, []);
 
-  const router = useRouter()
-  const { login } = useUser()
-  const [showPassword, setShowPassword] = useState(false)
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState("")
+  const router = useRouter();
+  const { login } = useUser();
+  const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-    setError("")
+    e.preventDefault();
+    setIsLoading(true);
+    setError("");
 
     // Simulate login process
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    const success = await login(email, password)
-    
-    setIsLoading(false)
-    
+    const success = await login(email, password);
+
+    setIsLoading(false);
+
     if (success) {
-      router.push("/dashboard")
+      router.push("/dashboard");
     } else {
-      setError("Invalid email or password")
+      setError("Invalid email or password");
     }
-  }
+  };
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4 relative overflow-hidden">
@@ -68,18 +77,23 @@ export default function LoginPage() {
       {/* Floating particles */}
       {floatingParticles && (
         <div className="absolute inset-0 pointer-events-none">
-          {floatingParticles.map((style: {
-            left: string;
-            top: string;
-            animationDelay: string;
-            animationDuration: string;
-          }, i: number) => (
-            <div
-              key={i}
-              className="absolute w-1 h-1 bg-primary rounded-full opacity-30 animate-float"
-              style={style}
-            />
-          ))}
+          {floatingParticles.map(
+            (
+              style: {
+                left: string;
+                top: string;
+                animationDelay: string;
+                animationDuration: string;
+              },
+              i: number,
+            ) => (
+              <div
+                key={i}
+                className="absolute w-1 h-1 bg-primary rounded-full opacity-30 animate-float"
+                style={style}
+              />
+            ),
+          )}
         </div>
       )}
 
@@ -91,7 +105,9 @@ export default function LoginPage() {
           <CardTitle className="text-3xl font-bold text-foreground tracking-tight">
             Drone UTM
           </CardTitle>
-          <CardDescription className="text-muted-foreground">Sign in to your account to continue</CardDescription>
+          <CardDescription className="text-muted-foreground">
+            Sign in to your account to continue
+          </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-6">
@@ -100,7 +116,7 @@ export default function LoginPage() {
               <p className="text-sm text-destructive">{error}</p>
             </div>
           )}
-          
+
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-white font-medium">
@@ -140,7 +156,11 @@ export default function LoginPage() {
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
                 >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPassword ? (
+                    <EyeOff className="w-5 h-5" />
+                  ) : (
+                    <Eye className="w-5 h-5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -174,11 +194,13 @@ export default function LoginPage() {
 
             <p className="text-gray-300 text-sm">
               {"Don't have an account? "}
-              <button className="text-purple-300 hover:text-white transition-colors font-medium">Sign up</button>
+              <button className="text-purple-300 hover:text-white transition-colors font-medium">
+                Sign up
+              </button>
             </p>
           </div>
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

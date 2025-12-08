@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { 
+import {
   User as UserIcon,
   Mail,
   Shield,
@@ -12,7 +12,7 @@ import {
   Save,
   Camera,
   Clock,
-  Award
+  Award,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 
@@ -33,7 +33,7 @@ export default function ProfilePage() {
   const { user, setUser } = useUser();
   const [isEditing, setIsEditing] = useState(false);
   const [saved, setSaved] = useState(false);
-  
+
   const [formData, setFormData] = useState({
     name: user?.name || "Admin User",
     email: user?.email || "admin@drone.com",
@@ -52,12 +52,17 @@ export default function ProfilePage() {
         name: formData.name,
         email: formData.email,
         role: formData.role,
-        initials: formData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2),
+        initials: formData.name
+          .split(" ")
+          .map((n) => n[0])
+          .join("")
+          .toUpperCase()
+          .substring(0, 2),
       };
       setUser(updatedUser);
       safeStorage.setItem("drone_user", JSON.stringify(updatedUser));
     }
-    
+
     setIsEditing(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
@@ -65,8 +70,16 @@ export default function ProfilePage() {
 
   const activityLog = [
     { action: "Logged in to system", time: "2 hours ago", type: "login" },
-    { action: "Updated fleet configuration", time: "5 hours ago", type: "update" },
-    { action: "Created new mission DEL-1240", time: "1 day ago", type: "create" },
+    {
+      action: "Updated fleet configuration",
+      time: "5 hours ago",
+      type: "update",
+    },
+    {
+      action: "Created new mission DEL-1240",
+      time: "1 day ago",
+      type: "create",
+    },
     { action: "Reviewed system reports", time: "2 days ago", type: "view" },
   ];
 
@@ -81,7 +94,9 @@ export default function ProfilePage() {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-4xl font-bold text-foreground mb-2">Profile</h1>
-        <p className="text-muted-foreground">Manage your account information and preferences</p>
+        <p className="text-muted-foreground">
+          Manage your account information and preferences
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -99,7 +114,13 @@ export default function ProfilePage() {
                 <div className="relative">
                   <div className="w-32 h-32 bg-linear-to-br from-primary to-accent rounded-full flex items-center justify-center border-4 border-card shadow-xl">
                     <span className="text-4xl font-bold text-white">
-                      {user?.initials || formData.name.split(" ").map(n => n[0]).join("").toUpperCase().substring(0, 2)}
+                      {user?.initials ||
+                        formData.name
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")
+                          .toUpperCase()
+                          .substring(0, 2)}
                     </span>
                   </div>
                   <button className="absolute bottom-0 right-0 bg-primary hover:bg-primary/90 rounded-full p-2 text-primary-foreground shadow-lg transition-all">
@@ -109,7 +130,9 @@ export default function ProfilePage() {
               </div>
 
               <div className="pt-20">
-                <h2 className="text-2xl font-bold text-foreground mb-1">{formData.name}</h2>
+                <h2 className="text-2xl font-bold text-foreground mb-1">
+                  {formData.name}
+                </h2>
                 <p className="text-primary mb-4">{formData.role}</p>
 
                 <div className="space-y-3">
@@ -131,23 +154,34 @@ export default function ProfilePage() {
                   </div>
                   <div className="flex items-center gap-3 text-muted-foreground">
                     <Calendar className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-sm">Joined {new Date(formData.joinDate).toLocaleDateString()}</span>
+                    <span className="text-sm">
+                      Joined {new Date(formData.joinDate).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
 
                 {/* Stats */}
                 <div className="mt-6 pt-6 border-t border-border">
-                  <h3 className="text-sm font-semibold text-muted-foreground mb-4">ACTIVITY STATS</h3>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-4">
+                    ACTIVITY STATS
+                  </h3>
                   <div className="space-y-3">
                     {stats.map((stat, idx) => {
                       const Icon = stat.icon;
                       return (
-                        <div key={idx} className="flex items-center justify-between">
+                        <div
+                          key={idx}
+                          className="flex items-center justify-between"
+                        >
                           <div className="flex items-center gap-2">
                             <Icon className="w-4 h-4 text-primary" />
-                            <span className="text-sm text-muted-foreground">{stat.label}</span>
+                            <span className="text-sm text-muted-foreground">
+                              {stat.label}
+                            </span>
                           </div>
-                          <span className="text-sm font-semibold text-foreground">{stat.value}</span>
+                          <span className="text-sm font-semibold text-foreground">
+                            {stat.value}
+                          </span>
                         </div>
                       );
                     })}
@@ -163,7 +197,9 @@ export default function ProfilePage() {
           {/* Personal Information */}
           <div className="bg-card rounded-xl border border-border shadow-sm">
             <div className="p-6 border-b border-border flex items-center justify-between">
-              <h2 className="text-xl font-bold text-foreground">Personal Information</h2>
+              <h2 className="text-xl font-bold text-foreground">
+                Personal Information
+              </h2>
               {!isEditing ? (
                 <button
                   onClick={() => setIsEditing(true)}
@@ -193,7 +229,9 @@ export default function ProfilePage() {
             <div className="p-6">
               {saved && (
                 <div className="mb-4 bg-green-500/10 border border-green-500/30 rounded-lg p-4">
-                  <div className="text-sm font-semibold text-green-500">Profile updated successfully!</div>
+                  <div className="text-sm font-semibold text-green-500">
+                    Profile updated successfully!
+                  </div>
                 </div>
               )}
 
@@ -205,7 +243,9 @@ export default function ProfilePage() {
                   <input
                     type="text"
                     value={formData.name}
-                    onChange={(e) => setFormData({...formData, name: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, name: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   />
@@ -218,7 +258,9 @@ export default function ProfilePage() {
                   <input
                     type="email"
                     value={formData.email}
-                    onChange={(e) => setFormData({...formData, email: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, email: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   />
@@ -231,7 +273,9 @@ export default function ProfilePage() {
                   <input
                     type="text"
                     value={formData.role}
-                    onChange={(e) => setFormData({...formData, role: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, role: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   />
@@ -244,7 +288,9 @@ export default function ProfilePage() {
                   <input
                     type="tel"
                     value={formData.phone}
-                    onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, phone: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   />
@@ -257,7 +303,9 @@ export default function ProfilePage() {
                   <input
                     type="text"
                     value={formData.location}
-                    onChange={(e) => setFormData({...formData, location: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, location: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   />
@@ -270,7 +318,9 @@ export default function ProfilePage() {
                   <input
                     type="text"
                     value={formData.department}
-                    onChange={(e) => setFormData({...formData, department: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, department: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   />
@@ -282,7 +332,9 @@ export default function ProfilePage() {
                   </label>
                   <select
                     value={formData.timezone}
-                    onChange={(e) => setFormData({...formData, timezone: e.target.value})}
+                    onChange={(e) =>
+                      setFormData({ ...formData, timezone: e.target.value })
+                    }
                     disabled={!isEditing}
                     className="w-full bg-muted/30 border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
                   >
@@ -319,16 +371,28 @@ export default function ProfilePage() {
             <div className="p-6">
               <div className="space-y-4">
                 {activityLog.map((activity, idx) => (
-                  <div key={idx} className="flex items-start gap-4 pb-4 border-b border-border last:border-0">
-                    <div className={`w-2 h-2 rounded-full mt-2 shrink-0 ${
-                      activity.type === "login" ? "bg-green-500" :
-                      activity.type === "create" ? "bg-primary" :
-                      activity.type === "update" ? "bg-orange-500" :
-                      "bg-blue-500"
-                    }`} />
+                  <div
+                    key={idx}
+                    className="flex items-start gap-4 pb-4 border-b border-border last:border-0"
+                  >
+                    <div
+                      className={`w-2 h-2 rounded-full mt-2 shrink-0 ${
+                        activity.type === "login"
+                          ? "bg-green-500"
+                          : activity.type === "create"
+                            ? "bg-primary"
+                            : activity.type === "update"
+                              ? "bg-orange-500"
+                              : "bg-blue-500"
+                      }`}
+                    />
                     <div className="flex-1">
-                      <div className="text-foreground font-medium">{activity.action}</div>
-                      <div className="text-sm text-muted-foreground">{activity.time}</div>
+                      <div className="text-foreground font-medium">
+                        {activity.action}
+                      </div>
+                      <div className="text-sm text-muted-foreground">
+                        {activity.time}
+                      </div>
                     </div>
                   </div>
                 ))}
