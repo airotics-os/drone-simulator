@@ -1,6 +1,10 @@
 "use client";
 import { useState } from "react";
-import { useSelectedDrone, useDroneStore } from "@/context/droneStore";
+import {
+  useSelectedDrone,
+  useDroneStore,
+  DroneStatus,
+} from "@/context/droneStore";
 import {
   Plane,
   PlaneLanding,
@@ -63,7 +67,7 @@ function ControlButton({
 
 export function FlightControls() {
   const selectedDrone = useSelectedDrone();
-  const updateDroneStatus = useDroneStore((state) => state.updateDroneStatus);
+  const updateDrone = useDroneStore((state) => state.updateDrone);
   const [isExpanded, setIsExpanded] = useState(true);
 
   if (!selectedDrone) {
@@ -71,46 +75,46 @@ export function FlightControls() {
   }
 
   const isFlying = ["flying", "hovering", "returning"].includes(
-    selectedDrone.status
+    selectedDrone.status,
   );
   const isIdle = selectedDrone.status === "idle";
   const isPaused = selectedDrone.status === "hovering";
 
   const handleTakeoff = () => {
     if (isIdle) {
-      updateDroneStatus(selectedDrone.id, "takeoff");
+      updateDrone(selectedDrone.id, { status: "takeoff" as DroneStatus });
       // Simulate takeoff -> flying transition
       setTimeout(() => {
-        updateDroneStatus(selectedDrone.id, "flying");
+        updateDrone(selectedDrone.id, { status: "flying" as DroneStatus });
       }, 2000);
     }
   };
 
   const handleLand = () => {
     if (isFlying) {
-      updateDroneStatus(selectedDrone.id, "landing");
+      updateDrone(selectedDrone.id, { status: "landing" as DroneStatus });
       setTimeout(() => {
-        updateDroneStatus(selectedDrone.id, "idle");
+        updateDrone(selectedDrone.id, { status: "idle" as DroneStatus });
       }, 3000);
     }
   };
 
   const handleHover = () => {
     if (selectedDrone.status === "flying") {
-      updateDroneStatus(selectedDrone.id, "hovering");
+      updateDrone(selectedDrone.id, { status: "hovering" as DroneStatus });
     } else if (selectedDrone.status === "hovering") {
-      updateDroneStatus(selectedDrone.id, "flying");
+      updateDrone(selectedDrone.id, { status: "flying" as DroneStatus });
     }
   };
 
   const handleReturnToHome = () => {
     if (isFlying) {
-      updateDroneStatus(selectedDrone.id, "returning");
+      updateDrone(selectedDrone.id, { status: "returning" as DroneStatus });
     }
   };
 
   const handleEmergencyStop = () => {
-    updateDroneStatus(selectedDrone.id, "emergency");
+    updateDrone(selectedDrone.id, { status: "emergency" as DroneStatus });
   };
 
   return (
@@ -155,7 +159,13 @@ export function FlightControls() {
           {/* Secondary Actions */}
           <div className="grid grid-cols-2 gap-2">
             <ControlButton
-              icon={isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              icon={
+                isPaused ? (
+                  <Play className="w-4 h-4" />
+                ) : (
+                  <Pause className="w-4 h-4" />
+                )
+              }
               label={isPaused ? "Resume" : "Hover"}
               onClick={handleHover}
               disabled={!isFlying && !isPaused}
@@ -174,7 +184,10 @@ export function FlightControls() {
             label="Emergency Stop"
             onClick={handleEmergencyStop}
             variant="danger"
-            disabled={selectedDrone.status === "idle" || selectedDrone.status === "offline"}
+            disabled={
+              selectedDrone.status === "idle" ||
+              selectedDrone.status === "offline"
+            }
           />
 
           {/* Status indicator */}

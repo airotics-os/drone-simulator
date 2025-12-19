@@ -34,9 +34,9 @@ const getStatusColor = (status: string) => {
 
 export function DroneStatusBar() {
   const selectedDrone = useSelectedDrone();
-  const telemetry = useFormattedTelemetry(selectedDrone?.id);
+  const telemetry = useFormattedTelemetry(selectedDrone?.id ?? null);
   const mission = useDroneStore((state) =>
-    state.missions.find((m) => m.id === selectedDrone?.currentMissionId)
+    state.missions.find((m) => m.id === selectedDrone?.currentMissionId),
   );
 
   if (!selectedDrone) {
@@ -52,7 +52,9 @@ export function DroneStatusBar() {
   return (
     <div className="flex flex-wrap justify-center items-center gap-2 sm:gap-3 md:gap-5 px-2 sm:px-3 md:px-5 py-1.5 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-lg">
       {/* Drone Name & Status */}
-      <div className={`flex items-center gap-1.5 sm:gap-2.5 px-2 sm:px-3 py-1 border rounded-md ${statusColors}`}>
+      <div
+        className={`flex items-center gap-1.5 sm:gap-2.5 px-2 sm:px-3 py-1 border rounded-md ${statusColors}`}
+      >
         <Plane className="w-4 h-4 sm:w-5 sm:h-5" />
         <div className="flex flex-col">
           <div className="text-[8px] sm:text-[9px] text-muted-foreground uppercase">
@@ -73,20 +75,24 @@ export function DroneStatusBar() {
               SPEED
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
-              {telemetry?.groundSpeed ?? "0.0"} m/s
+              {telemetry?.velocity.groundSpeed ?? "0.0 m/s"}
             </div>
           </div>
         </div>
 
         {/* Battery */}
         <div className="flex items-center gap-1 sm:gap-2">
-          <Battery className={`w-4 h-4 ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`} />
+          <Battery
+            className={`w-4 h-4 ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}
+          />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
               BATTERY
             </div>
-            <div className={`text-[10px] sm:text-[11px] font-bold font-mono ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}>
-              {telemetry?.battery ?? "0"}%
+            <div
+              className={`text-[10px] sm:text-[11px] font-bold font-mono ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}
+            >
+              {telemetry?.battery.percent ?? "0%"}
             </div>
           </div>
         </div>
@@ -99,7 +105,7 @@ export function DroneStatusBar() {
               ALT
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
-              {telemetry?.altitude ?? "0"}m
+              {telemetry?.position.alt ?? "0m"}
             </div>
           </div>
         </div>
@@ -112,22 +118,20 @@ export function DroneStatusBar() {
               HEAD
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
-              {telemetry?.heading ?? "0"}°
+              {telemetry?.attitude.heading ?? "0°"}
             </div>
           </div>
         </div>
 
-        {/* Pressure */}
+        {/* Signal Strength */}
         <div className="flex items-center gap-1 sm:gap-2">
           <BarChart3 className="w-4 h-4 text-violet-400" />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              PRESS
+              SIGNAL
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
-              {selectedDrone.telemetry.barometricAltitude > 0
-                ? `${(1013.25 - selectedDrone.telemetry.barometricAltitude * 0.12).toFixed(0)}hPa`
-                : "1013hPa"}
+              {telemetry?.system.signal ?? "0%"}
             </div>
           </div>
         </div>

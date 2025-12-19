@@ -7,6 +7,7 @@ import { UIProvider } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
 import { FleetSidebar } from "@/components/map/ui/FleetSidebar";
 import { TelemetryHUD } from "@/components/map/ui/TelemetryHUD";
+import { FlightControls } from "@/components/map/ui/FlightControls";
 import { AlertsPanel, AlertsBadge } from "@/components/map/ui/AlertsPanel";
 import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
@@ -148,6 +149,9 @@ function HomeContent() {
             {/* Telemetry HUD */}
             <TelemetryHUD />
 
+            {/* Flight Controls */}
+            <FlightControls />
+
             {/* Mission Control */}
             <MissionControlPanel />
 
@@ -208,7 +212,7 @@ function HomeContent() {
         <div
           className={`absolute top-14 bottom-0 transition-all duration-300 ${
             leftSidebarCollapsed ? "left-8" : "left-[300px]"
-          } ${rightPanelCollapsed ? "right-0" : "right-[320px]"}`}
+          } ${rightPanelCollapsed ? "right-0" : "right-80"}`}
         >
           {mapEngine === "cesium" ? (
             <CesiumProvider>

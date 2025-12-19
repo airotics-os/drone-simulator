@@ -23,4 +23,6 @@
  * See https://github.com/CesiumGS/cesium/blob/main/LICENSE.md for full licensing details.
  */
 
-import{a}from"./chunk-D2NFCOGE.js";import"./chunk-XRRBRTKL.js";export{a as default};
+import { a } from "./chunk-D2NFCOGE.js";
+import "./chunk-XRRBRTKL.js";
+export { a as default };

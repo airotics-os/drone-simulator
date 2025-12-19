@@ -86,7 +86,8 @@ export default function MainCesiumMap() {
         // Load terrain and buildings
         try {
           if (!destroyed && mainViewerRef.current) {
-            mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
+            mainViewerRef.current.terrainProvider =
+              await createWorldTerrainAsync();
           }
 
           if (!destroyed && mainViewerRef.current) {
@@ -111,7 +112,7 @@ export default function MainCesiumMap() {
         return;
       }
       setViewerReady(true);
-      
+
       // Add collision detection on each render
       if (mainViewerRef.current?.scene) {
         collisionHandler = () => {
@@ -124,14 +125,14 @@ export default function MainCesiumMap() {
           collisionHandler,
         );
       }
-      
+
       // Enable waypoint drag after viewer is ready and layers are added
       setTimeout(() => {
         if (!destroyed) {
           enableWaypointDrag(mainViewerRef);
         }
       }, 200);
-      
+
       if (miniViewerRef?.current && mainViewerRef.current) {
         syncMiniMapCamera(mainViewerRef, miniViewerRef);
       }
