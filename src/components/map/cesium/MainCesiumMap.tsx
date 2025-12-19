@@ -37,34 +37,35 @@ export default function MainCesiumMap() {
       if (!cesiumContainerRef.current) return;
       // Prevent double-initialization
       if (mainViewerRef.current) return;
-      mainViewerRef.current = new Viewer(
-        cesiumContainerRef.current as Element,
-        {
-          animation: false,
-          timeline: false,
-          navigationHelpButton: false,
-          infoBox: false,
-          selectionIndicator: true,
-          fullscreenButton: false,
-          homeButton: false,
-          geocoder: false,
-          baseLayerPicker: false,
-          sceneModePicker: true,
-          vrButton: false,
-          navigationInstructionsInitiallyVisible: true,
-          scene3DOnly: false,
-          shouldAnimate: false,
-        },
-      );
-      // Enhance rendering resolution for high-DPI screens
-      if (
-        mainViewerRef.current &&
-        mainViewerRef.current.resolutionScale !== undefined
-      ) {
-        mainViewerRef.current.resolutionScale = 2.0;
-      }
-      setTimeout(() => {
+      try {
+        mainViewerRef.current = new Viewer(
+          cesiumContainerRef.current as Element,
+          {
+            animation: false,
+            timeline: false,
+            navigationHelpButton: false,
+            infoBox: false,
+            selectionIndicator: true,
+            fullscreenButton: false,
+            homeButton: false,
+            geocoder: false,
+            baseLayerPicker: false,
+            sceneModePicker: true,
+            vrButton: false,
+            navigationInstructionsInitiallyVisible: true,
+            scene3DOnly: false,
+            shouldAnimate: false,
+          },
+        );
+
         if (destroyed || !mainViewerRef.current) return;
+
+        // Enhance rendering resolution for high-DPI screens
+        if (mainViewerRef.current.resolutionScale !== undefined) {
+          mainViewerRef.current.resolutionScale = 2.0;
+        }
+
+        // Set initial view
         mainViewerRef.current.camera.setView({
           destination: Cartesian3.fromDegrees(55.2708, 25.2048, 1000), // Dubai, UAE
           orientation: {
@@ -73,14 +74,22 @@ export default function MainCesiumMap() {
             roll: 0.0,
           },
         });
-      }, 100);
-      mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
-      mainViewerRef.current.scene.primitives.add(
-        await createOsmBuildingsAsync(),
-      );
+
+        // Load terrain and buildings
+        mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
+        if (destroyed || !mainViewerRef.current?.scene) return;
+        
+        mainViewerRef.current.scene.primitives.add(
+          await createOsmBuildingsAsync(),
+        );
+      } catch (error) {
+        console.error("Failed to initialize Cesium viewer:", error);
+        return;
+      }
       setViewerReady(true);
+      
       // Add collision detection on each render
-      if (mainViewerRef.current) {
+      if (mainViewerRef.current?.scene) {
         collisionHandler = () => {
           checkCollisions(mainViewerRef.current!.entities.values, () => {
             // You can customize this alert/logic as needed
@@ -91,11 +100,15 @@ export default function MainCesiumMap() {
           collisionHandler,
         );
       }
+      
       // Enable waypoint drag after viewer is ready and layers are added
       setTimeout(() => {
-        enableWaypointDrag(mainViewerRef);
+        if (!destroyed) {
+          enableWaypointDrag(mainViewerRef);
+        }
       }, 200);
-      if (miniViewerRef && miniViewerRef.current) {
+      
+      if (miniViewerRef?.current && mainViewerRef.current) {
         syncMiniMapCamera(mainViewerRef, miniViewerRef);
       }
     }
