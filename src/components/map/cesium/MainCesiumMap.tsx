@@ -60,6 +60,14 @@ export default function MainCesiumMap() {
 
         if (destroyed || !mainViewerRef.current) return;
 
+        // Wait for Viewer to be fully initialized
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        if (destroyed || !mainViewerRef.current) {
+          console.error("Viewer was destroyed before initialization completed");
+          return;
+        }
+
         // Enhance rendering resolution for high-DPI screens
         if (mainViewerRef.current.resolutionScale !== undefined) {
           mainViewerRef.current.resolutionScale = 2.0;
@@ -76,14 +84,30 @@ export default function MainCesiumMap() {
         });
 
         // Load terrain and buildings
-        mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
-        if (destroyed || !mainViewerRef.current?.scene) return;
-        
-        mainViewerRef.current.scene.primitives.add(
-          await createOsmBuildingsAsync(),
-        );
+        try {
+          if (!destroyed && mainViewerRef.current) {
+            mainViewerRef.current.terrainProvider = await createWorldTerrainAsync();
+          }
+
+          if (!destroyed && mainViewerRef.current) {
+            mainViewerRef.current.scene.primitives.add(
+              await createOsmBuildingsAsync(),
+            );
+          }
+        } catch (assetError) {
+          console.warn("Failed to load Cesium assets:", assetError);
+          // Continue even if assets fail to load
+        }
       } catch (error) {
         console.error("Failed to initialize Cesium viewer:", error);
+        if (mainViewerRef.current) {
+          try {
+            mainViewerRef.current.destroy();
+          } catch (e) {
+            // Ignore destruction errors
+          }
+          mainViewerRef.current = null as any;
+        }
         return;
       }
       setViewerReady(true);

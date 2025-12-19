@@ -24,10 +24,10 @@ export function IconButton({
 }: IconButtonProps) {
   return (
     <button
-      className={`bg-gray-800 hover:bg-gray-700 border border-gray-700 p-1 shadow text-blue-400 flex items-center justify-center ${
-        active ? "ring-2 ring-blue-400" : ""
+      className={`bg-card hover:bg-accent border border-border rounded-md p-1.5 shadow-lg text-primary flex items-center justify-center transition-all ${
+        active ? "ring-2 ring-primary bg-primary/20" : ""
       } ${className || ""}`}
-      style={{ width: 34, height: 34 }}
+      style={{ width: 36, height: 36 }}
       onClick={onClick}
       title={title}
       type="button"

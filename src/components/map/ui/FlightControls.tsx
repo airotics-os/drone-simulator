@@ -1,0 +1,191 @@
+"use client";
+import { useState } from "react";
+import { useSelectedDrone, useDroneStore } from "@/context/droneStore";
+import {
+  Plane,
+  PlaneLanding,
+  Home,
+  Pause,
+  Play,
+  RotateCcw,
+  AlertTriangle,
+  Power,
+  ChevronUp,
+  ChevronDown,
+  Move,
+} from "lucide-react";
+
+interface ControlButtonProps {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  variant?: "default" | "danger" | "warning" | "success";
+  size?: "sm" | "md";
+}
+
+function ControlButton({
+  icon,
+  label,
+  onClick,
+  disabled,
+  variant = "default",
+  size = "md",
+}: ControlButtonProps) {
+  const variantClasses = {
+    default: "bg-card hover:bg-accent border-border text-foreground",
+    danger: "bg-red-500/20 hover:bg-red-500/30 border-red-500/50 text-red-400",
+    warning:
+      "bg-yellow-500/20 hover:bg-yellow-500/30 border-yellow-500/50 text-yellow-400",
+    success:
+      "bg-green-500/20 hover:bg-green-500/30 border-green-500/50 text-green-400",
+  };
+
+  const sizeClasses = {
+    sm: "px-2 py-1.5 text-xs gap-1",
+    md: "px-3 py-2 text-sm gap-2",
+  };
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex items-center justify-center rounded-md border transition-all font-medium
+        ${variantClasses[variant]} ${sizeClasses[size]}
+        ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer active:scale-95"}
+      `}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function FlightControls() {
+  const selectedDrone = useSelectedDrone();
+  const updateDroneStatus = useDroneStore((state) => state.updateDroneStatus);
+  const [isExpanded, setIsExpanded] = useState(true);
+
+  if (!selectedDrone) {
+    return null;
+  }
+
+  const isFlying = ["flying", "hovering", "returning"].includes(
+    selectedDrone.status
+  );
+  const isIdle = selectedDrone.status === "idle";
+  const isPaused = selectedDrone.status === "hovering";
+
+  const handleTakeoff = () => {
+    if (isIdle) {
+      updateDroneStatus(selectedDrone.id, "takeoff");
+      // Simulate takeoff -> flying transition
+      setTimeout(() => {
+        updateDroneStatus(selectedDrone.id, "flying");
+      }, 2000);
+    }
+  };
+
+  const handleLand = () => {
+    if (isFlying) {
+      updateDroneStatus(selectedDrone.id, "landing");
+      setTimeout(() => {
+        updateDroneStatus(selectedDrone.id, "idle");
+      }, 3000);
+    }
+  };
+
+  const handleHover = () => {
+    if (selectedDrone.status === "flying") {
+      updateDroneStatus(selectedDrone.id, "hovering");
+    } else if (selectedDrone.status === "hovering") {
+      updateDroneStatus(selectedDrone.id, "flying");
+    }
+  };
+
+  const handleReturnToHome = () => {
+    if (isFlying) {
+      updateDroneStatus(selectedDrone.id, "returning");
+    }
+  };
+
+  const handleEmergencyStop = () => {
+    updateDroneStatus(selectedDrone.id, "emergency");
+  };
+
+  return (
+    <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-lg overflow-hidden">
+      {/* Header */}
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full flex items-center justify-between px-3 py-2 bg-secondary/50 hover:bg-secondary/70 transition-colors"
+      >
+        <div className="flex items-center gap-2">
+          <Move className="w-4 h-4 text-primary" />
+          <span className="text-sm font-semibold">Flight Controls</span>
+        </div>
+        {isExpanded ? (
+          <ChevronUp className="w-4 h-4 text-muted-foreground" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+        )}
+      </button>
+
+      {/* Controls */}
+      {isExpanded && (
+        <div className="p-3 space-y-3">
+          {/* Primary Actions */}
+          <div className="grid grid-cols-2 gap-2">
+            <ControlButton
+              icon={<Plane className="w-4 h-4" />}
+              label="Takeoff"
+              onClick={handleTakeoff}
+              disabled={!isIdle}
+              variant="success"
+            />
+            <ControlButton
+              icon={<PlaneLanding className="w-4 h-4" />}
+              label="Land"
+              onClick={handleLand}
+              disabled={!isFlying}
+              variant="warning"
+            />
+          </div>
+
+          {/* Secondary Actions */}
+          <div className="grid grid-cols-2 gap-2">
+            <ControlButton
+              icon={isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              label={isPaused ? "Resume" : "Hover"}
+              onClick={handleHover}
+              disabled={!isFlying && !isPaused}
+            />
+            <ControlButton
+              icon={<Home className="w-4 h-4" />}
+              label="RTH"
+              onClick={handleReturnToHome}
+              disabled={!isFlying}
+            />
+          </div>
+
+          {/* Emergency */}
+          <ControlButton
+            icon={<AlertTriangle className="w-4 h-4" />}
+            label="Emergency Stop"
+            onClick={handleEmergencyStop}
+            variant="danger"
+            disabled={selectedDrone.status === "idle" || selectedDrone.status === "offline"}
+          />
+
+          {/* Status indicator */}
+          <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Status:</span>
+            <span className="font-semibold uppercase text-primary">
+              {selectedDrone.status}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

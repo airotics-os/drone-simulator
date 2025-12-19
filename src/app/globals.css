@@ -98,6 +98,71 @@ body {
   color: var(--foreground);
 }
 
+/* ========================================
+   CESIUM VIEWER UI CLEANUP
+   ======================================== */
+
+/* Hide Cesium branding/credits */
 .cesium-viewer-bottom {
-  display: none;
+  display: none !important;
+}
+
+/* Hide Cesium logo */
+.cesium-credit-logoContainer,
+.cesium-credit-expand-link {
+  display: none !important;
+}
+
+/* Clean up the scene mode picker */
+.cesium-sceneModePicker-wrapper {
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden;
+}
+
+.cesium-sceneModePicker-wrapper button {
+  background: transparent !important;
+  border: none !important;
+}
+
+.cesium-sceneModePicker-wrapper button:hover {
+  background: var(--accent) !important;
+}
+
+/* Style the selection indicator */
+.cesium-selection-wrapper {
+  pointer-events: none;
+}
+
+/* Remove toolbar backgrounds */
+.cesium-viewer-toolbar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Style navigation help */
+.cesium-navigation-help {
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.5rem !important;
+  color: var(--foreground) !important;
+}
+
+.cesium-navigation-help-instructions {
+  color: var(--muted-foreground) !important;
+}
+
+/* Hide default fullscreen button styles if shown */
+.cesium-button.cesium-fullscreenButton {
+  display: none !important;
+}
+
+/* Loading indicator styling */
+.cesium-performanceDisplay-defaultContainer {
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.5rem !important;
+  color: var(--foreground) !important;
 }
