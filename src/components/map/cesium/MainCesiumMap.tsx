@@ -61,10 +61,10 @@ export default function MainCesiumMap() {
         if (destroyed || !mainViewerRef.current) return;
 
         // Wait for Viewer to be fully initialized
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 300));
 
+        // Check if component was unmounted or viewer was destroyed
         if (destroyed || !mainViewerRef.current) {
-          console.error("Viewer was destroyed before initialization completed");
           return;
         }
 
