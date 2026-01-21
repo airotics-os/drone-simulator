@@ -16,6 +16,10 @@ import {
   ChevronRight,
   LogOut,
   User as UserIcon,
+  ShieldCheck,
+  Cpu,
+  Signal,
+  Wifi,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 
@@ -29,40 +33,40 @@ export default function NavigationSidebar() {
 
   const navItems = [
     {
-      name: "Dashboard",
+      name: "Command Center",
       href: "/dashboard",
       icon: LayoutDashboard,
-      description: "Overview & metrics",
+      description: "Overview",
     },
     {
       name: "Flight Control",
       href: "/main",
       icon: Map,
-      description: "Live map control",
+      description: "Live Operations",
     },
     {
-      name: "Fleet",
+      name: "Fleet Status",
       href: "/fleet",
       icon: Plane,
-      description: "Manage drones",
+      description: "Drone Units",
     },
     {
       name: "Missions",
       href: "/missions",
       icon: Package,
-      description: "Delivery missions",
+      description: "Active Deliveries",
     },
     {
-      name: "Reports",
+      name: "Analytics",
       href: "/reports",
       icon: BarChart3,
-      description: "Analytics & stats",
+      description: "System Logs",
     },
     {
-      name: "Settings",
+      name: "Configuration",
       href: "/settings",
       icon: Settings,
-      description: "System config",
+      description: "System Config",
     },
   ];
 
@@ -73,53 +77,91 @@ export default function NavigationSidebar() {
 
   return (
     <>
-      {/* Mobile Menu Button */}
+      {/* Mobile Menu Button - High Tech Style */}
       <button
         onClick={() => setIsMobileOpen(!isMobileOpen)}
-        className="fixed top-4 left-4 z-50 lg:hidden bg-sidebar border border-sidebar-border p-2 rounded-lg text-sidebar-foreground hover:bg-sidebar-accent transition-all"
+        className="fixed top-4 left-4 z-50 lg:hidden tech-border bg-card/80 p-2.5 rounded-sm text-foreground hover:bg-primary/20 hover:border-primary/50 transition-all backdrop-blur-md"
       >
         {isMobileOpen ? (
-          <X className="w-6 h-6" />
+          <X className="w-5 h-5" />
         ) : (
-          <Menu className="w-6 h-6" />
+          <Menu className="w-5 h-5" />
         )}
       </button>
-      {/* Mobile Overlay */}
+
+      {/* Mobile Overlay with Grid Pattern */}
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
+          className="fixed inset-0 bg-background/90 z-40 lg:hidden backdrop-blur-sm bg-[linear-gradient(rgba(6,182,212,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(6,182,212,0.05)_1px,transparent_1px)] bg-[size:20px_20px]"
         />
       )}
-      {/* Sidebar */}
+
+      {/* Sidebar - Precision Dock */}
       <div
-        className={`fixed top-0 left-0 h-full bg-sidebar border-r border-sidebar-border transition-all duration-300 z-50 ${
-          isCollapsed ? "w-20" : "w-64"
+        className={`fixed top-0 left-0 h-full border-r border-border bg-card/95 backdrop-blur-xl transition-all duration-300 z-50 flex flex-col shadow-[4px_0_24px_rgba(0,0,0,0.5)] ${
+          isCollapsed ? "w-[4.5rem]" : "w-72"
         } ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        {/* Header */}
-        <div className="h-16 border-b border-sidebar-border flex items-center justify-between px-4">
+        {/* Header - Holographic Style */}
+        <div className="h-20 flex items-center justify-between px-5 border-b border-border bg-gradient-to-b from-white/5 to-transparent">
           {!isCollapsed && (
-            <div>
-              <h1 className="text-xl font-bold text-sidebar-foreground tracking-tight">
-                Drone Control
-              </h1>
-              <p className="text-xs text-sidebar-foreground/60">
-                Delivery System
-              </p>
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <div className="absolute inset-0 bg-primary/20 blur-md rounded-full animate-pulse"></div>
+                <div className="relative border border-primary/50 bg-primary/10 w-10 h-10 flex items-center justify-center rounded-sm">
+                  <Plane className="w-6 h-6 text-primary" />
+                </div>
+              </div>
+              <div>
+                <h1 className="text-lg font-bold text-foreground tracking-widest uppercase font-mono leading-none">
+                  Drone<span className="text-primary">OS</span>
+                </h1>
+                <p className="text-[10px] text-primary/70 mt-1 font-mono tracking-widest">
+                  SYS.VER.2.4
+                </p>
+              </div>
             </div>
           )}
           {isCollapsed && (
             <div className="w-full flex justify-center">
-              <Plane className="w-6 h-6 text-sidebar-primary" />
+               <div className="relative border border-primary/50 bg-primary/10 w-10 h-10 flex items-center justify-center rounded-sm hover:bg-primary/20 transition-colors cursor-default">
+                  <Plane className="w-5 h-5 text-primary" />
+               </div>
             </div>
           )}
         </div>
+        
+        {/* Status Indicators */}
+        <div className={`px-4 py-2 border-b border-white/5 flex justify-between transition-opacity duration-300 ${isCollapsed ? "opacity-0 h-0 overflow-hidden" : "opacity-100"}`}>
+           <div className="flex flex-col items-center">
+              <span className="text-[8px] text-muted-foreground font-mono mb-1">CPU</span>
+              <div className="flex gap-0.5 h-2 items-end">
+                 <div className="w-1 bg-primary/40 h-full animate-[pulse_1s_ease-in-out_infinite]" />
+                 <div className="w-1 bg-primary/60 h-3/4 animate-[pulse_1.2s_ease-in-out_infinite]" />
+                 <div className="w-1 bg-primary h-1/2 animate-[pulse_0.8s_ease-in-out_infinite]" />
+              </div>
+           </div>
+           <div className="flex flex-col items-center">
+              <span className="text-[8px] text-muted-foreground font-mono mb-1">NET</span>
+              <div className="w-6 h-2 bg-primary/20 rounded-sm overflow-hidden relative">
+                 <div className="absolute inset-0 bg-primary/60 w-3/4 animate-[shimmer_2s_linear_infinite]" />
+              </div>
+           </div>
+           <div className="flex flex-col items-center">
+              <span className="text-[8px] text-muted-foreground font-mono mb-1">SIG</span>
+               <div className="flex gap-0.5 items-end h-2">
+                 <div className="w-1 h-1 bg-success rounded-full animate-bounce delay-75" />
+                 <div className="w-1 h-1.5 bg-success rounded-full animate-bounce delay-150" />
+                 <div className="w-1 h-2 bg-success rounded-full animate-bounce delay-300" />
+              </div>
+           </div>
+        </div>
 
         {/* Navigation Items */}
-        <nav className="p-4 space-y-2">
+        <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto custom-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
@@ -129,26 +171,30 @@ export default function NavigationSidebar() {
                 key={item.href}
                 href={item.href}
                 onClick={() => setIsMobileOpen(false)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all group ${
+                className={`relative flex items-center gap-3 px-3 py-3 rounded-sm transition-all group overflow-hidden ${
                   isActive
-                    ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-lg shadow-sidebar-primary/20"
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    ? "bg-primary/10 border-l-2 border-primary text-primary"
+                    : "text-muted-foreground hover:text-foreground hover:bg-white/5 border-l-2 border-transparent hover:border-white/20"
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" />
+                <Icon className={`w-5 h-5 shrink-0 transition-all ${isActive ? "text-primary drop-shadow-[0_0_5px_rgba(6,182,212,0.5)]" : "group-hover:text-white"}`} />
+                
                 {!isCollapsed && (
                   <div className="flex-1">
-                    <div className="font-medium">{item.name}</div>
-                    <div className="text-xs opacity-70">{item.description}</div>
+                    <div className={`text-sm font-medium tracking-wide ${isActive ? "text-foreground" : ""}`}>{item.name}</div>
                   </div>
                 )}
+                
+                {/* Active Indicator Line (Right) */}
+                {isActive && !isCollapsed && (
+                   <div className="w-1 h-1 bg-primary rounded-full shadow-[0_0_5px_currentColor]"></div>
+                )}
+
+                {/* Collapsed Tooltip */}
                 {isCollapsed && (
-                  <div className="absolute left-20 bg-popover border border-border px-3 py-2 rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity whitespace-nowrap z-50 shadow-xl">
-                    <div className="text-sm font-medium text-popover-foreground">
+                  <div className="absolute left-[3.8rem] bg-popover border border-border px-3 py-2 rounded-sm opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-1 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl">
+                    <div className="text-xs font-bold text-foreground font-mono uppercase tracking-wider">
                       {item.name}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {item.description}
                     </div>
                   </div>
                 )}
@@ -157,149 +203,84 @@ export default function NavigationSidebar() {
           })}
         </nav>
 
-        {/* Collapse Button */}
-        <button
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="hidden lg:flex absolute -right-3 top-20 bg-sidebar border border-sidebar-border p-1.5 rounded-full text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-all shadow-sm"
-        >
-          {isCollapsed ? (
-            <ChevronRight className="w-4 h-4" />
-          ) : (
-            <ChevronLeft className="w-4 h-4" />
-          )}
-        </button>
+        {/* Footer Area */}
+        <div className="border-t border-border bg-black/20">
+           {/* Collapse Button */}
+           <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="hidden lg:flex w-full items-center justify-center py-3 text-muted-foreground hover:text-primary transition-colors border-b border-border/50"
+          >
+             {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
 
-        {/* Footer */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-sidebar-border">
-          {!isCollapsed ? (
-            <div className="relative">
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="w-full bg-sidebar-accent/50 rounded-lg p-3 hover:bg-sidebar-accent transition-all border border-transparent hover:border-sidebar-border"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-sidebar-primary rounded-full flex items-center justify-center text-sidebar-primary-foreground font-bold shrink-0 shadow-inner">
-                    {user?.initials || "A"}
-                  </div>
-                  <div className="flex-1 text-left">
-                    <div className="text-sm font-semibold text-sidebar-foreground">
-                      {user?.name || "Admin User"}
+          <div className="p-3">
+            {!isCollapsed ? (
+              <div className="relative">
+                <button
+                  onClick={() => setShowUserMenu(!showUserMenu)}
+                  className="w-full bg-secondary/50 border border-white/5 rounded-sm p-3 hover:bg-white/5 hover:border-primary/30 transition-all group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-sm bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold ring-1 ring-white/10 group-hover:ring-primary/50 transition-all">
+                      {user?.initials || "A"}
                     </div>
-                    <div className="text-xs text-sidebar-foreground/60">
-                      {user?.role || "System Administrator"}
+                    <div className="flex-1 text-left overflow-hidden">
+                      <div className="text-sm font-bold text-foreground truncate font-mono">
+                        {user?.name || "Admin"}
+                      </div>
+                      <div className="text-[10px] text-primary flex items-center gap-1 uppercase tracking-wider">
+                        <ShieldCheck className="w-3 h-3" />
+                        Admin
+                      </div>
                     </div>
+                    <Settings className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors hover:animate-spin" />
                   </div>
-                </div>
-              </button>
-
-              {/* User Menu Dropdown */}
-              {showUserMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowUserMenu(false)}
-                  />
-                  <div className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-lg shadow-xl z-50 overflow-hidden ring-1 ring-border">
-                    <Link
-                      href="/settings"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        setIsMobileOpen(false);
-                      }}
-                      className="flex items-center gap-3 px-4 py-3 text-popover-foreground hover:bg-accent hover:text-accent-foreground transition-all"
-                    >
-                      <Settings className="w-4 h-4" />
-                      <span>Settings</span>
-                    </Link>
-                    <Link
-                      href="/profile"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        setIsMobileOpen(false);
-                      }}
-                      className="flex items-center gap-3 px-4 py-3 text-popover-foreground hover:bg-accent hover:text-accent-foreground transition-all"
-                    >
-                      <UserIcon className="w-4 h-4" />
-                      <span>Profile</span>
-                    </Link>
-                    <div className="border-t border-border">
-                      <button
-                        onClick={handleLogout}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-destructive hover:bg-destructive/10 transition-all"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        <span>Logout</span>
-                      </button>
+                </button>
+                
+                {/* User Menu Dropdown */}
+                {showUserMenu && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
+                    <div className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-sm shadow-2xl animate-in slide-in-from-bottom-2 fade-in duration-200 p-1">
+                        <Link href="/settings" onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors">
+                          <Settings className="w-4 h-4 text-primary" /> Settings
+                        </Link>
+                        <Link href="/profile" onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors">
+                          <UserIcon className="w-4 h-4 text-primary" /> Profile
+                        </Link>
+                        <div className="h-px bg-white/10 my-1" />
+                        <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors">
+                          <LogOut className="w-4 h-4" /> Terminate Session
+                        </button>
                     </div>
-                  </div>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="relative group">
-              <button
-                onClick={() => setShowUserMenu(!showUserMenu)}
-                className="w-full flex justify-center hover:bg-sidebar-accent p-2 rounded-lg transition-all"
-              >
-                <div className="w-8 h-8 bg-sidebar-primary rounded-full flex items-center justify-center text-sidebar-primary-foreground font-bold shadow-md">
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="relative group flex justify-center">
+                <button
+                  onClick={() => setShowUserMenu(!showUserMenu)}
+                  className="w-9 h-9 rounded-sm bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold ring-1 ring-white/10 hover:ring-primary/50 transition-all"
+                >
                   {user?.initials || "A"}
-                </div>
-              </button>
-
-              {/* Collapsed User Menu */}
-              {showUserMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowUserMenu(false)}
-                  />
-                  <div className="absolute bottom-0 left-20 bg-popover border border-border rounded-lg shadow-xl z-50 overflow-hidden w-56 ring-1 ring-border">
-                    <div className="px-4 py-3 border-b border-border bg-muted/50">
-                      <div className="text-sm font-semibold text-popover-foreground">
-                        {user?.name || "Admin User"}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {user?.email || "admin@drone.com"}
-                      </div>
-                    </div>
-                    <Link
-                      href="/settings"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        setIsMobileOpen(false);
-                      }}
-                      className="flex items-center gap-3 px-4 py-3 text-popover-foreground hover:bg-accent hover:text-accent-foreground transition-all"
-                    >
-                      <Settings className="w-4 h-4" />
-                      <span>Settings</span>
-                    </Link>
-                    <Link
-                      href="/profile"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        setIsMobileOpen(false);
-                      }}
-                      className="flex items-center gap-3 px-4 py-3 text-popover-foreground hover:bg-accent hover:text-accent-foreground transition-all"
-                    >
-                      <UserIcon className="w-4 h-4" />
-                      <span>Profile</span>
-                    </Link>
-                    <div className="border-t border-border">
-                      <button
-                        onClick={handleLogout}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-destructive hover:bg-destructive/10 transition-all"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        <span>Logout</span>
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+                </button>
+                 {showUserMenu && (
+                   <>
+                     <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
+                     <div className="absolute bottom-0 left-16 mb-0 bg-popover border border-border p-1 rounded-sm w-48 shadow-2xl animate-in slide-in-from-left-2 fade-in">
+                        <div className="px-3 py-2 border-b border-border mb-1">
+                          <p className="text-sm font-bold text-foreground font-mono">{user?.name || "Admin"}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">ID: 884-XJ-22</p>
+                        </div>
+                        <button onClick={handleLogout} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm"><LogOut className="w-4 h-4" /> Logout</button>
+                     </div>
+                   </>
+                 )}
+              </div>
+            )}
+          </div>
         </div>
-      </div>{" "}
+      </div>
     </>
   );
 }

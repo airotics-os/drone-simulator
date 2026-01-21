@@ -1,206 +1,229 @@
 "use client";
 
-import type React from "react";
-
 import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { useUser } from "@/context/UserContext";
+import { useRouter } from "next/navigation";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Mail, Lock, Sparkles } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useUser } from "@/context/UserContext";
+import { Button } from "@/components/ui/button";
+import { 
+  Sparkles, 
+  Eye, 
+  EyeOff, 
+  Loader2, 
+  Lock, 
+  ShieldCheck, 
+  Cpu, 
+  Terminal 
+} from "lucide-react";
 
 export default function LoginPage() {
-  const [floatingParticles, setFloatingParticles] = useState<
-    | {
-        left: string;
-        top: string;
-        animationDelay: string;
-        animationDuration: string;
-      }[]
-    | null
-  >(null);
-
-  useEffect(() => {
-    const particles = Array.from({ length: 20 }).map(() => ({
-      left: `${Math.random() * 100}%`,
-      top: `${Math.random() * 100}%`,
-      animationDelay: `${Math.random() * 3}s`,
-      animationDuration: `${3 + Math.random() * 2}s`,
-    }));
-    setFloatingParticles(particles);
-  }, []);
-
-  const router = useRouter();
-  const { login } = useUser();
-  const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [bootSequence, setBootSequence] = useState<string[]>([]);
+  const { login } = useUser();
+  const router = useRouter();
+
+  // Simulated Boot Sequence
+  useEffect(() => {
+    const sequence = [
+      "INITIALIZING SECURE CONNECTION...",
+      "ESTABLISHING HANDSHAKE...",
+      "VERIFYING INTEGRITY...",
+      "ACCESS GRANTED."
+    ];
+    let i = 0;
+    const interval = setInterval(() => {
+      if (i < sequence.length) {
+        setBootSequence(prev => [...prev, sequence[i]]);
+        i++;
+      } else {
+        clearInterval(interval);
+      }
+    }, 800);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setLoading(true);
     setError("");
 
-    // Simulate login process
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Simulate network delay for "Authentication"
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
-    const success = await login(email, password);
-
-    setIsLoading(false);
-
-    if (success) {
+    // Simple mock validation
+    if (email === "demo@drone.com" && password === "demo123") {
+      await login(email, password);
       router.push("/dashboard");
     } else {
-      setError("Invalid email or password");
+      setError("ACCESS DENIED: Invalid Credentials");
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Animated background elements */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-primary/20 rounded-full mix-blend-screen filter blur-3xl opacity-50 animate-blob"></div>
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-accent/20 rounded-full mix-blend-screen filter blur-3xl opacity-50 animate-blob animation-delay-2000"></div>
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-full h-full bg-[radial-gradient(circle_at_center,var(--tw-gradient-stops))] from-primary/5 via-transparent to-transparent opacity-30"></div>
+    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-background">
+      
+      {/* Background Effects */}
+      <div className="absolute inset-0 z-0 pointer-events-none">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(6,182,212,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(6,182,212,0.02)_1px,transparent_1px)] bg-[size:40px_40px]" />
+        <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent animate-scan" />
       </div>
 
-      {/* Floating particles */}
-      {floatingParticles && (
-        <div className="absolute inset-0 pointer-events-none">
-          {floatingParticles.map(
-            (
-              style: {
-                left: string;
-                top: string;
-                animationDelay: string;
-                animationDuration: string;
-              },
-              i: number,
-            ) => (
-              <div
-                key={i}
-                className="absolute w-1 h-1 bg-primary rounded-full opacity-30 animate-float"
-                style={style}
-              />
-            ),
-          )}
+      <div className="max-w-md w-full relative z-10">
+        {/* Terminal Boot Log */}
+        <div className="mb-6 font-mono text-[10px] text-primary/60 space-y-1 h-16 pointer-events-none select-none">
+          {bootSequence.map((log, idx) => (
+             <div key={idx} className="animate-in fade-in slide-in-from-left-2 duration-300">
+                <span className="text-primary mr-2">{">"}</span>{log}
+             </div>
+          ))}
+          {bootSequence.length === 4 && <div className="animate-pulse">_</div>}
         </div>
-      )}
 
-      <Card className="w-full max-w-md backdrop-blur-xl bg-card/40 border-white/10 shadow-2xl relative z-10 transform transition-all duration-500 hover:shadow-primary/20">
-        <CardHeader className="text-center space-y-4">
-          <div className="mx-auto w-16 h-16 bg-linear-to-br from-primary to-accent rounded-2xl flex items-center justify-center shadow-lg shadow-primary/30">
-            <Sparkles className="w-8 h-8 text-white" />
-          </div>
-          <CardTitle className="text-3xl font-bold text-foreground tracking-tight">
-            Drone UTM
-          </CardTitle>
-          <CardDescription className="text-muted-foreground">
-            Sign in to your account to continue
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="space-y-6">
-          {error && (
-            <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
-              <p className="text-sm text-destructive">{error}</p>
-            </div>
+        <Card className="glass-panel border-primary/20 shadow-[0_0_50px_-12px_rgba(6,182,212,0.25)] relative overflow-hidden">
+          {/* Scanning Bar Animation */}
+          {loading && (
+             <div className="absolute top-0 left-0 w-full h-1 bg-primary animate-pulse z-20 shadow-[0_0_10px_#06b6d4]" />
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-white font-medium">
-                Email
-              </Label>
-              <div className="relative group">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 transition-colors group-focus-within:text-purple-400" />
-                <Input
-                  id="email"
-                  type="text"
-                  placeholder="Enter your email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="pl-10 bg-white/10 border-white/20 text-white placeholder:text-gray-400 focus:border-purple-400 focus:ring-purple-400 transition-all duration-300"
-                  required
-                />
-              </div>
+          <CardHeader className="text-center space-y-4 pb-6 pt-8 border-b border-border/50 bg-black/20">
+            <div className="mx-auto w-16 h-16 border border-primary/50 bg-primary/10 rounded-sm flex items-center justify-center relative group">
+              <div className="absolute inset-0 bg-primary/20 blur-lg rounded-sm opacity-50 animate-pulse" />
+              <ShieldCheck className="w-8 h-8 text-primary relative z-10" />
+              
+              {/* Corner Accents */}
+              <div className="absolute top-0 left-0 w-1.5 h-1.5 border-t border-l border-primary" />
+              <div className="absolute top-0 right-0 w-1.5 h-1.5 border-t border-r border-primary" />
+              <div className="absolute bottom-0 left-0 w-1.5 h-1.5 border-b border-l border-primary" />
+              <div className="absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-primary" />
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-white font-medium">
-                Password
-              </Label>
-              <div className="relative group">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 transition-colors group-focus-within:text-purple-400" />
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="pl-10 pr-10 bg-white/10 border-white/20 text-white placeholder:text-gray-400 focus:border-purple-400 focus:ring-purple-400 transition-all duration-300"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-5 h-5" />
-                  ) : (
-                    <Eye className="w-5 h-5" />
-                  )}
-                </button>
-              </div>
+            
+            <div className="space-y-1">
+              <CardTitle className="text-2xl font-bold font-mono tracking-wider text-foreground uppercase">
+                Drone<span className="text-primary">OS</span>
+              </CardTitle>
+              <CardDescription className="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
+                Secure Access Terminal
+              </CardDescription>
             </div>
+          </CardHeader>
 
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-semibold py-3 rounded-lg transition-all duration-300 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isLoading ? (
-                <div className="flex items-center space-x-2">
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>Signing in...</span>
+          <CardContent className="pt-8 pb-8 px-8">
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="space-y-2">
+                <Label htmlFor="email" className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2">
+                   <Terminal className="w-3 h-3" /> Identity
+                </Label>
+                <div className="relative group">
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="ENTER ID..."
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="font-mono bg-black/20 border-white/10 focus:border-primary/50 focus:ring-primary/20 h-10 transition-all pl-10 tracking-wider text-sm placeholder:text-muted-foreground/30"
+                  />
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 w-1 h-3 bg-primary/50 group-focus-within:bg-primary transition-colors" />
                 </div>
-              ) : (
-                "Sign In"
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password" className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2">
+                     <Lock className="w-3 h-3" /> Passcode
+                  </Label>
+                </div>
+                <div className="relative group">
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="font-mono bg-black/20 border-white/10 focus:border-primary/50 focus:ring-primary/20 h-10 pl-10 tracking-widest text-sm placeholder:text-muted-foreground/30"
+                  />
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 w-1 h-3 bg-primary/50 group-focus-within:bg-primary transition-colors" />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-sm flex items-start gap-2 animate-shake">
+                  <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
+                  <p className="text-xs font-mono text-destructive">{error}</p>
+                </div>
               )}
-            </Button>
-          </form>
 
-          <div className="text-center space-y-4">
-            <button className="text-purple-300 hover:text-white transition-colors text-sm">
-              you can type anything to log in its just a demo
-            </button>
+              <Button 
+                type="submit" 
+                className="w-full bg-primary/90 hover:bg-primary text-primary-foreground font-mono uppercase tracking-widest h-11 relative overflow-hidden group tech-border"
+                disabled={loading}
+              >
+                {loading ? (
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Authenticating...
+                  </div>
+                ) : (
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    Initiate Session <Cpu className="w-4 h-4" />
+                  </span>
+                )}
+                {/* Button Hover Scan Effect */}
+                <div className="absolute inset-0 bg-white/10 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
+              </Button>
+            </form>
 
-            <div className="flex items-center space-x-4">
-              <div className="flex-1 h-px bg-white/20"></div>
-              <span className="text-gray-400 text-sm">or</span>
-              <div className="flex-1 h-px bg-white/20"></div>
+            <div className="mt-6 pt-6 border-t border-white/5 text-center">
+               <div className="text-[10px] text-muted-foreground font-mono">
+                  <span className="text-primary">STATUS:</span> OPERATIONAL
+                  <span className="mx-2 text-white/10">|</span>
+                  <span className="text-primary">LATENCY:</span> 12ms
+               </div>
             </div>
+            
+             {/* Demo Credentials Hint (Visible for ease of use) */}
+             <div className="mt-4 text-center">
+                 <p className="text-[10px] text-muted-foreground/40 font-mono">
+                    HINT: demo@drone.com / demo123 (Auto-fill: <button onClick={() => { setEmail('demo@drone.com'); setPassword('demo123') }} className="text-primary/50 hover:text-primary underline">Inject</button>)
+                 </p>
+             </div>
+          </CardContent>
+        </Card>
+      </div>
 
-            <p className="text-gray-300 text-sm">
-              {"Don't have an account? "}
-              <button className="text-purple-300 hover:text-white transition-colors font-medium">
-                Sign up
-              </button>
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+       {/* Footer Branding */}
+       <div className="absolute bottom-4 left-4 text-[10px] font-mono text-muted-foreground/40">
+          PROPRIETARY SYSTEM // UNAUTHORIZED ACCESS IS A FELONY
+       </div>
     </div>
   );
+}
+
+function AlertTriangle({ className }: { className: string }) {
+   return (
+      <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+         <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+         <path d="M12 9v4"></path>
+         <path d="M12 17h.01"></path>
+      </svg>
+   )
 }
