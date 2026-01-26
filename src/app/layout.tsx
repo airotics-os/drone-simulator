@@ -41,7 +41,7 @@ export default function RootLayout({
           {!isLoginPage && <NavigationSidebar />}
           <div
             className={
-              !isLoginPage ? "lg:ml-64 transition-all duration-300" : ""
+              !isLoginPage ? "lg:ml-[4.5rem] transition-all duration-300" : ""
             }
           >
             {children}

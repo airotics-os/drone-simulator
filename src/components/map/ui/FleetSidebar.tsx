@@ -374,7 +374,7 @@ export function FleetSidebar({
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
         className={`absolute top-1/2 -translate-y-1/2 z-50 w-6 h-14 bg-card/95 hover:bg-accent border border-border rounded-r-lg flex items-center justify-center transition-all duration-300 shadow-lg ${
-          isCollapsed ? "left-0 translate-x-0" : "right-0 translate-x-1/2"
+          isCollapsed ? "left-0" : "left-[280px]"
         }`}
         aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
       >

@@ -27,7 +27,7 @@ export default function NavigationSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useUser();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
