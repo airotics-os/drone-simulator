@@ -18,13 +18,15 @@ import {
   Terminal,
 } from "lucide-react";
 
+import { TiltCard } from "@/components/ui/TiltCard";
+
 // --- Mock Data Generators ---
 const generateSparkline = () => Array.from({ length: 20 }, () => Math.floor(Math.random() * 50) + 20);
 
 // --- Components ---
 
 const TelemetryCard = ({ title, value, unit, icon: Icon, trend, color = "primary", sparklineData }: any) => (
-  <div className="glass-panel p-4 rounded-sm relative group overflow-hidden hover:bg-card/80 transition-colors">
+  <TiltCard intensity={10} className="glass-panel p-4 rounded-sm relative group overflow-hidden hover:bg-card/80 transition-colors">
     {/* Corner Markers */}
     <div className="absolute top-0 left-0 w-2 h-2 border-l border-t border-primary/50" />
     <div className="absolute top-0 right-0 w-2 h-2 border-r border-t border-primary/50" />
@@ -58,7 +60,7 @@ const TelemetryCard = ({ title, value, unit, icon: Icon, trend, color = "primary
         />
       ))}
     </div>
-  </div>
+  </TiltCard>
 );
 
 const DroneRow = ({ id, status, battery, task }: any) => (
