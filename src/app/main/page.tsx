@@ -23,6 +23,7 @@ import {
   Maximize2,
   Minimize2,
   Grid3X3,
+  Square,
 } from "lucide-react";
 
 const MainCesiumMap = dynamic(
@@ -120,6 +121,7 @@ function HomeContent() {
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isGridView, setIsGridView] = useState(false);
 
   // Initialize telemetry simulation
   useTelemetrySimulation();
@@ -213,10 +215,15 @@ function HomeContent() {
                 onSwitch={setMapEngine}
               />
               <button
-                className="p-2 rounded-lg hover:bg-accent transition-colors"
-                title="Grid view"
+                onClick={() => setIsGridView(!isGridView)}
+                className={`p-2 rounded-lg transition-colors ${isGridView ? "bg-primary/20 text-primary" : "hover:bg-accent"}`}
+                title={isGridView ? "Single view" : "Grid view"}
               >
-                <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+                {isGridView ? (
+                  <Square className="w-4 h-4" />
+                ) : (
+                  <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+                )}
               </button>
               <button
                 onClick={toggleFullscreen}
@@ -251,7 +258,30 @@ function HomeContent() {
             leftSidebarCollapsed ? "left-8" : "left-[300px]"
           } ${rightPanelCollapsed ? "right-0" : "right-80"}`}
         >
-          {mapEngine === "cesium" ? (
+          {isGridView ? (
+            <div className="w-full h-full grid grid-cols-2 gap-1 p-1 bg-background">
+              <div className="relative rounded-lg overflow-hidden border border-border">
+                <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
+                  Cesium 3D
+                </div>
+                <CesiumProvider>
+                  <div className="w-full h-full">
+                    <MainCesiumMap />
+                  </div>
+                </CesiumProvider>
+              </div>
+              <div className="relative rounded-lg overflow-hidden border border-border">
+                <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
+                  MapLibre 2D
+                </div>
+                <MapLibreProvider>
+                  <div className="w-full h-full">
+                    <MainMapLibreMap />
+                  </div>
+                </MapLibreProvider>
+              </div>
+            </div>
+          ) : mapEngine === "cesium" ? (
             <CesiumProvider>
               <div className="w-full h-full">
                 <MainCesiumMap />

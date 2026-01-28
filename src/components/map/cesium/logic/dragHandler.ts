@@ -23,9 +23,10 @@ interface DragInfo {
 
 // Enables waypoint drag-and-drop on the Cesium viewer
 export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
-  if (!viewerRef.current) return;
+  if (!viewerRef.current || viewerRef.current.isDestroyed()) return;
+  if (!viewerRef.current.scene) return;
   const canvas = viewerRef.current.scene.canvas as CanvasWithHandlers;
-  if (canvas._waypointDragHandler) return; // Only add drag handler once per map
+  if (canvas?._waypointDragHandler) return; // Only add drag handler once per map
 
   let dragging: boolean = false;
   let dragEntity: Entity | null = null;
@@ -34,7 +35,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   canvas._waypointDragHandler = handler;
 
   handler.setInputAction((click: { position: Cartesian2 }) => {
-    if (!viewerRef.current) return;
+    if (!viewerRef.current || viewerRef.current.isDestroyed() || !viewerRef.current.scene) return;
     const picked = viewerRef.current.scene.pick(click.position);
     if (
       picked &&
@@ -60,7 +61,7 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   }, ScreenSpaceEventType.LEFT_DOWN);
 
   handler.setInputAction((movement: { endPosition: Cartesian2 }) => {
-    if (dragging && dragEntity && viewerRef.current) {
+    if (dragging && dragEntity && viewerRef.current && !viewerRef.current.isDestroyed() && viewerRef.current.scene) {
       const cartesian = viewerRef.current.scene.pickPosition(
         movement.endPosition,
       );
@@ -76,7 +77,9 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
       dragEntity &&
       dragInfo &&
       dragEntity.position &&
-      viewerRef.current
+      viewerRef.current &&
+      !viewerRef.current.isDestroyed() &&
+      viewerRef.current.scene
     ) {
       const position = dragEntity.position.getValue();
       if (position) {
@@ -109,9 +112,10 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
 export function disableWaypointDrag(
   viewerRef: MutableRefObject<Viewer | null>,
 ) {
-  if (!viewerRef.current) return;
+  if (!viewerRef.current || viewerRef.current.isDestroyed()) return;
+  if (!viewerRef.current.scene) return;
   const canvas = viewerRef.current.scene.canvas as CanvasWithHandlers;
-  if (canvas._waypointDragHandler) {
+  if (canvas?._waypointDragHandler) {
     canvas._waypointDragHandler.destroy();
     canvas._waypointDragHandler = undefined;
   }

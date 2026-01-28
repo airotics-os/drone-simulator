@@ -19,11 +19,12 @@ export async function clickHandler(
 ) {
   const store = useMapStore.getState();
   if (!drawing) return;
-  if (!mainViewerRef.current) return;
+  if (!mainViewerRef.current || mainViewerRef.current.isDestroyed()) return;
+  if (!mainViewerRef.current.scene) return;
   const canvas = mainViewerRef.current.scene.canvas as HTMLCanvasElement & {
     _drawHandler?: ScreenSpaceEventHandler;
   };
-  if (canvas._drawHandler) {
+  if (canvas?._drawHandler) {
     canvas._drawHandler.destroy();
     canvas._drawHandler = undefined;
   }

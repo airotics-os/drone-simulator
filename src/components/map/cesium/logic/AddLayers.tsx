@@ -369,24 +369,25 @@ export function AddLayers({
     });
     // Clean up event listeners on unmount
     return () => {
-      if (currentViewer) {
-        // currentViewer.scene.preRender.removeEventListener(collisionHandler);
-      }
       clearEntities();
       unsubscribe();
-      if (currentViewer && currentViewer.scene) {
-        const canvas = currentViewer.scene.canvas as HTMLCanvasElement & {
-          _drawHandler?: { destroy: () => void };
-          _waypointDragHandler?: { destroy: () => void };
-        };
-        if (canvas._drawHandler) {
-          canvas._drawHandler.destroy();
-          canvas._drawHandler = undefined;
+      try {
+        if (currentViewer && !currentViewer.isDestroyed() && currentViewer.scene) {
+          const canvas = currentViewer.scene.canvas as HTMLCanvasElement & {
+            _drawHandler?: { destroy: () => void };
+            _waypointDragHandler?: { destroy: () => void };
+          };
+          if (canvas?._drawHandler) {
+            canvas._drawHandler.destroy();
+            canvas._drawHandler = undefined;
+          }
+          if (canvas?._waypointDragHandler) {
+            canvas._waypointDragHandler.destroy();
+            canvas._waypointDragHandler = undefined;
+          }
         }
-        if (canvas._waypointDragHandler) {
-          canvas._waypointDragHandler.destroy();
-          canvas._waypointDragHandler = undefined;
-        }
+      } catch (e) {
+        // Viewer may already be destroyed
       }
     };
   }, [viewerRef]);

@@ -140,19 +140,21 @@ export default function MainCesiumMap() {
     setupMainMap();
     return () => {
       destroyed = true;
-      if (mainViewerRef.current && collisionHandler) {
-        mainViewerRef.current.scene.preRender.removeEventListener(
-          collisionHandler,
-        );
-      }
-      if (mainViewerRef.current) {
-        try {
-          mainViewerRef.current.destroy();
-        } catch {
-          // Ignore destroy errors
+      try {
+        if (mainViewerRef.current && !mainViewerRef.current.isDestroyed() && collisionHandler) {
+          if (mainViewerRef.current.scene) {
+            mainViewerRef.current.scene.preRender.removeEventListener(
+              collisionHandler,
+            );
+          }
         }
-        mainViewerRef.current = null;
+        if (mainViewerRef.current && !mainViewerRef.current.isDestroyed()) {
+          mainViewerRef.current.destroy();
+        }
+      } catch {
+        // Ignore destroy errors
       }
+      mainViewerRef.current = null;
       setViewerReady(false);
     };
   }, [miniViewerRef, mainViewerRef]);
@@ -167,15 +169,19 @@ export default function MainCesiumMap() {
     );
     // Clean up on unmount or when any dependency changes
     return () => {
-      if (mainViewerRef.current) {
-        const canvas = mainViewerRef.current.scene
-          .canvas as HTMLCanvasElement & {
-          _drawHandler?: { destroy: () => void };
-        };
-        if (canvas._drawHandler) {
-          canvas._drawHandler.destroy();
-          canvas._drawHandler = undefined;
+      try {
+        if (mainViewerRef.current && !mainViewerRef.current.isDestroyed() && mainViewerRef.current.scene) {
+          const canvas = mainViewerRef.current.scene
+            .canvas as HTMLCanvasElement & {
+            _drawHandler?: { destroy: () => void };
+          };
+          if (canvas?._drawHandler) {
+            canvas._drawHandler.destroy();
+            canvas._drawHandler = undefined;
+          }
         }
+      } catch {
+        // Viewer may already be destroyed
       }
     };
   }, [
