@@ -141,7 +141,7 @@ function HomeContent() {
 
         {/* Right Panel - Telemetry, Missions, Alerts */}
         <div
-          className={`absolute right-0 top-0 bottom-0 transition-all duration-300 z-20 ${
+          className={`absolute right-0 top-14 bottom-0 transition-all duration-300 z-20 ${
             rightPanelCollapsed ? "w-0" : "w-[320px]"
           }`}
         >
