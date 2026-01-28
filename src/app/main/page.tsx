@@ -21,6 +21,7 @@ import {
   Wind,
   Settings,
   Maximize2,
+  Minimize2,
   Grid3X3,
 } from "lucide-react";
 
@@ -118,9 +119,33 @@ function HomeContent() {
   const [mapEngine, setMapEngine] = useState<MapEngine>("maplibre");
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Initialize telemetry simulation
   useTelemetrySimulation();
+
+  // Handle fullscreen toggle
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch((err) => {
+        console.error("Error attempting to enable fullscreen:", err);
+      });
+    } else {
+      document.exitFullscreen();
+    }
+  };
+
+  // Listen for fullscreen changes
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, []);
 
   return (
     <div className="h-screen w-full bg-background text-foreground overflow-hidden">
@@ -194,10 +219,15 @@ function HomeContent() {
                 <Grid3X3 className="w-4 h-4 text-muted-foreground" />
               </button>
               <button
+                onClick={toggleFullscreen}
                 className="p-2 rounded-lg hover:bg-accent transition-colors"
-                title="Fullscreen"
+                title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
               >
-                <Maximize2 className="w-4 h-4 text-muted-foreground" />
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 text-muted-foreground" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 text-muted-foreground" />
+                )}
               </button>
             </div>
 
