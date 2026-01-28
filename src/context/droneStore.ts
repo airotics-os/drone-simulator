@@ -683,10 +683,16 @@ export const useDroneStore = create<DroneStore>()(
       })),
 
     selectDrone: (id) =>
-      set((state) => ({
-        selectedDroneId: id,
-        drones: state.drones.map((d) => ({ ...d, isSelected: d.id === id })),
-      })),
+      set((state) => {
+        const newSelectedId = state.selectedDroneId === id ? null : id;
+        return {
+          selectedDroneId: newSelectedId,
+          drones: state.drones.map((d) => ({
+            ...d,
+            isSelected: d.id === newSelectedId,
+          })),
+        };
+      }),
 
     toggleDroneTracking: (id) =>
       set((state) => ({

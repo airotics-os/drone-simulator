@@ -71,11 +71,13 @@ function DroneCard({
   isSelected,
   onSelect,
   onToggleTracking,
+  onReturnToHome,
 }: {
   drone: Drone;
   isSelected: boolean;
   onSelect: () => void;
   onToggleTracking: () => void;
+  onReturnToHome: () => void;
 }) {
   const config = statusConfig[drone.status];
   const { telemetry } = drone;
@@ -212,6 +214,10 @@ function DroneCard({
             {drone.isTracking ? "Tracking" : "Track"}
           </button>
           <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onReturnToHome();
+            }}
             className="flex items-center justify-center px-2 py-1.5 text-xs rounded bg-secondary hover:bg-secondary/80 text-muted-foreground transition-colors"
             title="Return to home"
           >
@@ -234,6 +240,7 @@ export function FleetSidebar({
   const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const selectDrone = useDroneStore((state) => state.selectDrone);
+  const updateDrone = useDroneStore((state) => state.updateDrone);
   const toggleDroneTracking = useDroneStore(
     (state) => state.toggleDroneTracking,
   );
@@ -349,6 +356,11 @@ export function FleetSidebar({
                 isSelected={selectedDroneId === drone.id}
                 onSelect={() => selectDrone(drone.id)}
                 onToggleTracking={() => toggleDroneTracking(drone.id)}
+                onReturnToHome={() => {
+                  if (["flying", "hovering"].includes(drone.status)) {
+                    updateDrone(drone.id, { status: "returning" });
+                  }
+                }}
               />
             ))
           )}
