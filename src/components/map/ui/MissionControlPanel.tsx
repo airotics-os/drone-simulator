@@ -93,49 +93,48 @@ function MissionCard({
       : 0;
 
   return (
-    <div className="relative p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-all">
+    <div className="relative p-2 rounded-lg border border-border bg-card hover:bg-accent/50 transition-all">
       {/* Header */}
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex items-center gap-2">
-          <div className={`p-1.5 rounded ${config.bg}`}>
-            <TypeIcon className={`w-4 h-4 ${config.color}`} />
+      <div className="flex items-start justify-between mb-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className={`p-1 rounded ${config.bg} flex-shrink-0`}>
+            <TypeIcon className={`w-3 h-3 ${config.color}`} />
           </div>
-          <div>
-            <h4 className="font-semibold text-sm text-foreground">
+          <div className="min-w-0">
+            <h4 className="font-semibold text-xs text-foreground truncate">
               {mission.name}
             </h4>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[10px] text-muted-foreground">
               {mission.type.toUpperCase()}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 flex-shrink-0">
           <span
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${config.bg} ${config.color}`}
+            className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap ${config.bg} ${config.color}`}
           >
-            <StatusIcon className="w-3 h-3" />
+            <StatusIcon className="w-2.5 h-2.5" />
             {mission.status}
           </span>
           <button
             onClick={() => setShowActions(!showActions)}
-            className="p-1 rounded hover:bg-secondary transition-colors"
+            className="p-0.5 rounded hover:bg-secondary transition-colors"
           >
-            <MoreVertical className="w-4 h-4 text-muted-foreground" />
+            <MoreVertical className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
         </div>
       </div>
 
       {/* Progress bar for active missions */}
       {mission.status === "active" && (
-        <div className="mb-2">
-          <div className="flex justify-between text-xs mb-1">
+        <div className="mb-1.5">
+          <div className="flex justify-between text-[10px] mb-0.5">
             <span className="text-muted-foreground">Progress</span>
             <span className="text-primary font-semibold">
-              WP {(mission.currentWaypointIndex ?? 0) + 1}/
-              {mission.waypoints.length}
+              WP {(mission.currentWaypointIndex ?? 0) + 1}/{mission.waypoints.length}
             </span>
           </div>
-          <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+          <div className="w-full h-1 bg-secondary rounded-full overflow-hidden">
             <div
               className="h-full bg-primary transition-all duration-300"
               style={{ width: `${progress}%` }}
@@ -145,32 +144,29 @@ function MissionCard({
       )}
 
       {/* Info grid */}
-      <div className="grid grid-cols-2 gap-2 text-xs">
+      <div className="grid grid-cols-2 gap-1 text-[10px]">
         {/* Assigned drone */}
-        <div className="flex items-center gap-1.5">
-          <Plane className="w-3 h-3 text-muted-foreground" />
-          <span className="text-muted-foreground">Drone:</span>
+        <div className="flex items-center gap-1 whitespace-nowrap">
+          <Plane className="w-2.5 h-2.5 text-muted-foreground" />
           <span
-            className={`font-semibold ${drone ? "text-primary" : "text-muted-foreground"}`}
+            className={`font-semibold truncate ${drone ? "text-primary" : "text-muted-foreground"}`}
           >
             {drone?.name || "Unassigned"}
           </span>
         </div>
 
         {/* Waypoints */}
-        <div className="flex items-center gap-1.5">
-          <MapPin className="w-3 h-3 text-muted-foreground" />
-          <span className="text-muted-foreground">WPs:</span>
+        <div className="flex items-center gap-1 whitespace-nowrap">
+          <MapPin className="w-2.5 h-2.5 text-muted-foreground" />
           <span className="text-foreground font-semibold">
-            {mission.waypoints.length}
+            {mission.waypoints.length} WPs
           </span>
         </div>
 
         {/* Duration */}
         {mission.estimatedDuration && (
-          <div className="flex items-center gap-1.5">
-            <Clock className="w-3 h-3 text-muted-foreground" />
-            <span className="text-muted-foreground">ETA:</span>
+          <div className="flex items-center gap-1 whitespace-nowrap">
+            <Clock className="w-2.5 h-2.5 text-muted-foreground" />
             <span className="text-foreground">
               {formatDuration(mission.estimatedDuration)}
             </span>
@@ -179,9 +175,8 @@ function MissionCard({
 
         {/* Distance */}
         {mission.estimatedDistance && (
-          <div className="flex items-center gap-1.5">
-            <Target className="w-3 h-3 text-muted-foreground" />
-            <span className="text-muted-foreground">Dist:</span>
+          <div className="flex items-center gap-1 whitespace-nowrap">
+            <Target className="w-2.5 h-2.5 text-muted-foreground" />
             <span className="text-foreground">
               {formatDistance(mission.estimatedDistance)}
             </span>
@@ -190,9 +185,9 @@ function MissionCard({
       </div>
 
       {/* Priority badge */}
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-1 flex items-center gap-1">
         <span
-          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
             mission.priority === "urgent"
               ? "bg-red-500/20 text-red-400"
               : mission.priority === "high"
@@ -208,37 +203,37 @@ function MissionCard({
 
       {/* Action buttons - show on hover or click */}
       {showActions && (
-        <div className="mt-2 pt-2 border-t border-border flex gap-1.5">
+        <div className="mt-1.5 pt-1.5 border-t border-border flex gap-1">
           {mission.status === "queued" && onStart && (
             <button
               onClick={onStart}
-              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs rounded bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
+              className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
             >
-              <Play className="w-3 h-3" /> Start
+              <Play className="w-2.5 h-2.5" /> Start
             </button>
           )}
           {mission.status === "active" && onPause && (
             <button
               onClick={onPause}
-              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs rounded bg-yellow-500/20 text-yellow-400 hover:bg-yellow-500/30 transition-colors"
+              className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded bg-yellow-500/20 text-yellow-400 hover:bg-yellow-500/30 transition-colors"
             >
-              <Pause className="w-3 h-3" /> Pause
+              <Pause className="w-2.5 h-2.5" /> Pause
             </button>
           )}
           {mission.status === "paused" && onResume && (
             <button
               onClick={onResume}
-              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs rounded bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
+              className="flex-1 flex items-center justify-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
             >
-              <Play className="w-3 h-3" /> Resume
+              <Play className="w-2.5 h-2.5" /> Resume
             </button>
           )}
           {["active", "paused"].includes(mission.status) && onAbort && (
             <button
               onClick={onAbort}
-              className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs rounded bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors"
+              className="flex items-center justify-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors"
             >
-              <Square className="w-3 h-3" /> Abort
+              <Square className="w-2.5 h-2.5" /> Abort
             </button>
           )}
           {["queued", "planned", "completed", "aborted", "failed"].includes(
@@ -247,9 +242,9 @@ function MissionCard({
             onRemove && (
               <button
                 onClick={onRemove}
-                className="flex items-center justify-center px-2 py-1.5 text-xs rounded bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
+                className="flex items-center justify-center px-1.5 py-0.5 text-[10px] rounded bg-destructive/20 text-destructive hover:bg-destructive/30 transition-colors"
               >
-                <Trash2 className="w-3 h-3" />
+                <Trash2 className="w-2.5 h-2.5" />
               </button>
             )}
         </div>
@@ -311,25 +306,25 @@ export function MissionControlPanel() {
     <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
       {/* Header */}
       <div
-        className="px-4 py-3 border-b border-border flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors"
+        className="px-3 py-2 border-b border-border flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <div className="flex items-center gap-3">
-          <Target className="w-5 h-5 text-primary" />
-          <span className="font-semibold text-foreground">Mission Control</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <Target className="w-4 h-4 text-primary flex-shrink-0" />
+          <span className="text-sm font-semibold text-foreground whitespace-nowrap">Mission Control</span>
           {activeMissions.length > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-xs bg-green-500/20 text-green-400 font-semibold">
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-green-500/20 text-green-400 font-semibold whitespace-nowrap">
               {activeMissions.length} Active
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 flex-shrink-0">
           <button
             onClick={(e) => {
               e.stopPropagation();
               // TODO: Open mission planner modal
             }}
-            className="p-1.5 rounded hover:bg-secondary transition-colors"
+            className="p-1 rounded hover:bg-secondary transition-colors"
             title="New Mission"
           >
             <Plus className="w-4 h-4 text-primary" />
@@ -345,7 +340,7 @@ export function MissionControlPanel() {
       {isExpanded && (
         <>
           {/* Tabs */}
-          <div className="px-3 py-2 border-b border-border flex gap-1">
+          <div className="px-3 py-1.5 border-b border-border flex gap-1">
             {(["active", "queue", "history"] as const).map((tab) => {
               const count =
                 tab === "active"
@@ -357,7 +352,7 @@ export function MissionControlPanel() {
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
-                  className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs rounded font-medium transition-colors ${
+                  className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10px] rounded font-medium transition-colors whitespace-nowrap ${
                     activeTab === tab
                       ? "bg-primary text-primary-foreground"
                       : "bg-secondary text-muted-foreground hover:text-foreground"
@@ -366,7 +361,7 @@ export function MissionControlPanel() {
                   {tab.charAt(0).toUpperCase() + tab.slice(1)}
                   {count > 0 && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                      className={`px-1 py-0.5 rounded-full text-[10px] ${
                         activeTab === tab
                           ? "bg-primary-foreground/20"
                           : "bg-muted"
@@ -381,16 +376,16 @@ export function MissionControlPanel() {
           </div>
 
           {/* Mission list */}
-          <div className="max-h-80 overflow-y-auto p-3 space-y-2">
+          <div className="max-h-48 overflow-y-auto p-2 space-y-2">
             {getCurrentMissions().length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <Target className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">
+              <div className="text-center py-4 text-muted-foreground">
+                <Target className="w-6 h-6 mx-auto mb-1 opacity-50" />
+                <p className="text-xs">
                   {activeTab === "active"
                     ? "No active missions"
                     : activeTab === "queue"
-                      ? "Mission queue empty"
-                      : "No mission history"}
+                      ? "Queue empty"
+                      : "No history"}
                 </p>
               </div>
             ) : (
@@ -429,10 +424,10 @@ export function MissionControlPanel() {
           </div>
 
           {/* Footer - Available drones */}
-          <div className="px-3 py-2 border-t border-border bg-secondary/30">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Available drones: {availableDrones.length}</span>
-              <span>Queued: {queuedMissions.length}</span>
+          <div className="px-3 py-1.5 border-t border-border bg-secondary/30">
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span className="whitespace-nowrap">Available: {availableDrones.length}</span>
+              <span className="whitespace-nowrap">Queued: {queuedMissions.length}</span>
             </div>
           </div>
         </>

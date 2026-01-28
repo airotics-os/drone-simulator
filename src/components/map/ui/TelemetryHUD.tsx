@@ -180,14 +180,14 @@ function BatteryIndicator({
   const colorClass = getBatteryColor(percent);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       <div className="flex items-center gap-2">
-        <Battery className={`w-5 h-5 ${colorClass}`} />
-        <span className={`text-lg font-bold font-mono ${colorClass}`}>
+        <Battery className={`w-4 h-4 ${colorClass}`} />
+        <span className={`text-sm font-bold font-mono ${colorClass}`}>
           {percent.toFixed(0)}%
         </span>
       </div>
-      <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
+      <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
         <div
           className={`h-full transition-all duration-300 ${
             percent > 60
@@ -201,7 +201,7 @@ function BatteryIndicator({
           style={{ width: `${percent}%` }}
         />
       </div>
-      <div className="grid grid-cols-2 gap-1 text-xs text-muted-foreground">
+      <div className="grid grid-cols-4 gap-1 text-[10px] text-muted-foreground whitespace-nowrap">
         <div>{voltage}</div>
         <div>{current}</div>
         <div>{temp}</div>
@@ -225,14 +225,14 @@ function SignalIndicator({
   const bars = 5;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       <div className="flex items-center gap-2">
-        <Signal className={`w-5 h-5 ${colorClass}`} />
-        <div className="flex gap-0.5 items-end h-5">
+        <Signal className={`w-4 h-4 ${colorClass}`} />
+        <div className="flex gap-0.5 items-end h-4">
           {Array.from({ length: bars }).map((_, i) => (
             <div
               key={i}
-              className={`w-1.5 rounded-sm transition-colors ${
+              className={`w-1 rounded-sm transition-colors ${
                 i < Math.ceil((strength / 100) * bars)
                   ? strength > 70
                     ? "bg-green-400"
@@ -245,11 +245,11 @@ function SignalIndicator({
             />
           ))}
         </div>
-        <span className={`text-sm font-mono ${colorClass}`}>
+        <span className={`text-xs font-mono ${colorClass}`}>
           {strength.toFixed(0)}%
         </span>
       </div>
-      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 text-[10px] text-muted-foreground whitespace-nowrap">
         <div className="flex items-center gap-1">
           <Satellite className="w-3 h-3" />
           <span>{satellites}</span>
@@ -268,10 +268,10 @@ export function TelemetryHUD() {
 
   if (!selectedDrone || !telemetry) {
     return (
-      <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg p-4">
-        <div className="text-center text-muted-foreground py-8">
-          <Target className="w-8 h-8 mx-auto mb-2 opacity-50" />
-          <p>Select a drone to view telemetry</p>
+      <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg p-3">
+        <div className="text-center text-muted-foreground py-4">
+          <Target className="w-6 h-6 mx-auto mb-1 opacity-50" />
+          <p className="text-xs">Select a drone to view telemetry</p>
         </div>
       </div>
     );
@@ -285,23 +285,23 @@ export function TelemetryHUD() {
   return (
     <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-border bg-primary/5">
+      <div className="px-3 py-2 border-b border-border bg-primary/5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <div
-              className={`w-3 h-3 rounded-full ${getStatusColor(selectedDrone.status)} animate-pulse`}
+              className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${getStatusColor(selectedDrone.status)} animate-pulse`}
             />
-            <div>
-              <h3 className="font-bold text-foreground">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-foreground truncate">
                 {selectedDrone.name}
               </h3>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[10px] text-muted-foreground truncate">
                 {selectedDrone.model}
               </p>
             </div>
           </div>
           <div
-            className={`px-3 py-1 rounded-full text-xs font-bold uppercase border ${getStatusBg(selectedDrone.status)} ${getStatusColor(selectedDrone.status)}`}
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border whitespace-nowrap flex-shrink-0 ${getStatusBg(selectedDrone.status)} ${getStatusColor(selectedDrone.status)}`}
           >
             {selectedDrone.status}
           </div>
@@ -309,26 +309,26 @@ export function TelemetryHUD() {
       </div>
 
       {/* Attitude Display */}
-      <div className="p-4 border-b border-border">
+      <div className="p-3 border-b border-border">
         <div className="flex items-center justify-between">
           <ArtificialHorizon
             pitch={rawTelemetry.pitch}
             roll={rawTelemetry.roll}
           />
-          <div className="flex flex-col items-center gap-4">
+          <div className="flex flex-col items-center gap-3">
             <CompassDisplay heading={rawTelemetry.heading} />
           </div>
-          <div className="space-y-2 text-right">
-            <div className="text-xs text-muted-foreground">FLIGHT MODE</div>
-            <div className="text-lg font-bold text-primary font-mono">
+          <div className="space-y-1 text-right">
+            <div className="text-[10px] text-muted-foreground">FLIGHT MODE</div>
+            <div className="text-sm font-bold text-primary font-mono whitespace-nowrap">
               {rawTelemetry.flightMode}
             </div>
             {currentMission && (
               <>
-                <div className="text-xs text-muted-foreground mt-2">
+                <div className="text-[10px] text-muted-foreground mt-1">
                   MISSION
                 </div>
-                <div className="text-sm font-semibold text-foreground">
+                <div className="text-xs font-semibold text-foreground truncate max-w-[80px]">
                   {currentMission.name}
                 </div>
               </>
@@ -338,22 +338,22 @@ export function TelemetryHUD() {
       </div>
 
       {/* Telemetry Grid */}
-      <div className="p-4 grid grid-cols-2 gap-4">
+      <div className="p-3 grid grid-cols-2 gap-3">
         {/* Position */}
-        <div className="space-y-2">
-          <div className="text-xs text-muted-foreground font-semibold flex items-center gap-1">
+        <div className="space-y-1">
+          <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
             <Navigation className="w-3 h-3" /> POSITION
           </div>
-          <div className="space-y-1 text-sm font-mono">
-            <div className="flex justify-between">
+          <div className="space-y-0.5 text-[11px] font-mono">
+            <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">LAT:</span>
               <span className="text-foreground">{telemetry.position.lat}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">LON:</span>
               <span className="text-foreground">{telemetry.position.lon}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">ALT:</span>
               <span className="text-primary font-bold">
                 {telemetry.position.alt}
@@ -363,18 +363,18 @@ export function TelemetryHUD() {
         </div>
 
         {/* Velocity */}
-        <div className="space-y-2">
-          <div className="text-xs text-muted-foreground font-semibold flex items-center gap-1">
+        <div className="space-y-1">
+          <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
             <Gauge className="w-3 h-3" /> VELOCITY
           </div>
-          <div className="space-y-1 text-sm font-mono">
-            <div className="flex justify-between">
+          <div className="space-y-0.5 text-[11px] font-mono">
+            <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">GND:</span>
               <span className="text-foreground">
                 {telemetry.velocity.groundSpeed}
               </span>
             </div>
-            <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center whitespace-nowrap">
               <span className="text-muted-foreground">V/S:</span>
               <span
                 className={`flex items-center ${rawTelemetry.verticalSpeed >= 0 ? "text-green-400" : "text-orange-400"}`}
@@ -387,7 +387,7 @@ export function TelemetryHUD() {
                 {telemetry.velocity.verticalSpeed}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">AIR:</span>
               <span className="text-foreground">
                 {telemetry.velocity.airSpeed}
@@ -418,15 +418,15 @@ export function TelemetryHUD() {
       </div>
 
       {/* Health Status */}
-      <div className="px-4 py-3 border-t border-border bg-secondary/30">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
+      <div className="px-3 py-1.5 border-t border-border bg-secondary/30">
+        <div className="flex items-center justify-between text-[10px]">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
             {selectedDrone.health.overall >= 90 ? (
-              <CheckCircle className="w-4 h-4 text-green-400" />
+              <CheckCircle className="w-3.5 h-3.5 text-green-400" />
             ) : selectedDrone.health.overall >= 70 ? (
-              <AlertTriangle className="w-4 h-4 text-yellow-400" />
+              <AlertTriangle className="w-3.5 h-3.5 text-yellow-400" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-red-400" />
+              <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
             )}
             <span className="text-muted-foreground">Health:</span>
             <span
@@ -435,7 +435,7 @@ export function TelemetryHUD() {
               {selectedDrone.health.overall}%
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
             <Thermometer className="w-3 h-3 text-muted-foreground" />
             <span className="text-muted-foreground">
               {telemetry.system.temp}

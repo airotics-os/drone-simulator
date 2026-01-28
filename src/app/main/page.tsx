@@ -145,18 +145,26 @@ function HomeContent() {
             rightPanelCollapsed ? "w-0" : "w-[320px]"
           }`}
         >
-          <div className="h-full flex flex-col p-3 gap-3 overflow-y-auto bg-card/30 backdrop-blur-sm border-l border-border">
+          <div className="h-full flex flex-col p-2 gap-2 overflow-y-auto overflow-x-hidden bg-card/30 backdrop-blur-sm border-l border-border scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
             {/* Telemetry HUD */}
-            <TelemetryHUD />
+            <div className="flex-shrink-0">
+              <TelemetryHUD />
+            </div>
 
             {/* Flight Controls */}
-            <FlightControls />
+            <div className="flex-shrink-0">
+              <FlightControls />
+            </div>
 
             {/* Mission Control */}
-            <MissionControlPanel />
+            <div className="flex-shrink-0">
+              <MissionControlPanel />
+            </div>
 
             {/* Alerts */}
-            <AlertsPanel />
+            <div className="flex-shrink-0">
+              <AlertsPanel />
+            </div>
           </div>
         </div>
 

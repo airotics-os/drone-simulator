@@ -46,8 +46,8 @@ function ControlButton({
   };
 
   const sizeClasses = {
-    sm: "px-2 py-1.5 text-xs gap-1",
-    md: "px-3 py-2 text-sm gap-2",
+    sm: "px-1.5 py-1 text-[10px] gap-0.5",
+    md: "px-2 py-1.5 text-xs gap-1",
   };
 
   return (
@@ -122,11 +122,11 @@ export function FlightControls() {
       {/* Header */}
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full flex items-center justify-between px-3 py-2 bg-secondary/50 hover:bg-secondary/70 transition-colors"
+        className="w-full flex items-center justify-between px-3 py-1.5 bg-secondary/50 hover:bg-secondary/70 transition-colors"
       >
         <div className="flex items-center gap-2">
           <Move className="w-4 h-4 text-primary" />
-          <span className="text-sm font-semibold">Flight Controls</span>
+          <span className="text-xs font-semibold">Flight Controls</span>
         </div>
         {isExpanded ? (
           <ChevronUp className="w-4 h-4 text-muted-foreground" />
@@ -137,18 +137,18 @@ export function FlightControls() {
 
       {/* Controls */}
       {isExpanded && (
-        <div className="p-3 space-y-3">
+        <div className="p-2 space-y-2">
           {/* Primary Actions */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-1.5">
             <ControlButton
-              icon={<Plane className="w-4 h-4" />}
+              icon={<Plane className="w-3.5 h-3.5" />}
               label="Takeoff"
               onClick={handleTakeoff}
               disabled={!isIdle}
               variant="success"
             />
             <ControlButton
-              icon={<PlaneLanding className="w-4 h-4" />}
+              icon={<PlaneLanding className="w-3.5 h-3.5" />}
               label="Land"
               onClick={handleLand}
               disabled={!isFlying}
@@ -157,13 +157,13 @@ export function FlightControls() {
           </div>
 
           {/* Secondary Actions */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-1.5">
             <ControlButton
               icon={
                 isPaused ? (
-                  <Play className="w-4 h-4" />
+                  <Play className="w-3.5 h-3.5" />
                 ) : (
-                  <Pause className="w-4 h-4" />
+                  <Pause className="w-3.5 h-3.5" />
                 )
               }
               label={isPaused ? "Resume" : "Hover"}
@@ -171,7 +171,7 @@ export function FlightControls() {
               disabled={!isFlying && !isPaused}
             />
             <ControlButton
-              icon={<Home className="w-4 h-4" />}
+              icon={<Home className="w-3.5 h-3.5" />}
               label="RTH"
               onClick={handleReturnToHome}
               disabled={!isFlying}
@@ -180,7 +180,7 @@ export function FlightControls() {
 
           {/* Emergency */}
           <ControlButton
-            icon={<AlertTriangle className="w-4 h-4" />}
+            icon={<AlertTriangle className="w-3.5 h-3.5" />}
             label="Emergency Stop"
             onClick={handleEmergencyStop}
             variant="danger"
@@ -191,7 +191,7 @@ export function FlightControls() {
           />
 
           {/* Status indicator */}
-          <div className="pt-2 border-t border-border/50 flex items-center justify-between text-xs">
+          <div className="pt-1.5 border-t border-border/50 flex items-center justify-between text-[10px]">
             <span className="text-muted-foreground">Status:</span>
             <span className="font-semibold uppercase text-primary">
               {selectedDrone.status}
