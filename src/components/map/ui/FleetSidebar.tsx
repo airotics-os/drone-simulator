@@ -90,7 +90,7 @@ function DroneCard({
       className={`relative p-3 rounded-lg border transition-all cursor-pointer ${
         isSelected
           ? "bg-primary/10 border-primary shadow-lg shadow-primary/20"
-          : "bg-card border-border hover:bg-accent hover:border-primary/50"
+          : "bg-card border-border hover:opacity-70 hover:border-primary/50"
       }`}
       onClick={onSelect}
     >
