@@ -4,6 +4,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
+import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { mapLibreStyles } from "@/config/basemaps";
 
 export default function MainMapLibreMap() {
@@ -11,6 +12,17 @@ export default function MainMapLibreMap() {
   const { mainMapRef } = useMapLibreContext();
   const [activeBasemap, setActiveBasemap] = useState("positron");
   const [mapReady, setMapReady] = useState(false);
+  const [cameraPosition, setCameraPosition] = useState<{
+    center: [number, number];
+    zoom: number;
+    bearing: number;
+    pitch: number;
+  }>({
+    center: [55.2708, 25.2048],
+    zoom: 13,
+    bearing: 0,
+    pitch: 60,
+  });
 
   useEffect(() => {
     if (!mapContainer.current) return;
@@ -32,8 +44,23 @@ export default function MainMapLibreMap() {
       setMapReady(true);
     });
 
+    // Track camera position
+    const updateCameraPosition = () => {
+      const center = map.getCenter();
+      setCameraPosition({
+        center: [center.lng, center.lat],
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      });
+    };
+
+    map.on("moveend", updateCameraPosition);
+    map.on("load", updateCameraPosition);
+
     return () => {
       setMapReady(false);
+      map.off("moveend", updateCameraPosition);
       map.remove();
       mainMapRef.current = null;
     };
@@ -51,20 +78,42 @@ export default function MainMapLibreMap() {
     [mainMapRef]
   );
 
+  // Handle position change from mini map
+  const handleMiniMapPositionChange = useCallback(
+    (center: [number, number], zoom: number) => {
+      if (!mainMapRef.current) return;
+      mainMapRef.current.flyTo({
+        center: center,
+        zoom: zoom,
+        duration: 1000,
+      });
+    },
+    [mainMapRef]
+  );
+
   return (
     <div className="relative w-full h-full">
       <div ref={mapContainer} className="w-full h-full absolute top-0 left-0" />
       {mapReady && (
-        <BasemapSwitcher
-          basemaps={mapLibreStyles.map((s) => ({
-            id: s.id,
-            name: s.name,
-            description: s.description,
-          }))}
-          activeBasemap={activeBasemap}
-          onBasemapChange={handleBasemapChange}
-          position="bottom-left"
-        />
+        <>
+          <BasemapSwitcher
+            basemaps={mapLibreStyles.map((s) => ({
+              id: s.id,
+              name: s.name,
+              description: s.description,
+            }))}
+            activeBasemap={activeBasemap}
+            onBasemapChange={handleBasemapChange}
+            position="bottom-left"
+          />
+          <MiniOverviewMap
+            center={cameraPosition.center}
+            zoom={cameraPosition.zoom}
+            bearing={cameraPosition.bearing}
+            pitch={cameraPosition.pitch}
+            onPositionChange={handleMiniMapPositionChange}
+          />
+        </>
       )}
     </div>
   );

@@ -3,14 +3,16 @@ import { ConfigProvider } from "antd";
 import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Ion,
-  Math,
+  Math as CesiumMath,
   Viewer,
   Cartesian3,
+  Cartographic,
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
   OpenStreetMapImageryProvider,
   IonImageryProvider,
   UrlTemplateImageryProvider,
+  Ellipsoid,
 } from "cesium";
 import { useUIContext } from "@/context/UIContext";
 import { AddLayers } from "@/components/map/cesium/logic/AddLayers";
@@ -22,6 +24,7 @@ import "antd/dist/reset.css";
 import { enableWaypointDrag } from "@/components/map/cesium/logic/dragHandler";
 import { checkCollisions } from "@/components/map/cesium/logic/collisionDetection";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
+import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { cesiumBasemaps, CesiumBasemap } from "@/config/basemaps";
 
 // Helper function to create imagery provider based on basemap config
@@ -51,6 +54,17 @@ export default function MainCesiumMap() {
   const { selectedStationId, selectedWaypointsGroupId } = useSelectionStore();
   const [viewerReady, setViewerReady] = useState(false);
   const [activeBasemap, setActiveBasemap] = useState("osm");
+  const [cameraPosition, setCameraPosition] = useState<{
+    center: [number, number];
+    zoom: number;
+    bearing: number;
+    pitch: number;
+  }>({
+    center: [55.2708, 25.2048], // Dubai
+    zoom: 14,
+    bearing: 0,
+    pitch: 0,
+  });
 
   const { drawing } = useUIContext();
 
@@ -134,7 +148,7 @@ export default function MainCesiumMap() {
           destination: Cartesian3.fromDegrees(55.2708, 25.2048, 1000), // Dubai, UAE
           orientation: {
             heading: 0,
-            pitch: -Math.PI / 2,
+            pitch: -CesiumMath.PI / 2,
             roll: 0.0,
           },
         });
@@ -248,6 +262,79 @@ export default function MainCesiumMap() {
     selectedWaypointsGroupId,
   ]);
 
+  // Track camera position for mini overview map
+  useEffect(() => {
+    if (!viewerReady || !mainViewerRef.current || mainViewerRef.current.isDestroyed()) return;
+
+    const viewer = mainViewerRef.current;
+    let rafId: number | null = null;
+
+    const updateCameraPosition = () => {
+      if (!viewer || viewer.isDestroyed() || !viewer.camera) return;
+
+      try {
+        const camera = viewer.camera;
+        const cartographic = Ellipsoid.WGS84.cartesianToCartographic(camera.position);
+
+        if (cartographic) {
+          const lng = CesiumMath.toDegrees(cartographic.longitude);
+          const lat = CesiumMath.toDegrees(cartographic.latitude);
+          const height = cartographic.height;
+
+          // Approximate zoom level from height
+          const zoom = Math.max(1, Math.min(20, 18 - Math.log2(height / 500)));
+          const bearing = CesiumMath.toDegrees(camera.heading);
+          const pitch = CesiumMath.toDegrees(camera.pitch);
+
+          setCameraPosition({
+            center: [lng, lat],
+            zoom,
+            bearing,
+            pitch,
+          });
+        }
+      } catch {
+        // Ignore errors during camera position update
+      }
+    };
+
+    // Update on camera move end
+    const onCameraMoveEnd = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(updateCameraPosition);
+    };
+
+    viewer.camera.moveEnd.addEventListener(onCameraMoveEnd);
+
+    // Initial update
+    updateCameraPosition();
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      try {
+        if (viewer && !viewer.isDestroyed()) {
+          viewer.camera.moveEnd.removeEventListener(onCameraMoveEnd);
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+  }, [viewerReady, mainViewerRef]);
+
+  // Handle position change from mini map
+  const handleMiniMapPositionChange = useCallback(
+    (center: [number, number], zoom: number) => {
+      if (!mainViewerRef.current || mainViewerRef.current.isDestroyed()) return;
+
+      const height = 500 * Math.pow(2, 18 - zoom);
+      mainViewerRef.current.camera.flyTo({
+        destination: Cartesian3.fromDegrees(center[0], center[1], height),
+        duration: 1,
+      });
+    },
+    [mainViewerRef]
+  );
+
   return (
     <ConfigProvider
       theme={{
@@ -276,6 +363,13 @@ export default function MainCesiumMap() {
               activeBasemap={activeBasemap}
               onBasemapChange={handleBasemapChange}
               position="bottom-left"
+            />
+            <MiniOverviewMap
+              center={cameraPosition.center}
+              zoom={cameraPosition.zoom}
+              bearing={cameraPosition.bearing}
+              pitch={cameraPosition.pitch}
+              onPositionChange={handleMiniMapPositionChange}
             />
           </>
         )}
