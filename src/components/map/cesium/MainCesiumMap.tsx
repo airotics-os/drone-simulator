@@ -1,6 +1,6 @@
 "use client";
 import { ConfigProvider } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Ion,
   Math,
@@ -8,6 +8,9 @@ import {
   Cartesian3,
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
+  OpenStreetMapImageryProvider,
+  IonImageryProvider,
+  UrlTemplateImageryProvider,
 } from "cesium";
 import { useUIContext } from "@/context/UIContext";
 import { AddLayers } from "@/components/map/cesium/logic/AddLayers";
@@ -18,14 +21,67 @@ import { syncMiniMapCamera } from "@/components/map/cesium/logic/syncScreen";
 import "antd/dist/reset.css";
 import { enableWaypointDrag } from "@/components/map/cesium/logic/dragHandler";
 import { checkCollisions } from "@/components/map/cesium/logic/collisionDetection";
+import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
+import { cesiumBasemaps, CesiumBasemap } from "@/config/basemaps";
+
+// Helper function to create imagery provider based on basemap config
+async function createImageryProvider(basemap: CesiumBasemap) {
+  switch (basemap.type) {
+    case "osm":
+      return new OpenStreetMapImageryProvider({
+        url: "https://tile.openstreetmap.org/",
+      });
+    case "ion":
+      return await IonImageryProvider.fromAssetId(basemap.ionAssetId || 2);
+    case "arcgis":
+    case "url":
+      return new UrlTemplateImageryProvider({
+        url: basemap.url || "",
+      });
+    default:
+      return new OpenStreetMapImageryProvider({
+        url: "https://tile.openstreetmap.org/",
+      });
+  }
+}
 
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
   const { selectedStationId, selectedWaypointsGroupId } = useSelectionStore();
   const [viewerReady, setViewerReady] = useState(false);
+  const [activeBasemap, setActiveBasemap] = useState("osm");
 
   const { drawing } = useUIContext();
+
+  // Handle basemap change
+  const handleBasemapChange = useCallback(
+    async (basemapId: string) => {
+      if (!mainViewerRef.current || mainViewerRef.current.isDestroyed()) return;
+
+      const basemap = cesiumBasemaps.find((b) => b.id === basemapId);
+      if (!basemap) return;
+
+      try {
+        const viewer = mainViewerRef.current;
+        const imageryLayers = viewer.imageryLayers;
+
+        // Remove the base layer (first layer)
+        if (imageryLayers.length > 0) {
+          imageryLayers.remove(imageryLayers.get(0));
+        }
+
+        // Create and add new imagery provider
+        const provider = await createImageryProvider(basemap);
+        imageryLayers.addImageryProvider(provider, 0);
+
+        setActiveBasemap(basemapId);
+      } catch (error) {
+        console.error("Failed to change basemap:", error);
+      }
+    },
+    [mainViewerRef]
+  );
 
   useEffect(() => {
     let destroyed = false;
@@ -203,11 +259,27 @@ export default function MainCesiumMap() {
         },
       }}
     >
-      <div
-        ref={cesiumContainerRef}
-        style={{ width: "100%", height: "100%", imageRendering: "auto" }}
-      />
-      {viewerReady && <AddLayers viewerRef={mainViewerRef} />}
+      <div className="relative w-full h-full">
+        <div
+          ref={cesiumContainerRef}
+          style={{ width: "100%", height: "100%", imageRendering: "auto" }}
+        />
+        {viewerReady && (
+          <>
+            <AddLayers viewerRef={mainViewerRef} />
+            <BasemapSwitcher
+              basemaps={cesiumBasemaps.map((b) => ({
+                id: b.id,
+                name: b.name,
+                description: b.description,
+              }))}
+              activeBasemap={activeBasemap}
+              onBasemapChange={handleBasemapChange}
+              position="bottom-left"
+            />
+          </>
+        )}
+      </div>
     </ConfigProvider>
   );
 }
