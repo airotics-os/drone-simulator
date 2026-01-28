@@ -236,7 +236,7 @@ export function AlertsBadge() {
 
   return (
     <div
-      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border ${
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border whitespace-nowrap ${
         criticalAlerts.length > 0
           ? "bg-red-500/10 border-red-500/30 text-red-500"
           : "bg-yellow-500/10 border-yellow-500/30 text-yellow-500"

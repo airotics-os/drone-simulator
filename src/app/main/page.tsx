@@ -55,7 +55,7 @@ function LiveClock() {
   }, []);
 
   return (
-    <div className="flex items-center gap-2 text-sm font-mono">
+    <div className="flex items-center gap-2 text-sm font-mono whitespace-nowrap flex-shrink-0">
       <Clock className="w-4 h-4 text-primary" />
       <span className="text-foreground font-semibold">
         {time.toLocaleTimeString("en-US", { hour12: false })}
@@ -78,7 +78,7 @@ function SystemStatus() {
   ).length;
 
   return (
-    <div className="flex items-center gap-4 text-xs">
+    <div className="flex items-center gap-3 text-xs whitespace-nowrap flex-shrink-0">
       {/* Connection status */}
       <div className="flex items-center gap-1.5">
         <Wifi
@@ -89,7 +89,7 @@ function SystemStatus() {
             isSimulationRunning ? "text-green-400" : "text-muted-foreground"
           }
         >
-          {isSimulationRunning ? "LIVE" : "OFFLINE"}
+          {isSimulationRunning ? "LIVE" : "OFF"}
         </span>
       </div>
 
@@ -97,13 +97,12 @@ function SystemStatus() {
       <div className="flex items-center gap-1.5">
         <Satellite className="w-3.5 h-3.5 text-primary" />
         <span className="text-foreground">{activeDrones}</span>
-        <span className="text-muted-foreground">active</span>
       </div>
 
       {/* Simulated weather */}
       <div className="flex items-center gap-1.5">
         <Wind className="w-3.5 h-3.5 text-muted-foreground" />
-        <span className="text-muted-foreground">12 km/h NE</span>
+        <span className="text-muted-foreground">12km/h</span>
       </div>
 
       {/* Temperature */}
@@ -174,16 +173,16 @@ function HomeContent() {
             leftSidebarCollapsed ? "pl-12" : "pl-[312px]"
           } ${rightPanelCollapsed ? "pr-4" : "pr-[332px]"}`}
         >
-          <div className="h-full flex items-center justify-between px-4">
+          <div className="h-full flex items-center justify-between px-4 overflow-hidden">
             {/* Left: Time and System Status */}
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-4 min-w-0 flex-shrink-0">
               <LiveClock />
-              <div className="h-6 w-px bg-border" />
+              <div className="h-6 w-px bg-border flex-shrink-0" />
               <SystemStatus />
             </div>
 
             {/* Center: Map Controls */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 flex-shrink-0">
               <MapEngineSwitcher
                 currentEngine={mapEngine}
                 onSwitch={setMapEngine}
@@ -203,7 +202,7 @@ function HomeContent() {
             </div>
 
             {/* Right: Alerts Badge and Settings */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 flex-shrink-0">
               <AlertsBadge />
               <button
                 onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
