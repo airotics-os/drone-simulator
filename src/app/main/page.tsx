@@ -57,12 +57,12 @@ function LiveClock() {
   }, []);
 
   return (
-    <div className="flex items-center gap-2 text-sm font-mono whitespace-nowrap flex-shrink-0">
-      <Clock className="w-4 h-4 text-primary" />
+    <div className="flex items-center gap-1.5 text-xs font-mono whitespace-nowrap">
+      <Clock className="w-3.5 h-3.5 text-primary" />
       <span className="text-foreground font-semibold">
         {time.toLocaleTimeString("en-US", { hour12: false })}
       </span>
-      <span className="text-muted-foreground text-xs">
+      <span className="text-muted-foreground">
         {time.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
       </span>
     </div>
@@ -80,7 +80,7 @@ function SystemStatus() {
   ).length;
 
   return (
-    <div className="flex items-center gap-3 text-xs whitespace-nowrap flex-shrink-0">
+    <div className="flex items-center gap-2 text-xs whitespace-nowrap">
       {/* Connection status */}
       <div className="flex items-center gap-1.5">
         <Wifi
@@ -200,16 +200,16 @@ function HomeContent() {
             leftSidebarCollapsed ? "pl-12" : "pl-[312px]"
           } ${rightPanelCollapsed ? "pr-4" : "pr-[332px]"}`}
         >
-          <div className="h-full flex items-center justify-between px-4 overflow-hidden">
-            {/* Left: Time and System Status */}
-            <div className="flex items-center gap-4 min-w-0 flex-shrink-0">
-              <LiveClock />
-              <div className="h-6 w-px bg-border flex-shrink-0" />
-              <SystemStatus />
-            </div>
+          <div className="h-full flex items-center justify-between px-2 gap-2">
+            {/* Left: Title */}
+            <h1 className="text-sm font-semibold text-foreground whitespace-nowrap flex-shrink-0 mr-4">Flight Control</h1>
 
-            {/* Center: Map Controls */}
-            <div className="flex items-center gap-2 flex-shrink-0">
+            {/* Center: Time, Status and Map Controls */}
+            <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
+              <LiveClock />
+              <div className="h-5 w-px bg-border flex-shrink-0" />
+              <SystemStatus />
+              <div className="h-5 w-px bg-border flex-shrink-0" />
               <MapEngineSwitcher
                 currentEngine={mapEngine}
                 onSwitch={setMapEngine}
