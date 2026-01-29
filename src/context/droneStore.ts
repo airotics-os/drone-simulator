@@ -167,6 +167,11 @@ interface DroneStore {
   // Drones
   drones: Drone[];
   selectedDroneId: string | null;
+
+  // Route assignments
+  droneRoutes: Record<string, { startStationId: number; endStationId: number }>;
+  setDroneRoute: (droneId: string, startStationId: number, endStationId: number) => void;
+  clearDroneRoute: (droneId: string) => void;
   addDrone: (drone: Omit<Drone, "isSelected" | "isTracking">) => void;
   updateDrone: (id: string, updates: Partial<Drone>) => void;
   updateDroneTelemetry: (
@@ -636,6 +641,21 @@ export const useDroneStore = create<DroneStore>()(
     // Initial state
     drones: initialDrones,
     selectedDroneId: null,
+    droneRoutes: {},
+
+    setDroneRoute: (droneId, startStationId, endStationId) =>
+      set((state) => ({
+        droneRoutes: {
+          ...state.droneRoutes,
+          [droneId]: { startStationId, endStationId },
+        },
+      })),
+
+    clearDroneRoute: (droneId) =>
+      set((state) => {
+        const { [droneId]: _, ...rest } = state.droneRoutes;
+        return { droneRoutes: rest };
+      }),
     missions: initialMissions,
     activeMissionId: null,
     alerts: initialAlerts,

@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
+import { RouteLayer } from "@/components/map/ui/RouteLayer";
 import { mapLibreStyles } from "@/config/basemaps";
 
 export default function MainMapLibreMap() {
@@ -113,6 +114,7 @@ export default function MainMapLibreMap() {
             pitch={cameraPosition.pitch}
             onPositionChange={handleMiniMapPositionChange}
           />
+          <RouteLayer />
         </>
       )}
     </div>

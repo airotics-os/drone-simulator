@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Home,
 } from "lucide-react";
+import { StationSelectPopup } from "./StationSelectPopup";
 
 interface FleetSidebarProps {
   isCollapsed: boolean;
@@ -223,6 +224,9 @@ function DroneCard({
           </button>
         </div>
       )}
+
+      {/* Station route assignment */}
+      {isSelected && <StationSelectPopup droneId={drone.id} />}
     </div>
   );
 }
