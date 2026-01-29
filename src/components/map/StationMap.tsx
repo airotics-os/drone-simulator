@@ -414,6 +414,19 @@ export default function StationMap({
     });
   }, [selectedStationId, stations]);
 
+  // Fly to selected drone
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedDroneId) return;
+    const drone = drones.find((d) => d.id === selectedDroneId);
+    if (!drone) return;
+    map.flyTo({
+      center: [drone.telemetry.longitude, drone.telemetry.latitude],
+      zoom: 16,
+      duration: 800,
+    });
+  }, [selectedDroneId, drones]);
+
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={containerRef} className="w-full h-full" />

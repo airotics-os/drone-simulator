@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Plane,
   Battery,
@@ -47,7 +48,9 @@ function getDisplayStatus(status: string): string {
 }
 
 export default function FleetPage() {
+  const router = useRouter();
   const drones = useDroneStore((s) => s.drones);
+  const selectDrone = useDroneStore((s) => s.selectDrone);
   const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -487,7 +490,13 @@ export default function FleetPage() {
 
                 {/* Action Buttons */}
                 <div className="space-y-2">
-                  <button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 rounded-lg transition-all">
+                  <button
+                    onClick={() => {
+                      selectDrone(selected.id);
+                      router.push("/missions");
+                    }}
+                    className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 rounded-lg transition-all"
+                  >
                     View on Map
                   </button>
                   <button className="w-full bg-muted hover:bg-muted/80 text-foreground font-semibold py-3 rounded-lg transition-all">

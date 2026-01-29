@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
   Plus,
@@ -138,9 +138,21 @@ export default function MissionsPage() {
   const removeDrone = useDroneStore((s) => s.removeDrone);
   const addMission = useDroneStore((s) => s.addMission);
   const startMission = useDroneStore((s) => s.startMission);
+  const storeSelectedDroneId = useDroneStore((s) => s.selectedDroneId);
+  const selectDroneInStore = useDroneStore((s) => s.selectDrone);
 
   const [selectedStationId, setSelectedStationId] = useState<number | null>(null);
   const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
+
+  // Pick up drone selected from another page (e.g. fleet "View on Map")
+  useEffect(() => {
+    if (storeSelectedDroneId) {
+      setSelectedDroneId(storeSelectedDroneId);
+      setSidebarTab("drones");
+      setSidebarCollapsed(false);
+      selectDroneInStore(null);
+    }
+  }, [storeSelectedDroneId, selectDroneInStore]);
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [editingStationId, setEditingStationId] = useState<number | null>(null);
   const [editingDroneId, setEditingDroneId] = useState<string | null>(null);
