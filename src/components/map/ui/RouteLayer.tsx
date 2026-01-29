@@ -1,36 +1,190 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useMemo } from "react";
+import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { useDroneStore } from "@/context/droneStore";
-import { useMapStore } from "@/context/mapStore";
+import { useMapStore, Station } from "@/context/mapStore";
+
+const COLOR_START = "#4ade80";
+const COLOR_END = "#f87171";
+
+/** Find the station closest to a given lat/lng (within a small threshold). */
+function findStationByCoord(
+  stations: Station[],
+  lat: number,
+  lng: number,
+): Station | undefined {
+  const THRESHOLD = 0.001; // ~100 m
+  return stations.find(
+    (s) =>
+      Math.abs(s.location.latitude - lat) < THRESHOLD &&
+      Math.abs(s.location.longitude - lng) < THRESHOLD,
+  );
+}
+
+/** Create 3D station marker element — same style used in StationMap.tsx */
+function createStationMarkerEl(color: string, label: string): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText =
+    "display:flex;flex-direction:column;align-items:center;pointer-events:none;";
+
+  // Label
+  const lbl = document.createElement("div");
+  lbl.textContent = label;
+  lbl.style.cssText =
+    "font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.65);padding:2px 7px;border-radius:6px;margin-bottom:4px;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.5);letter-spacing:.3px;";
+  wrapper.appendChild(lbl);
+
+  // 3D circle container
+  const pad = document.createElement("div");
+  pad.style.cssText = "position:relative;width:48px;height:48px;perspective:120px;";
+
+  // Outer pulse ring
+  const pulse = document.createElement("div");
+  pulse.style.cssText = `position:absolute;inset:-6px;border-radius:50%;border:2px solid ${color};opacity:.45;animation:stationPulse 2s ease-out infinite;`;
+  pad.appendChild(pulse);
+
+  // 3D disc
+  const disc = document.createElement("div");
+  disc.style.cssText = `
+    width:48px;height:48px;border-radius:50%;
+    transform:rotateX(55deg);
+    background:radial-gradient(ellipse at 30% 30%, ${color}cc, ${color}55 60%, transparent 72%);
+    border:2.5px solid ${color};
+    box-shadow:0 0 14px 4px ${color}55, inset 0 -8px 16px -6px rgba(0,0,0,.45), inset 0 4px 8px -2px rgba(255,255,255,.18);
+    position:relative;
+  `;
+
+  // Inner ring
+  const inner = document.createElement("div");
+  inner.style.cssText =
+    "position:absolute;inset:8px;border-radius:50%;border:1.5px solid rgba(255,255,255,.25);";
+  disc.appendChild(inner);
+
+  // Center dot
+  const dot = document.createElement("div");
+  dot.style.cssText = `
+    position:absolute;top:50%;left:50%;width:8px;height:8px;
+    transform:translate(-50%,-50%);border-radius:50%;
+    background:#fff;box-shadow:0 0 6px 2px ${color};
+  `;
+  disc.appendChild(dot);
+
+  pad.appendChild(disc);
+
+  // Ground shadow
+  const shadow = document.createElement("div");
+  shadow.style.cssText =
+    "width:40px;height:10px;margin-top:2px;border-radius:50%;background:radial-gradient(ellipse, rgba(0,0,0,.35), transparent 70%);";
+
+  wrapper.appendChild(pad);
+  wrapper.appendChild(shadow);
+
+  return wrapper;
+}
+
+/** Ensure the pulse keyframe animation exists in the document. */
+function ensurePulseAnimation() {
+  if (document.getElementById("route-layer-pulse-css")) return;
+  const style = document.createElement("style");
+  style.id = "route-layer-pulse-css";
+  style.textContent = `
+    @keyframes stationPulse {
+      0%   { transform: scale(1);   opacity: .45; }
+      100% { transform: scale(1.6); opacity: 0;   }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+interface RouteInfo {
+  startCoord: [number, number];
+  endCoord: [number, number];
+  startLabel: string;
+  endLabel: string;
+}
 
 export function RouteLayer() {
   const { mainMapRef } = useMapLibreContext();
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
+  const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
+  const drones = useDroneStore((state) => state.drones);
+  const missions = useDroneStore((state) => state.missions);
   const stations = useMapStore((state) => state.station);
   const prevIds = useRef<string[]>([]);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
+
+  // Build the effective routes
+  const effectiveRoutes = useMemo(() => {
+    const routes: Record<string, RouteInfo> = {};
+
+    // 1. Explicit drone routes
+    for (const [droneId, route] of Object.entries(droneRoutes)) {
+      const start = stations.find((s) => s.id === route.startStationId);
+      const end = stations.find((s) => s.id === route.endStationId);
+      if (start && end) {
+        routes[droneId] = {
+          startCoord: [start.location.longitude, start.location.latitude],
+          endCoord: [end.location.longitude, end.location.latitude],
+          startLabel: start.name,
+          endLabel: end.name,
+        };
+      }
+    }
+
+    // 2. Mission-based route for selected drone
+    if (selectedDroneId && !routes[selectedDroneId]) {
+      const drone = drones.find((d) => d.id === selectedDroneId);
+      if (drone?.currentMissionId) {
+        const mission = missions.find((m) => m.id === drone.currentMissionId);
+        if (mission && mission.waypoints.length >= 2) {
+          const firstWp = mission.waypoints[0];
+          const lastWp = mission.waypoints[mission.waypoints.length - 1];
+
+          const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
+          const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
+
+          routes[selectedDroneId] = {
+            startCoord: startStation
+              ? [startStation.location.longitude, startStation.location.latitude]
+              : [firstWp.longitude, firstWp.latitude],
+            endCoord: endStation
+              ? [endStation.location.longitude, endStation.location.latitude]
+              : [lastWp.longitude, lastWp.latitude],
+            startLabel: startStation?.name ?? "Start",
+            endLabel: endStation?.name ?? "End",
+          };
+        }
+      }
+    }
+
+    return routes;
+  }, [droneRoutes, selectedDroneId, drones, missions, stations]);
 
   useEffect(() => {
     const map = mainMapRef.current;
     if (!map) return;
+
+    ensurePulseAnimation();
 
     // Clean up previous layers/sources
     for (const id of prevIds.current) {
       if (map.getLayer(`route-line-${id}`)) map.removeLayer(`route-line-${id}`);
       if (map.getSource(`route-src-${id}`)) map.removeSource(`route-src-${id}`);
     }
+    // Clean up previous markers
+    for (const m of markersRef.current) m.remove();
+    markersRef.current = [];
 
     const currentIds: string[] = [];
+    const newMarkers: maplibregl.Marker[] = [];
 
-    for (const [droneId, route] of Object.entries(droneRoutes)) {
-      const start = stations.find((s) => s.id === route.startStationId);
-      const end = stations.find((s) => s.id === route.endStationId);
-      if (!start || !end) continue;
-
+    for (const [droneId, route] of Object.entries(effectiveRoutes)) {
       const sourceId = `route-src-${droneId}`;
       const layerId = `route-line-${droneId}`;
       currentIds.push(droneId);
 
+      // Line between stations
       map.addSource(sourceId, {
         type: "geojson",
         data: {
@@ -38,10 +192,7 @@ export function RouteLayer() {
           properties: {},
           geometry: {
             type: "LineString",
-            coordinates: [
-              [start.location.longitude, start.location.latitude],
-              [end.location.longitude, end.location.latitude],
-            ],
+            coordinates: [route.startCoord, route.endCoord],
           },
         },
       });
@@ -56,9 +207,23 @@ export function RouteLayer() {
           "line-dasharray": [4, 3],
         },
       });
+
+      // Station markers using the same 3D icon style
+      const startEl = createStationMarkerEl(COLOR_START, route.startLabel);
+      const startMarker = new maplibregl.Marker({ element: startEl, anchor: "bottom" })
+        .setLngLat(route.startCoord)
+        .addTo(map);
+      newMarkers.push(startMarker);
+
+      const endEl = createStationMarkerEl(COLOR_END, route.endLabel);
+      const endMarker = new maplibregl.Marker({ element: endEl, anchor: "bottom" })
+        .setLngLat(route.endCoord)
+        .addTo(map);
+      newMarkers.push(endMarker);
     }
 
     prevIds.current = currentIds;
+    markersRef.current = newMarkers;
 
     return () => {
       const m = mainMapRef.current;
@@ -67,8 +232,9 @@ export function RouteLayer() {
         if (m.getLayer(`route-line-${id}`)) m.removeLayer(`route-line-${id}`);
         if (m.getSource(`route-src-${id}`)) m.removeSource(`route-src-${id}`);
       }
+      for (const mk of newMarkers) mk.remove();
     };
-  }, [droneRoutes, stations, mainMapRef]);
+  }, [effectiveRoutes, mainMapRef]);
 
   return null;
 }
