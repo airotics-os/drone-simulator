@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { subscribeWithSelector } from "zustand/middleware";
+import { persist, subscribeWithSelector } from "zustand/middleware";
 import { useMemo } from "react";
 
 // Drone status types matching M1 UCS system
@@ -631,6 +631,7 @@ const initialAlerts: Alert[] = [
 ];
 
 export const useDroneStore = create<DroneStore>()(
+  persist(
   subscribeWithSelector((set, get) => ({
     // Initial state
     drones: initialDrones,
@@ -885,6 +886,14 @@ export const useDroneStore = create<DroneStore>()(
     stopSimulation: () => set({ isSimulationRunning: false }),
     setSimulationSpeed: (speed) => set({ simulationSpeed: speed }),
   })),
+  {
+    name: "drone-store",
+    partialize: (state) => ({
+      drones: state.drones,
+      missions: state.missions,
+    }),
+  },
+  ),
 );
 
 // Selector hooks for performance

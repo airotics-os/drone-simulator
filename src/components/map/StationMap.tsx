@@ -1,0 +1,427 @@
+"use client";
+
+import { useEffect, useRef, useCallback } from "react";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { Station } from "@/context/mapStore";
+import type { Drone } from "@/context/droneStore";
+
+interface StationMapProps {
+  stations: Station[];
+  drones?: Drone[];
+  selectedStationId: number | null;
+  selectedDroneId?: string | null;
+  drawMode: boolean;
+  onMapClick?: (lat: number, lng: number) => void;
+  onStationClick?: (stationId: number) => void;
+  onDroneClick?: (droneId: string) => void;
+}
+
+const COLOR_DEFAULT = "#3b82f6";
+const COLOR_SELECTED = "#f97316";
+
+function createCircleMarkerEl(color: string, label: string): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText =
+    "display:flex;flex-direction:column;align-items:center;cursor:pointer;";
+
+  // Label
+  const lbl = document.createElement("div");
+  lbl.textContent = label;
+  lbl.style.cssText =
+    "font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.65);padding:2px 7px;border-radius:6px;margin-bottom:4px;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.5);letter-spacing:.3px;";
+  wrapper.appendChild(lbl);
+
+  // 3D circle container — perspective gives depth
+  const pad = document.createElement("div");
+  pad.className = "station-3d-circle";
+  pad.style.cssText = `position:relative;width:48px;height:48px;perspective:120px;`;
+
+  // Outer pulse ring
+  const pulse = document.createElement("div");
+  pulse.className = "station-pulse";
+  pulse.style.cssText = `position:absolute;inset:-6px;border-radius:50%;border:2px solid ${color};opacity:.45;animation:stationPulse 2s ease-out infinite;`;
+  pad.appendChild(pulse);
+
+  // 3D ellipse (tilted circle)
+  const disc = document.createElement("div");
+  disc.className = "station-disc";
+  disc.style.cssText = `
+    width:48px;height:48px;border-radius:50%;
+    transform:rotateX(55deg);
+    background:radial-gradient(ellipse at 30% 30%, ${color}cc, ${color}55 60%, transparent 72%);
+    border:2.5px solid ${color};
+    box-shadow:0 0 14px 4px ${color}55, inset 0 -8px 16px -6px rgba(0,0,0,.45), inset 0 4px 8px -2px rgba(255,255,255,.18);
+    position:relative;
+  `;
+
+  // Inner ring detail
+  const inner = document.createElement("div");
+  inner.style.cssText = `
+    position:absolute;inset:8px;border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.25);
+  `;
+  disc.appendChild(inner);
+
+  // Center dot
+  const dot = document.createElement("div");
+  dot.style.cssText = `
+    position:absolute;top:50%;left:50%;width:8px;height:8px;
+    transform:translate(-50%,-50%);border-radius:50%;
+    background:#fff;box-shadow:0 0 6px 2px ${color};
+  `;
+  disc.appendChild(dot);
+
+  pad.appendChild(disc);
+
+  // Ground shadow
+  const shadow = document.createElement("div");
+  shadow.style.cssText = `
+    width:40px;height:10px;margin-top:2px;border-radius:50%;
+    background:radial-gradient(ellipse, rgba(0,0,0,.35), transparent 70%);
+  `;
+
+  wrapper.appendChild(pad);
+  wrapper.appendChild(shadow);
+
+  return wrapper;
+}
+
+function updateMarkerColor(el: HTMLElement, color: string) {
+  const disc = el.querySelector<HTMLElement>(".station-disc");
+  if (disc) {
+    disc.style.background = `radial-gradient(ellipse at 30% 30%, ${color}cc, ${color}55 60%, transparent 72%)`;
+    disc.style.borderColor = color;
+    disc.style.boxShadow = `0 0 14px 4px ${color}55, inset 0 -8px 16px -6px rgba(0,0,0,.45), inset 0 4px 8px -2px rgba(255,255,255,.18)`;
+  }
+  const dot = disc?.querySelector<HTMLElement>("div:last-child");
+  if (dot) dot.style.boxShadow = `0 0 6px 2px ${color}`;
+  const pulse = el.querySelector<HTMLElement>(".station-pulse");
+  if (pulse) pulse.style.borderColor = color;
+}
+
+const DRONE_STATUS_COLORS: Record<string, string> = {
+  flying: "#22c55e",
+  hovering: "#3b82f6",
+  returning: "#f97316",
+  idle: "#6b7280",
+  charging: "#06b6d4",
+  maintenance: "#a855f7",
+  emergency: "#ef4444",
+  takeoff: "#22c55e",
+  landing: "#eab308",
+  preflight: "#6b7280",
+  offline: "#374151",
+};
+
+function getDroneColor(status: string): string {
+  return DRONE_STATUS_COLORS[status] || "#6b7280";
+}
+
+function createDroneMarkerEl(color: string, label: string, status: string): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText =
+    "display:flex;flex-direction:column;align-items:center;cursor:pointer;";
+
+  // Label
+  const lbl = document.createElement("div");
+  lbl.textContent = label;
+  lbl.style.cssText =
+    "font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.7);padding:2px 6px;border-radius:4px;margin-bottom:2px;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.5);letter-spacing:.3px;";
+  wrapper.appendChild(lbl);
+
+  // Drone icon container
+  const iconBox = document.createElement("div");
+  iconBox.className = "drone-icon-box";
+  iconBox.style.cssText = `
+    width:36px;height:36px;position:relative;display:flex;align-items:center;justify-content:center;
+  `;
+
+  // Pulse ring for active drones
+  const isActive = ["flying", "hovering", "returning", "takeoff", "landing"].includes(status);
+  if (isActive) {
+    const pulse = document.createElement("div");
+    pulse.className = "drone-pulse";
+    pulse.style.cssText = `position:absolute;inset:-4px;border-radius:50%;border:2px solid ${color};opacity:.4;animation:dronePulse 1.5s ease-out infinite;`;
+    iconBox.appendChild(pulse);
+  }
+
+  // SVG drone icon
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "28");
+  svg.setAttribute("height", "28");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", color);
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  // Quadcopter drone shape: 4 rotors + body
+  svg.innerHTML = `
+    <circle cx="5" cy="5" r="3" fill="${color}33" />
+    <circle cx="19" cy="5" r="3" fill="${color}33" />
+    <circle cx="5" cy="19" r="3" fill="${color}33" />
+    <circle cx="19" cy="19" r="3" fill="${color}33" />
+    <line x1="5" y1="5" x2="12" y2="12" />
+    <line x1="19" y1="5" x2="12" y2="12" />
+    <line x1="5" y1="19" x2="12" y2="12" />
+    <line x1="19" y1="19" x2="12" y2="12" />
+    <circle cx="12" cy="12" r="3" fill="${color}" stroke="${color}" />
+  `;
+  svg.style.cssText = `filter:drop-shadow(0 0 4px ${color}88);`;
+  iconBox.appendChild(svg);
+  wrapper.appendChild(iconBox);
+
+  // Status badge
+  const badge = document.createElement("div");
+  badge.textContent = status;
+  badge.style.cssText = `
+    font-size:8px;font-weight:700;color:#fff;background:${color};
+    padding:1px 5px;border-radius:3px;margin-top:1px;text-transform:uppercase;letter-spacing:.5px;
+  `;
+  wrapper.appendChild(badge);
+
+  return wrapper;
+}
+
+function updateDroneMarkerColor(el: HTMLElement, color: string, status: string) {
+  const svg = el.querySelector("svg");
+  if (svg) {
+    svg.setAttribute("stroke", color);
+    svg.style.filter = `drop-shadow(0 0 4px ${color}88)`;
+    svg.querySelectorAll("circle[fill]").forEach((c, i) => {
+      if (i < 4) c.setAttribute("fill", `${color}33`);
+      else {
+        c.setAttribute("fill", color);
+        c.setAttribute("stroke", color);
+      }
+    });
+  }
+  const pulse = el.querySelector<HTMLElement>(".drone-pulse");
+  if (pulse) pulse.style.borderColor = color;
+  const badge = el.querySelector<HTMLElement>("div:last-child");
+  if (badge && badge.style.borderRadius === "3px") {
+    badge.style.background = color;
+    badge.textContent = status;
+  }
+}
+
+// Inject keyframes once
+if (typeof document !== "undefined" && !document.getElementById("station-marker-styles")) {
+  const style = document.createElement("style");
+  style.id = "station-marker-styles";
+  style.textContent = `
+    @keyframes stationPulse {
+      0% { transform:scale(1); opacity:.45; }
+      70% { transform:scale(1.6); opacity:0; }
+      100% { transform:scale(1.6); opacity:0; }
+    }
+    @keyframes dronePulse {
+      0% { transform:scale(1); opacity:.4; }
+      70% { transform:scale(1.8); opacity:0; }
+      100% { transform:scale(1.8); opacity:0; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+export default function StationMap({
+  stations,
+  drones = [],
+  selectedStationId,
+  selectedDroneId,
+  drawMode,
+  onMapClick,
+  onStationClick,
+  onDroneClick,
+}: StationMapProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
+  const droneMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+
+  // Initialize map once
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style:
+        "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      center: [55.2708, 25.2048],
+      zoom: 13,
+      pitch: 0,
+    });
+
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    mapRef.current = map;
+
+    return () => {
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current.clear();
+      droneMarkersRef.current.forEach((m) => m.remove());
+      droneMarkersRef.current.clear();
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Handle map click for drawing
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const handler = (e: maplibregl.MapMouseEvent) => {
+      if (drawMode && onMapClick) {
+        onMapClick(e.lngLat.lat, e.lngLat.lng);
+      }
+    };
+
+    map.on("click", handler);
+    return () => {
+      map.off("click", handler);
+    };
+  }, [drawMode, onMapClick]);
+
+  // Update cursor for draw mode
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const canvas = map.getCanvasContainer();
+    canvas.style.cursor = drawMode ? "crosshair" : "";
+    return () => {
+      canvas.style.cursor = "";
+    };
+  }, [drawMode]);
+
+  // Sync markers with stations
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const currentIds = new Set(stations.map((s) => s.id));
+
+    // Remove markers for deleted stations
+    markersRef.current.forEach((marker, id) => {
+      if (!currentIds.has(id)) {
+        marker.remove();
+        markersRef.current.delete(id);
+      }
+    });
+
+    // Add or update markers
+    stations.forEach((station) => {
+      const isSelected = station.id === selectedStationId;
+      const color = isSelected ? COLOR_SELECTED : COLOR_DEFAULT;
+
+      let marker = markersRef.current.get(station.id);
+      if (marker) {
+        marker.setLngLat([
+          station.location.longitude,
+          station.location.latitude,
+        ]);
+        updateMarkerColor(marker.getElement(), color);
+      } else {
+        const el = createCircleMarkerEl(color, station.name);
+
+        marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+          .setLngLat([
+            station.location.longitude,
+            station.location.latitude,
+          ])
+          .setPopup(
+            new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
+              `<div style="color:#000;font-weight:600;font-size:13px">${station.name}</div>
+               <div style="color:#666;font-size:11px">${station.location.latitude.toFixed(5)}, ${station.location.longitude.toFixed(5)}</div>`
+            )
+          )
+          .addTo(map);
+
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onStationClick?.(station.id);
+        });
+
+        markersRef.current.set(station.id, marker);
+      }
+    });
+  }, [stations, selectedStationId, onStationClick]);
+
+  // Sync drone markers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const currentIds = new Set(drones.map((d) => d.id));
+
+    // Remove markers for deleted drones
+    droneMarkersRef.current.forEach((marker, id) => {
+      if (!currentIds.has(id)) {
+        marker.remove();
+        droneMarkersRef.current.delete(id);
+      }
+    });
+
+    // Add or update drone markers
+    drones.forEach((drone) => {
+      const color = getDroneColor(drone.status);
+
+      let marker = droneMarkersRef.current.get(drone.id);
+      if (marker) {
+        marker.setLngLat([
+          drone.telemetry.longitude,
+          drone.telemetry.latitude,
+        ]);
+        updateDroneMarkerColor(marker.getElement(), color, drone.status);
+      } else {
+        const el = createDroneMarkerEl(color, drone.name, drone.status);
+
+        marker = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat([
+            drone.telemetry.longitude,
+            drone.telemetry.latitude,
+          ])
+          .setPopup(
+            new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
+              `<div style="color:#000;font-weight:600;font-size:13px">${drone.name}</div>
+               <div style="color:#666;font-size:11px">${drone.model}</div>
+               <div style="color:#666;font-size:11px">Alt: ${drone.telemetry.altitude.toFixed(0)}m · ${drone.telemetry.groundSpeed.toFixed(1)}m/s</div>
+               <div style="color:#666;font-size:11px">Battery: ${drone.telemetry.batteryPercent}%</div>`
+            )
+          )
+          .addTo(map);
+
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onDroneClick?.(drone.id);
+        });
+
+        droneMarkersRef.current.set(drone.id, marker);
+      }
+    });
+  }, [drones, onDroneClick]);
+
+  // Fly to selected station
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || selectedStationId === null) return;
+    const station = stations.find((s) => s.id === selectedStationId);
+    if (!station) return;
+    map.flyTo({
+      center: [station.location.longitude, station.location.latitude],
+      zoom: 15,
+      duration: 800,
+    });
+  }, [selectedStationId, stations]);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden">
+      <div ref={containerRef} className="w-full h-full" />
+      {drawMode && (
+        <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
+          Click on the map to place a station
+        </div>
+      )}
+    </div>
+  );
+}

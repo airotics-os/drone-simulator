@@ -76,7 +76,7 @@ export default function ParticleBackground() {
             const dist = Math.sqrt(dx * dx + dy * dy);
 
             if (dist < connectionDist) {
-                ctx.strokeStyle = \`rgba(6, 182, 212, \${0.1 * (1 - dist / connectionDist)})\`;
+                ctx.strokeStyle = `rgba(6, 182, 212, ${0.1 * (1 - dist / connectionDist)})`;
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(p.x, p.y);
@@ -91,7 +91,7 @@ export default function ParticleBackground() {
         const dist = Math.sqrt(dx * dx + dy * dy);
 
         if (dist < mouseDist) {
-            ctx.strokeStyle = \`rgba(99, 102, 241, \${0.2 * (1 - dist / mouseDist)})\`; // Accent Indigo
+            ctx.strokeStyle = `rgba(99, 102, 241, ${0.2 * (1 - dist / mouseDist)})`; // Accent Indigo
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
 // Ensure stores work properly in SSR environment
 const isClient = typeof window !== "undefined";
@@ -75,7 +76,9 @@ interface MapStore {
   deleteWaypointsGroup: (stationId: number, groupId: number) => void;
 }
 
-export const useMapStore = createStore<MapStore>((set) => ({
+export const useMapStore = create<MapStore>()(
+  persist(
+    (set) => ({
   station: [],
   addStation: (station) =>
     set((state: MapStore) => {
@@ -293,7 +296,13 @@ export const useMapStore = createStore<MapStore>((set) => ({
         return s;
       }),
     })),
-}));
+}),
+    {
+      name: "map-store",
+      partialize: (state) => ({ station: state.station }),
+    },
+  ),
+);
 
 // Selection store for UI
 interface SelectionStore {
