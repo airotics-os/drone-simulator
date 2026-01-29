@@ -201,10 +201,7 @@ function HomeContent() {
           } ${rightPanelCollapsed ? "pr-4" : "pr-[332px]"}`}
         >
           <div className="h-full flex items-center justify-between px-2 gap-2">
-            {/* Left: Title */}
-            <h1 className="text-sm font-semibold text-foreground whitespace-nowrap flex-shrink-0 mr-4">Flight Control</h1>
-
-            {/* Center: Time, Status and Map Controls */}
+{/* Center: Time, Status and Map Controls */}
             <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
               <LiveClock />
               <div className="h-5 w-px bg-border flex-shrink-0" />
