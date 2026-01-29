@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useMemo } from "react";
+import { useEffect, useRef, useMemo, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { useDroneStore } from "@/context/droneStore";
@@ -114,16 +114,19 @@ export function RouteLayer() {
   const prevIds = useRef<string[]>([]);
   const markersRef = useRef<maplibregl.Marker[]>([]);
 
-  // Build the effective routes
+  // Build the effective routes — only for the selected drone
   const effectiveRoutes = useMemo(() => {
     const routes: Record<string, RouteInfo> = {};
 
-    // 1. Explicit drone routes
-    for (const [droneId, route] of Object.entries(droneRoutes)) {
-      const start = stations.find((s) => s.id === route.startStationId);
-      const end = stations.find((s) => s.id === route.endStationId);
+    if (!selectedDroneId) return routes;
+
+    // 1. Explicit drone route for selected drone
+    const explicitRoute = droneRoutes[selectedDroneId];
+    if (explicitRoute) {
+      const start = stations.find((s) => s.id === explicitRoute.startStationId);
+      const end = stations.find((s) => s.id === explicitRoute.endStationId);
       if (start && end) {
-        routes[droneId] = {
+        routes[selectedDroneId] = {
           startCoord: [start.location.longitude, start.location.latitude],
           endCoord: [end.location.longitude, end.location.latitude],
           startLabel: start.name,
@@ -132,8 +135,8 @@ export function RouteLayer() {
       }
     }
 
-    // 2. Mission-based route for selected drone
-    if (selectedDroneId && !routes[selectedDroneId]) {
+    // 2. Mission-based route fallback for selected drone
+    if (!routes[selectedDroneId]) {
       const drone = drones.find((d) => d.id === selectedDroneId);
       if (drone?.currentMissionId) {
         const mission = missions.find((m) => m.id === drone.currentMissionId);
@@ -161,20 +164,28 @@ export function RouteLayer() {
     return routes;
   }, [droneRoutes, selectedDroneId, drones, missions, stations]);
 
+  // Imperative cleanup helper — safe to call any time
+  const cleanup = useCallback(() => {
+    const map = mainMapRef.current;
+    for (const id of prevIds.current) {
+      try { map?.getLayer(`route-line-${id}`) && map.removeLayer(`route-line-${id}`); } catch {}
+      try { map?.getSource(`route-src-${id}`) && map.removeSource(`route-src-${id}`); } catch {}
+    }
+    for (const m of markersRef.current) {
+      try { m.remove(); } catch {}
+    }
+    prevIds.current = [];
+    markersRef.current = [];
+  }, [mainMapRef]);
+
   useEffect(() => {
     const map = mainMapRef.current;
     if (!map) return;
 
     ensurePulseAnimation();
 
-    // Clean up previous layers/sources
-    for (const id of prevIds.current) {
-      if (map.getLayer(`route-line-${id}`)) map.removeLayer(`route-line-${id}`);
-      if (map.getSource(`route-src-${id}`)) map.removeSource(`route-src-${id}`);
-    }
-    // Clean up previous markers
-    for (const m of markersRef.current) m.remove();
-    markersRef.current = [];
+    // Always clean previous before drawing
+    cleanup();
 
     const currentIds: string[] = [];
     const newMarkers: maplibregl.Marker[] = [];
@@ -225,16 +236,18 @@ export function RouteLayer() {
     prevIds.current = currentIds;
     markersRef.current = newMarkers;
 
-    return () => {
-      const m = mainMapRef.current;
-      if (!m) return;
-      for (const id of currentIds) {
-        if (m.getLayer(`route-line-${id}`)) m.removeLayer(`route-line-${id}`);
-        if (m.getSource(`route-src-${id}`)) m.removeSource(`route-src-${id}`);
+    // Zoom map to fit all route endpoints
+    if (currentIds.length > 0) {
+      const bounds = new maplibregl.LngLatBounds();
+      for (const route of Object.values(effectiveRoutes)) {
+        bounds.extend(route.startCoord);
+        bounds.extend(route.endCoord);
       }
-      for (const mk of newMarkers) mk.remove();
-    };
-  }, [effectiveRoutes, mainMapRef]);
+      map.fitBounds(bounds, { padding: 80, duration: 1000, maxZoom: 15 });
+    }
+
+    return cleanup;
+  }, [effectiveRoutes, mainMapRef, cleanup]);
 
   return null;
 }
