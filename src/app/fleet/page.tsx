@@ -13,129 +13,82 @@ import {
   Clock,
   Search,
   Filter,
+  Signal,
 } from "lucide-react";
+import { useDroneStore, type Drone } from "@/context/droneStore";
+
+// Map droneStore status to display-friendly status
+function getDisplayStatus(status: string): string {
+  switch (status) {
+    case "flying":
+    case "takeoff":
+      return "Active";
+    case "hovering":
+      return "Hovering";
+    case "returning":
+      return "Returning";
+    case "charging":
+      return "Charging";
+    case "maintenance":
+      return "Maintenance";
+    case "emergency":
+      return "Emergency";
+    case "idle":
+      return "Idle";
+    case "landing":
+      return "Landing";
+    case "preflight":
+      return "Preflight";
+    case "offline":
+      return "Offline";
+    default:
+      return status;
+  }
+}
 
 export default function FleetPage() {
-  const [selectedDrone, setSelectedDrone] = useState<string | null>(null);
+  const drones = useDroneStore((s) => s.drones);
+  const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Mock drone data
-  const drones = [
-    {
-      id: "Alpha-01",
-      model: "DJI Matrice 300",
-      battery: 85,
-      status: "Active",
-      location: "Zone A-12",
-      altitude: 120,
-      speed: 45,
-      lastMaintenance: "2024-11-15",
-      nextMaintenance: "2024-12-15",
-      flightTime: 245,
-      totalFlights: 1247,
-      mission: "DEL-1234",
-      health: 95,
-    },
-    {
-      id: "Beta-03",
-      model: "DJI Matrice 300",
-      battery: 92,
-      status: "Charging",
-      location: "Home Base",
-      altitude: 0,
-      speed: 0,
-      lastMaintenance: "2024-11-10",
-      nextMaintenance: "2024-12-10",
-      flightTime: 312,
-      totalFlights: 1589,
-      mission: "-",
-      health: 98,
-    },
-    {
-      id: "Gamma-05",
-      model: "DJI M350 RTK",
-      battery: 67,
-      status: "Active",
-      location: "Zone C-08",
-      altitude: 95,
-      speed: 42,
-      lastMaintenance: "2024-11-18",
-      nextMaintenance: "2024-12-18",
-      flightTime: 189,
-      totalFlights: 892,
-      mission: "DEL-1236",
-      health: 92,
-    },
-    {
-      id: "Delta-02",
-      model: "DJI Matrice 300",
-      battery: 54,
-      status: "Returning",
-      location: "Zone B-15",
-      altitude: 80,
-      speed: 38,
-      lastMaintenance: "2024-10-28",
-      nextMaintenance: "2024-11-28",
-      flightTime: 278,
-      totalFlights: 1423,
-      mission: "DEL-1237",
-      health: 88,
-    },
-    {
-      id: "Epsilon-04",
-      model: "DJI M350 RTK",
-      battery: 15,
-      status: "Low Battery",
-      location: "Zone D-03",
-      altitude: 45,
-      speed: 25,
-      lastMaintenance: "2024-11-12",
-      nextMaintenance: "2024-12-12",
-      flightTime: 156,
-      totalFlights: 734,
-      mission: "DEL-1240",
-      health: 75,
-    },
-    {
-      id: "Zeta-06",
-      model: "DJI Matrice 300",
-      battery: 0,
-      status: "Maintenance",
-      location: "Service Bay 2",
-      altitude: 0,
-      speed: 0,
-      lastMaintenance: "2024-11-20",
-      nextMaintenance: "2024-12-20",
-      flightTime: 298,
-      totalFlights: 1567,
-      mission: "-",
-      health: 65,
-    },
-  ];
-
   const filteredDrones = drones.filter((drone) => {
+    const display = getDisplayStatus(drone.status).toLowerCase();
     const matchesStatus =
       filterStatus === "all" ||
-      drone.status.toLowerCase().includes(filterStatus.toLowerCase());
+      (filterStatus === "active" &&
+        ["flying", "takeoff", "hovering"].includes(drone.status)) ||
+      (filterStatus === "maintenance" &&
+        ["maintenance", "emergency"].includes(drone.status)) ||
+      display.includes(filterStatus.toLowerCase());
     const matchesSearch =
-      drone.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      drone.model.toLowerCase().includes(searchQuery.toLowerCase());
+      drone.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      drone.model.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      drone.serialNumber.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesStatus && matchesSearch;
   });
 
   const getStatusColor = (status: string) => {
-    switch (status.toLowerCase()) {
-      case "active":
+    switch (status) {
+      case "flying":
+      case "takeoff":
         return "bg-green-500/20 text-green-500 border-green-500/30";
+      case "hovering":
+        return "bg-blue-500/20 text-blue-400 border-blue-500/30";
       case "charging":
-        return "bg-blue-500/20 text-blue-500 border-blue-500/30";
+        return "bg-cyan-500/20 text-cyan-500 border-cyan-500/30";
       case "returning":
+      case "landing":
         return "bg-orange-500/20 text-orange-500 border-orange-500/30";
-      case "low battery":
+      case "emergency":
         return "bg-destructive/20 text-destructive border-destructive/30";
       case "maintenance":
         return "bg-purple-500/20 text-purple-500 border-purple-500/30";
+      case "idle":
+      case "preflight":
+        return "bg-gray-500/20 text-gray-400 border-gray-500/30";
+      case "offline":
+        return "bg-muted/20 text-muted-foreground border-muted/30";
       default:
         return "bg-muted/20 text-muted-foreground border-muted/30";
     }
@@ -153,7 +106,22 @@ export default function FleetPage() {
     return "text-destructive";
   };
 
-  const selected = drones.find((d) => d.id === selectedDrone);
+  const selected = drones.find((d) => d.id === selectedDroneId);
+
+  const activeCount = drones.filter((d) =>
+    ["flying", "takeoff", "hovering"].includes(d.status),
+  ).length;
+  const chargingCount = drones.filter((d) => d.status === "charging").length;
+  const attentionCount = drones.filter((d) =>
+    ["maintenance", "emergency"].includes(d.status),
+  ).length;
+
+  // Find active mission name for a drone
+  const missions = useDroneStore((s) => s.missions);
+  const getActiveMission = (drone: Drone) => {
+    if (!drone.currentMissionId) return null;
+    return missions.find((m) => m.id === drone.currentMissionId);
+  };
 
   return (
     <div className="min-h-screen bg-background p-6 space-y-8">
@@ -177,23 +145,19 @@ export default function FleetPage() {
         </div>
         <div className="bg-card rounded-lg p-4 border border-green-500/30 shadow-sm">
           <div className="text-2xl font-bold text-green-500">
-            {drones.filter((d) => d.status === "Active").length}
+            {activeCount}
           </div>
           <div className="text-sm text-muted-foreground">Active</div>
         </div>
-        <div className="bg-card rounded-lg p-4 border border-blue-500/30 shadow-sm">
-          <div className="text-2xl font-bold text-blue-500">
-            {drones.filter((d) => d.status === "Charging").length}
+        <div className="bg-card rounded-lg p-4 border border-cyan-500/30 shadow-sm">
+          <div className="text-2xl font-bold text-cyan-500">
+            {chargingCount}
           </div>
           <div className="text-sm text-muted-foreground">Charging</div>
         </div>
         <div className="bg-card rounded-lg p-4 border border-destructive/30 shadow-sm">
           <div className="text-2xl font-bold text-destructive">
-            {
-              drones.filter(
-                (d) => d.status === "Maintenance" || d.status === "Low Battery",
-              ).length
-            }
+            {attentionCount}
           </div>
           <div className="text-sm text-muted-foreground">Needs Attention</div>
         </div>
@@ -250,106 +214,116 @@ export default function FleetPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Drone List */}
         <div className="lg:col-span-2 space-y-4">
-          {filteredDrones.map((drone) => (
-            <div
-              key={drone.id}
-              onClick={() => setSelectedDrone(drone.id)}
-              className={`bg-card rounded-xl border cursor-pointer transition-all ${
-                selectedDrone === drone.id
-                  ? "border-primary shadow-lg shadow-primary/20"
-                  : "border-border hover:border-primary/50"
-              }`}
-            >
-              <div className="p-6">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-4">
-                    <div className="bg-primary/10 p-3 rounded-lg">
-                      <Plane className="w-6 h-6 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="text-xl font-bold text-foreground">
-                        {drone.id}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        {drone.model}
-                      </p>
-                    </div>
-                  </div>
-                  <div
-                    className={`px-3 py-1 rounded-lg text-sm font-semibold border ${getStatusColor(drone.status)}`}
-                  >
-                    {drone.status}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <Battery
-                        className={`w-4 h-4 ${getBatteryColor(drone.battery)}`}
-                      />
-                      <span className="text-xs text-muted-foreground">
-                        Battery
-                      </span>
-                    </div>
-                    <div
-                      className={`text-lg font-bold ${getBatteryColor(drone.battery)}`}
-                    >
-                      {drone.battery}%
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <MapPin className="w-4 h-4 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground">
-                        Location
-                      </span>
-                    </div>
-                    <div className="text-sm font-semibold text-foreground truncate">
-                      {drone.location}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <Activity
-                        className={`w-4 h-4 ${getHealthColor(drone.health)}`}
-                      />
-                      <span className="text-xs text-muted-foreground">
-                        Health
-                      </span>
-                    </div>
-                    <div
-                      className={`text-lg font-bold ${getHealthColor(drone.health)}`}
-                    >
-                      {drone.health}%
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <Clock className="w-4 h-4 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground">
-                        Flight Time
-                      </span>
-                    </div>
-                    <div className="text-sm font-semibold text-foreground">
-                      {drone.flightTime}h
-                    </div>
-                  </div>
-                </div>
-
-                {drone.status === "Active" && (
-                  <div className="bg-primary/10 border border-primary/30 rounded-lg p-3">
-                    <div className="text-xs text-muted-foreground mb-1">
-                      Current Mission
-                    </div>
-                    <div className="text-sm font-semibold text-primary">
-                      {drone.mission}
-                    </div>
-                  </div>
-                )}
-              </div>
+          {filteredDrones.length === 0 ? (
+            <div className="bg-card rounded-xl border border-border p-12 text-center">
+              <Plane className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
+              <p className="text-muted-foreground">No drones found</p>
             </div>
-          ))}
+          ) : (
+            filteredDrones.map((drone) => {
+              const activeMission = getActiveMission(drone);
+              return (
+                <div
+                  key={drone.id}
+                  onClick={() => setSelectedDroneId(drone.id)}
+                  className={`bg-card rounded-xl border cursor-pointer transition-all ${
+                    selectedDroneId === drone.id
+                      ? "border-primary shadow-lg shadow-primary/20"
+                      : "border-border hover:border-primary/50"
+                  }`}
+                >
+                  <div className="p-6">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-4">
+                        <div className="bg-primary/10 p-3 rounded-lg">
+                          <Plane className="w-6 h-6 text-primary" />
+                        </div>
+                        <div>
+                          <h3 className="text-xl font-bold text-foreground">
+                            {drone.name}
+                          </h3>
+                          <p className="text-sm text-muted-foreground">
+                            {drone.model}
+                          </p>
+                        </div>
+                      </div>
+                      <div
+                        className={`px-3 py-1 rounded-lg text-sm font-semibold border ${getStatusColor(drone.status)}`}
+                      >
+                        {getDisplayStatus(drone.status)}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <Battery
+                            className={`w-4 h-4 ${getBatteryColor(drone.telemetry.batteryPercent)}`}
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            Battery
+                          </span>
+                        </div>
+                        <div
+                          className={`text-lg font-bold ${getBatteryColor(drone.telemetry.batteryPercent)}`}
+                        >
+                          {drone.telemetry.batteryPercent}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <MapPin className="w-4 h-4 text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">
+                            Position
+                          </span>
+                        </div>
+                        <div className="text-sm font-semibold text-foreground truncate">
+                          {drone.telemetry.latitude.toFixed(4)}, {drone.telemetry.longitude.toFixed(4)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <Activity
+                            className={`w-4 h-4 ${getHealthColor(drone.health.overall)}`}
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            Health
+                          </span>
+                        </div>
+                        <div
+                          className={`text-lg font-bold ${getHealthColor(drone.health.overall)}`}
+                        >
+                          {drone.health.overall}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <Clock className="w-4 h-4 text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">
+                            Flight Time
+                          </span>
+                        </div>
+                        <div className="text-sm font-semibold text-foreground">
+                          {drone.totalFlightTime}h
+                        </div>
+                      </div>
+                    </div>
+
+                    {activeMission && (
+                      <div className="bg-primary/10 border border-primary/30 rounded-lg p-3">
+                        <div className="text-xs text-muted-foreground mb-1">
+                          Current Mission
+                        </div>
+                        <div className="text-sm font-semibold text-primary">
+                          {activeMission.name}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
 
         {/* Drone Details Panel */}
@@ -358,10 +332,10 @@ export default function FleetPage() {
             <div className="bg-card rounded-xl border border-border sticky top-6 shadow-sm">
               <div className="p-6 border-b border-border">
                 <h2 className="text-xl font-bold text-foreground">
-                  {selected.id}
+                  {selected.name}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  {selected.model}
+                  {selected.model} &middot; {selected.serialNumber}
                 </p>
               </div>
 
@@ -377,21 +351,21 @@ export default function FleetPage() {
                         Battery Level
                       </span>
                       <span
-                        className={`font-semibold ${getBatteryColor(selected.battery)}`}
+                        className={`font-semibold ${getBatteryColor(selected.telemetry.batteryPercent)}`}
                       >
-                        {selected.battery}%
+                        {selected.telemetry.batteryPercent}%
                       </span>
                     </div>
                     <div className="h-2 bg-secondary rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all ${
-                          selected.battery > 60
+                          selected.telemetry.batteryPercent > 60
                             ? "bg-green-500"
-                            : selected.battery > 30
+                            : selected.telemetry.batteryPercent > 30
                               ? "bg-orange-500"
                               : "bg-destructive"
                         }`}
-                        style={{ width: `${selected.battery}%` }}
+                        style={{ width: `${selected.telemetry.batteryPercent}%` }}
                       />
                     </div>
                     <div className="flex justify-between">
@@ -399,22 +373,57 @@ export default function FleetPage() {
                         System Health
                       </span>
                       <span
-                        className={`font-semibold ${getHealthColor(selected.health)}`}
+                        className={`font-semibold ${getHealthColor(selected.health.overall)}`}
                       >
-                        {selected.health}%
+                        {selected.health.overall}%
                       </span>
                     </div>
                     <div className="h-2 bg-secondary rounded-full overflow-hidden">
                       <div
                         className={`h-full transition-all ${
-                          selected.health >= 90
+                          selected.health.overall >= 90
                             ? "bg-green-500"
-                            : selected.health >= 70
+                            : selected.health.overall >= 70
                               ? "bg-orange-500"
                               : "bg-destructive"
                         }`}
-                        style={{ width: `${selected.health}%` }}
+                        style={{ width: `${selected.health.overall}%` }}
                       />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Telemetry */}
+                <div>
+                  <h3 className="text-sm font-semibold text-muted-foreground mb-3">
+                    Telemetry
+                  </h3>
+                  <div className="space-y-2">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground flex items-center gap-1.5">
+                        <Signal className="w-3.5 h-3.5" /> Signal
+                      </span>
+                      <span className="text-foreground font-semibold">
+                        {selected.telemetry.signalStrength}%
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Altitude</span>
+                      <span className="text-foreground font-semibold">
+                        {selected.telemetry.altitude.toFixed(1)}m
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Speed</span>
+                      <span className="text-foreground font-semibold">
+                        {selected.telemetry.groundSpeed.toFixed(1)} m/s
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Heading</span>
+                      <span className="text-foreground font-semibold">
+                        {selected.telemetry.heading.toFixed(0)}°
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -438,23 +447,7 @@ export default function FleetPage() {
                         Total Flight Time
                       </span>
                       <span className="text-foreground font-semibold">
-                        {selected.flightTime}h
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">
-                        Current Altitude
-                      </span>
-                      <span className="text-foreground font-semibold">
-                        {selected.altitude}m
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">
-                        Current Speed
-                      </span>
-                      <span className="text-foreground font-semibold">
-                        {selected.speed} km/h
+                        {selected.totalFlightTime}h
                       </span>
                     </div>
                   </div>
@@ -475,9 +468,7 @@ export default function FleetPage() {
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-foreground">
-                        {new Date(
-                          selected.lastMaintenance,
-                        ).toLocaleDateString()}
+                        {new Date(selected.lastMaintenance).toLocaleDateString()}
                       </div>
                     </div>
                     <div className="bg-muted/30 rounded-lg p-3">
@@ -488,9 +479,7 @@ export default function FleetPage() {
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-foreground">
-                        {new Date(
-                          selected.nextMaintenance,
-                        ).toLocaleDateString()}
+                        {new Date(selected.nextMaintenance).toLocaleDateString()}
                       </div>
                     </div>
                   </div>
@@ -504,7 +493,7 @@ export default function FleetPage() {
                   <button className="w-full bg-muted hover:bg-muted/80 text-foreground font-semibold py-3 rounded-lg transition-all">
                     Schedule Maintenance
                   </button>
-                  {selected.status === "Low Battery" && (
+                  {selected.status === "emergency" && (
                     <button className="w-full bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-3 rounded-lg transition-all flex items-center justify-center gap-2">
                       <AlertCircle className="w-4 h-4" />
                       Emergency Recall
