@@ -12,8 +12,6 @@ import {
   Target,
   Eye,
   EyeOff,
-  Play,
-  Pause,
   RotateCcw,
   Home,
 } from "lucide-react";
@@ -244,11 +242,6 @@ export function FleetSidebar({
   const toggleDroneTracking = useDroneStore(
     (state) => state.toggleDroneTracking,
   );
-  const isSimulationRunning = useDroneStore(
-    (state) => state.isSimulationRunning,
-  );
-  const startSimulation = useDroneStore((state) => state.startSimulation);
-  const stopSimulation = useDroneStore((state) => state.stopSimulation);
 
   const activeDroneStatuses: DroneStatus[] = [
     "flying",
@@ -301,27 +294,9 @@ export function FleetSidebar({
             </div>
           </div>
 
-          {/* Simulation control */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={isSimulationRunning ? stopSimulation : startSimulation}
-              className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded text-sm font-semibold transition-colors ${
-                isSimulationRunning
-                  ? "bg-orange-500/20 text-orange-400 border border-orange-500/30"
-                  : "bg-green-500/20 text-green-400 border border-green-500/30"
-              }`}
-            >
-              {isSimulationRunning ? (
-                <>
-                  <Pause className="w-4 h-4" /> Pause Sim
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4" /> Start Sim
-                </>
-              )}
-            </button>
-          </div>
+          <h2 className="text-sm font-bold text-foreground tracking-wide">
+            FLIGHT CONTROL
+          </h2>
         </div>
 
         {/* Filter tabs */}
