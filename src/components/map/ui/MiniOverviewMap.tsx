@@ -29,8 +29,8 @@ export function MiniOverviewMap({
   pitch = 0,
   onPositionChange,
 }: MiniOverviewMapProps) {
-  const [isExpanded, setIsExpanded] = useState(true);
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(true);
   const [mapStyle, setMapStyle] = useState<"2d" | "3d">("3d");
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
