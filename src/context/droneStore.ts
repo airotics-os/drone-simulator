@@ -746,29 +746,47 @@ export const useDroneStore = create<DroneStore>()(
       })),
 
     startMission: (missionId, droneId) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.id === missionId
-            ? {
-                ...m,
-                status: "active" as MissionStatus,
-                droneId,
-                startedAt: Date.now(),
-                currentWaypointIndex: 0,
-              }
-            : m,
-        ),
-        drones: state.drones.map((d) =>
-          d.id === droneId
-            ? {
-                ...d,
-                status: "flying" as DroneStatus,
-                currentMissionId: missionId,
-              }
-            : d,
-        ),
-        activeMissionId: missionId,
-      })),
+      set((state) => {
+        const mission = state.missions.find((m) => m.id === missionId);
+        const startWp = mission?.waypoints?.[0];
+        const hasMultipleWps = (mission?.waypoints?.length ?? 0) > 1;
+
+        return {
+          missions: state.missions.map((m) =>
+            m.id === missionId
+              ? {
+                  ...m,
+                  status: "active" as MissionStatus,
+                  droneId,
+                  startedAt: Date.now(),
+                  currentWaypointIndex: hasMultipleWps ? 1 : 0,
+                }
+              : m,
+          ),
+          drones: state.drones.map((d) =>
+            d.id === droneId
+              ? {
+                  ...d,
+                  status: "flying" as DroneStatus,
+                  currentMissionId: missionId,
+                  ...(startWp
+                    ? {
+                        telemetry: {
+                          ...d.telemetry,
+                          latitude: startWp.latitude,
+                          longitude: startWp.longitude,
+                          altitude: startWp.altitude,
+                          groundSpeed: 15,
+                          timestamp: Date.now(),
+                        },
+                      }
+                    : {}),
+                }
+              : d,
+          ),
+          activeMissionId: missionId,
+        };
+      }),
 
     pauseMission: (missionId) =>
       set((state) => ({

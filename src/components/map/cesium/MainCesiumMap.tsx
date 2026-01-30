@@ -17,6 +17,7 @@ import {
 import { useUIContext } from "@/context/UIContext";
 import { AddLayers } from "@/components/map/cesium/logic/AddLayers";
 import { CesiumRouteLayer } from "@/components/map/cesium/logic/CesiumRouteLayer";
+import { CesiumDroneLayer } from "@/components/map/cesium/logic/CesiumDroneLayer";
 import { useSelectionStore } from "@/context/mapStore";
 import { useCesiumContext } from "@/context/CesiumContext";
 import { clickHandler } from "@/components/map/cesium/logic/clickHandler";
@@ -356,6 +357,7 @@ export default function MainCesiumMap() {
           <>
             <AddLayers viewerRef={mainViewerRef} />
             <CesiumRouteLayer viewerRef={mainViewerRef} />
+            <CesiumDroneLayer viewerRef={mainViewerRef} />
             <BasemapSwitcher
               basemaps={cesiumBasemaps.map((b) => ({
                 id: b.id,

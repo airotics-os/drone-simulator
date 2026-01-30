@@ -1,10 +1,20 @@
 "use client";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useDroneStore } from "@/context/droneStore";
-import { useMapStore } from "@/context/mapStore";
+import { useMapStore, Station } from "@/context/mapStore";
 
 interface StationSelectPopupProps {
   droneId: string;
+}
+
+const THRESHOLD = 0.001; // ~100m
+
+function findStationByCoord(stations: Station[], lat: number, lng: number): Station | undefined {
+  return stations.find(
+    (s) =>
+      Math.abs(s.location.latitude - lat) < THRESHOLD &&
+      Math.abs(s.location.longitude - lng) < THRESHOLD,
+  );
 }
 
 export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
@@ -16,11 +26,38 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   const startMission = useDroneStore((state) => state.startMission);
   const abortMission = useDroneStore((state) => state.abortMission);
   const drones = useDroneStore((state) => state.drones);
+  const missions = useDroneStore((state) => state.missions);
+
+  // Derive default values: explicit route > active mission waypoints > empty
+  const defaults = useMemo(() => {
+    const existing = droneRoutes[droneId];
+    if (existing) {
+      return { start: existing.startStationId as number | "", end: existing.endStationId as number | "" };
+    }
+
+    // Try to infer from the drone's active mission
+    const drone = drones.find((d) => d.id === droneId);
+    if (drone?.currentMissionId) {
+      const mission = missions.find((m) => m.id === drone.currentMissionId);
+      if (mission && mission.waypoints.length >= 2) {
+        const firstWp = mission.waypoints[0];
+        const lastWp = mission.waypoints[mission.waypoints.length - 1];
+        const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
+        const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
+        return {
+          start: (startStation?.id ?? "") as number | "",
+          end: (endStation?.id ?? "") as number | "",
+        };
+      }
+    }
+
+    return { start: "" as number | "", end: "" as number | "" };
+  }, [droneId, droneRoutes, drones, missions, stations]);
+
+  const [startId, setStartId] = useState<number | "">(defaults.start);
+  const [endId, setEndId] = useState<number | "">(defaults.end);
 
   const existing = droneRoutes[droneId];
-  const [startId, setStartId] = useState<number | "">(existing?.startStationId ?? "");
-  const [endId, setEndId] = useState<number | "">(existing?.endStationId ?? "");
-
   const canAssign = startId !== "" && endId !== "" && startId !== endId;
 
   const handleAssign = () => {
@@ -29,6 +66,12 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     const src = stations.find((s) => s.id === startId);
     const dst = stations.find((s) => s.id === endId);
     if (!src || !dst) return;
+
+    // Abort existing mission if any
+    const drone = drones.find((d) => d.id === droneId);
+    if (drone?.currentMissionId) {
+      abortMission(drone.currentMissionId);
+    }
 
     // Save route
     setDroneRoute(droneId, startId as number, endId as number);
@@ -60,7 +103,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       priority: "normal",
     });
 
-    // Get the newly created mission and start it
+    // startMission positions drone at start waypoint and sets index to 1 (end station)
     const allMissions = useDroneStore.getState().missions;
     const newMission = allMissions[allMissions.length - 1];
     if (newMission) {
@@ -69,7 +112,6 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   };
 
   const handleClear = () => {
-    // Abort current mission if the drone has one
     const drone = drones.find((d) => d.id === droneId);
     if (drone?.currentMissionId) {
       abortMission(drone.currentMissionId);

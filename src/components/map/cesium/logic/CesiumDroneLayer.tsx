@@ -1,0 +1,173 @@
+"use client";
+import { MutableRefObject, useEffect, useRef } from "react";
+import {
+  Viewer,
+  Cartesian3,
+  Cartesian2,
+  Color,
+  HeightReference,
+  VerticalOrigin,
+  NearFarScalar,
+} from "cesium";
+import { useDroneStore } from "@/context/droneStore";
+
+const DRONE_STATUS_COLORS: Record<string, string> = {
+  flying: "#22c55e",
+  hovering: "#3b82f6",
+  returning: "#f97316",
+  idle: "#6b7280",
+  charging: "#06b6d4",
+  maintenance: "#a855f7",
+  emergency: "#ef4444",
+  takeoff: "#22c55e",
+  landing: "#eab308",
+  preflight: "#6b7280",
+  offline: "#374151",
+};
+
+function hexToColor(hex: string, alpha = 1.0): Color {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  return new Color(r, g, b, alpha);
+}
+
+function createDroneBillboard(): HTMLCanvasElement {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  // Draw quadcopter shape
+  const cx = size / 2;
+  const cy = size / 2;
+  const armLen = 18;
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+
+  // Arms
+  const angles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+  for (const a of angles) {
+    const ex = cx + Math.cos(a) * armLen;
+    const ey = cy + Math.sin(a) * armLen;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // Rotor
+    ctx.beginPath();
+    ctx.arc(ex, ey, 8, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Body
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+
+  return canvas;
+}
+
+let cachedBillboard: HTMLCanvasElement | null = null;
+function getDroneBillboard() {
+  if (!cachedBillboard) cachedBillboard = createDroneBillboard();
+  return cachedBillboard;
+}
+
+export function CesiumDroneLayer({
+  viewerRef,
+}: {
+  viewerRef: MutableRefObject<Viewer | null>;
+}) {
+  const drones = useDroneStore((state) => state.drones);
+  const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
+  const entityIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed()) return;
+
+    const drone = drones.find((d) => d.id === selectedDroneId);
+
+    // No drone selected — remove existing entity
+    if (!drone) {
+      if (entityIdRef.current) {
+        const entity = viewer.entities.getById(entityIdRef.current);
+        if (entity) viewer.entities.remove(entity);
+        entityIdRef.current = null;
+      }
+      return;
+    }
+
+    const entityId = `fleet-drone-${drone.id}`;
+    const color = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
+    const cesiumColor = hexToColor(color);
+    const position = Cartesian3.fromDegrees(
+      drone.telemetry.longitude,
+      drone.telemetry.latitude,
+      drone.telemetry.altitude + 10,
+    );
+
+    // Same drone — update position
+    if (entityIdRef.current === entityId) {
+      const existing = viewer.entities.getById(entityId);
+      if (existing) {
+        (existing as any).position = position;
+        return;
+      }
+    }
+
+    // Different drone selected — remove old, create new
+    if (entityIdRef.current) {
+      const old = viewer.entities.getById(entityIdRef.current);
+      if (old) viewer.entities.remove(old);
+    }
+
+    viewer.entities.add({
+      id: entityId,
+      position,
+      billboard: {
+        image: getDroneBillboard(),
+        scale: 0.6,
+        verticalOrigin: VerticalOrigin.CENTER,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        color: cesiumColor,
+        scaleByDistance: new NearFarScalar(500, 1.0, 50000, 0.3),
+      },
+      label: {
+        text: drone.name,
+        font: "bold 12px sans-serif",
+        fillColor: Color.WHITE,
+        outlineColor: Color.BLACK,
+        outlineWidth: 2,
+        style: 2, // FILL_AND_OUTLINE
+        pixelOffset: new Cartesian2(0, -30),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        showBackground: true,
+        backgroundColor: Color.BLACK.withAlpha(0.6),
+        scaleByDistance: new NearFarScalar(500, 1.0, 50000, 0.3),
+      },
+    });
+    entityIdRef.current = entityId;
+  }, [drones, selectedDroneId, viewerRef]);
+
+  useEffect(() => {
+    return () => {
+      const viewer = viewerRef.current;
+      if (!viewer || viewer.isDestroyed()) return;
+      if (entityIdRef.current) {
+        const entity = viewer.entities.getById(entityIdRef.current);
+        if (entity) viewer.entities.remove(entity);
+        entityIdRef.current = null;
+      }
+    };
+  }, [viewerRef]);
+
+  return null;
+}

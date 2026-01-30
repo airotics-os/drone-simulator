@@ -80,6 +80,11 @@ function calculateDistance(
   return EARTH_RADIUS * c;
 }
 
+interface SimulationResult {
+  telemetry: Partial<Drone["telemetry"]>;
+  reachedWaypoint?: { missionId: string; waypointIndex: number; isLast: boolean };
+}
+
 // Simulate individual drone
 function simulateDrone(
   drone: Drone,
@@ -90,9 +95,10 @@ function simulateDrone(
   }[],
   deltaTime: number,
   speed: number,
-): Partial<Drone["telemetry"]> {
+): SimulationResult {
   const telemetry = { ...drone.telemetry };
   const adjustedDeltaTime = deltaTime * speed;
+  let reachedWaypoint: SimulationResult["reachedWaypoint"] = undefined;
 
   // Battery drain simulation
   let batteryDrain = 0;
@@ -155,6 +161,22 @@ function simulateDrone(
           telemetry.verticalSpeed =
             Math.sign(altDiff) * Math.min(Math.abs(altDiff) * 0.5, 5);
           telemetry.altitude += telemetry.verticalSpeed * adjustedDeltaTime;
+
+          // Check if drone reached the target waypoint
+          const distToTarget = calculateDistance(
+            telemetry.latitude,
+            telemetry.longitude,
+            targetWp.latitude,
+            targetWp.longitude,
+          );
+          if (distToTarget < 30) {
+            // Within 30m — mark as reached
+            reachedWaypoint = {
+              missionId: mission.id,
+              waypointIndex: wpIndex,
+              isLast: wpIndex >= mission.waypoints.length - 1,
+            };
+          }
 
           // Add slight variations for realism
           telemetry.pitch =
@@ -325,7 +347,7 @@ function simulateDrone(
   }
 
   telemetry.timestamp = Date.now();
-  return telemetry;
+  return { telemetry, reachedWaypoint };
 }
 
 export function useTelemetrySimulation() {
@@ -339,6 +361,8 @@ export function useTelemetrySimulation() {
     simulationSpeed,
     updateDroneTelemetry,
     updateDrone,
+    updateMission,
+    completeMission,
     addAlert,
   } = useDroneStore();
 
@@ -350,13 +374,28 @@ export function useTelemetrySimulation() {
     drones.forEach((drone) => {
       if (drone.status === "offline" || drone.status === "maintenance") return;
 
-      const newTelemetry = simulateDrone(
+      const result = simulateDrone(
         drone,
         missions,
         deltaTime,
         simulationSpeed,
       );
-      updateDroneTelemetry(drone.id, newTelemetry);
+      updateDroneTelemetry(drone.id, result.telemetry);
+
+      // Handle waypoint arrival
+      if (result.reachedWaypoint) {
+        const { missionId, waypointIndex, isLast } = result.reachedWaypoint;
+        if (isLast) {
+          // Drone reached final waypoint — complete mission, set to hovering
+          completeMission(missionId);
+          updateDrone(drone.id, { status: "hovering" as DroneStatus });
+        } else {
+          // Advance to next waypoint
+          updateMission(missionId, { currentWaypointIndex: waypointIndex + 1 });
+        }
+      }
+
+      const newTelemetry = result.telemetry;
 
       // Check for low battery alert
       if (
@@ -407,6 +446,8 @@ export function useTelemetrySimulation() {
     simulationSpeed,
     updateDroneTelemetry,
     updateDrone,
+    updateMission,
+    completeMission,
     addAlert,
   ]);
 
