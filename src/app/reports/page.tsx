@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useState } from "react";
 import {
   TrendingUp,
@@ -15,100 +16,171 @@ import {
   Plane,
   Package,
 } from "lucide-react";
+import { useDroneStore } from "@/context/droneStore";
 
 export default function ReportsPage() {
   const [timeRange, setTimeRange] = useState("7d");
-  const [reportType, setReportType] = useState("overview");
 
-  // Mock analytics data
-  const analytics = {
-    totalDeliveries: 1247,
-    successfulDeliveries: 1228,
-    failedDeliveries: 19,
-    averageDeliveryTime: 18.5,
-    totalFlightHours: 2456,
-    activeFleet: 25,
-    totalDistance: 15678,
-    successRate: 98.5,
+  const drones = useDroneStore((state) => state.drones);
+  const missions = useDroneStore((state) => state.missions);
+  const alerts = useDroneStore((state) => state.alerts);
+
+  const analytics = useMemo(() => {
+    const totalMissions = missions.length;
+    const completedMissions = missions.filter((m) => m.status === "completed").length;
+    const failedMissions = missions.filter((m) => m.status === "failed" || m.status === "aborted").length;
+    const activeMissions = missions.filter((m) => m.status === "active").length;
+    const successRate = totalMissions > 0 ? (completedMissions / totalMissions) * 100 : 0;
+
+    const totalFlightHours = drones.reduce((sum, d) => sum + (d.totalFlightTime || 0), 0);
+    const totalFlights = drones.reduce((sum, d) => sum + (d.totalFlights || 0), 0);
+    const activeFleet = drones.filter((d) =>
+      ["flying", "hovering", "takeoff", "landing", "returning"].includes(d.status),
+    ).length;
+
+    const avgBattery = drones.length > 0
+      ? drones.reduce((sum, d) => sum + d.telemetry.batteryPercent, 0) / drones.length
+      : 0;
+    const avgSignal = drones.length > 0
+      ? drones.reduce((sum, d) => sum + d.telemetry.signalStrength, 0) / drones.length
+      : 0;
+
+    // Average delivery time from completed missions (in minutes)
+    const completedWithTime = missions.filter(
+      (m) => m.status === "completed" && m.startedAt && m.completedAt,
+    );
+    const avgDeliveryTime = completedWithTime.length > 0
+      ? completedWithTime.reduce((sum, m) => sum + ((m.completedAt! - m.startedAt!) / 60000), 0) / completedWithTime.length
+      : 0;
+
+    // Total distance from mission estimates
+    const totalDistance = missions.reduce((sum, m) => sum + (m.estimatedDistance || 0), 0) / 1000; // km
+
+    return {
+      totalMissions,
+      completedMissions,
+      failedMissions,
+      activeMissions,
+      successRate,
+      totalFlightHours,
+      totalFlights,
+      activeFleet,
+      avgBattery,
+      avgSignal,
+      avgDeliveryTime,
+      totalDistance,
+    };
+  }, [drones, missions]);
+
+  // Top performers: drones sorted by totalFlights
+  const topPerformers = useMemo(() => {
+    return [...drones]
+      .sort((a, b) => (b.totalFlights || 0) - (a.totalFlights || 0))
+      .slice(0, 4)
+      .map((d) => ({
+        droneId: d.name,
+        flights: d.totalFlights || 0,
+        flightHours: d.totalFlightTime || 0,
+        battery: d.telemetry.batteryPercent,
+        health: d.health.overall,
+        status: d.status,
+      }));
+  }, [drones]);
+
+  // Mission breakdown by type
+  const missionsByType = useMemo(() => {
+    const types: Record<string, number> = {};
+    missions.forEach((m) => {
+      types[m.type] = (types[m.type] || 0) + 1;
+    });
+    const total = missions.length || 1;
+    return Object.entries(types)
+      .map(([type, count]) => ({
+        type: type.charAt(0).toUpperCase() + type.slice(1),
+        count,
+        percentage: (count / total) * 100,
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [missions]);
+
+  // Mission breakdown by status
+  const missionsByStatus = useMemo(() => {
+    const statuses: Record<string, number> = {};
+    missions.forEach((m) => {
+      statuses[m.status] = (statuses[m.status] || 0) + 1;
+    });
+    return statuses;
+  }, [missions]);
+
+  // Drone status distribution
+  const droneStatusDist = useMemo(() => {
+    const dist: Record<string, number> = {};
+    drones.forEach((d) => {
+      dist[d.status] = (dist[d.status] || 0) + 1;
+    });
+    return Object.entries(dist)
+      .map(([status, count]) => ({
+        status: status.charAt(0).toUpperCase() + status.slice(1),
+        count,
+        percentage: drones.length > 0 ? (count / drones.length) * 100 : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [drones]);
+
+  // Performance metrics from live data
+  const performanceMetrics = useMemo(() => {
+    const fleetUtilization = drones.length > 0
+      ? (analytics.activeFleet / drones.length) * 100
+      : 0;
+
+    return [
+      {
+        metric: "Fleet Utilization",
+        value: `${fleetUtilization.toFixed(1)}%`,
+        description: `${analytics.activeFleet} of ${drones.length} drones active`,
+        trend: fleetUtilization > 50 ? "up" : "down",
+      },
+      {
+        metric: "Avg Battery Level",
+        value: `${analytics.avgBattery.toFixed(1)}%`,
+        description: "Fleet average battery percentage",
+        trend: analytics.avgBattery > 50 ? "up" : "down",
+      },
+      {
+        metric: "Avg Signal Strength",
+        value: `${analytics.avgSignal.toFixed(1)}%`,
+        description: "Fleet average signal quality",
+        trend: analytics.avgSignal > 70 ? "up" : "down",
+      },
+      {
+        metric: "Active Alerts",
+        value: `${alerts.filter((a) => !a.acknowledged).length}`,
+        description: `${alerts.length} total alerts recorded`,
+        trend: alerts.filter((a) => !a.acknowledged).length === 0 ? "up" : "down",
+      },
+    ];
+  }, [drones, analytics, alerts]);
+
+  const statusColors: Record<string, string> = {
+    Planned: "bg-gray-500",
+    Queued: "bg-blue-400",
+    Active: "bg-green-500",
+    Paused: "bg-yellow-500",
+    Completed: "bg-green-600",
+    Aborted: "bg-orange-500",
+    Failed: "bg-red-500",
+    Flying: "bg-green-500",
+    Hovering: "bg-blue-500",
+    Idle: "bg-gray-400",
+    Charging: "bg-purple-500",
+    Maintenance: "bg-red-400",
+    Offline: "bg-gray-600",
+    Takeoff: "bg-cyan-500",
+    Landing: "bg-yellow-400",
+    Returning: "bg-orange-400",
+    Preflight: "bg-cyan-400",
+    Emergency: "bg-red-600",
   };
-
-  const deliveryTrends = [
-    { date: "Nov 14", deliveries: 45, success: 44, failed: 1 },
-    { date: "Nov 15", deliveries: 52, success: 51, failed: 1 },
-    { date: "Nov 16", deliveries: 48, success: 47, failed: 1 },
-    { date: "Nov 17", deliveries: 61, success: 59, failed: 2 },
-    { date: "Nov 18", deliveries: 58, success: 57, failed: 1 },
-    { date: "Nov 19", deliveries: 55, success: 54, failed: 1 },
-    { date: "Nov 20", deliveries: 47, success: 46, failed: 1 },
-  ];
-
-  const topPerformers = [
-    {
-      droneId: "Alpha-01",
-      deliveries: 124,
-      successRate: 99.2,
-      flightHours: 245,
-    },
-    {
-      droneId: "Beta-03",
-      deliveries: 158,
-      successRate: 99.4,
-      flightHours: 312,
-    },
-    {
-      droneId: "Gamma-05",
-      deliveries: 98,
-      successRate: 98.0,
-      flightHours: 189,
-    },
-    {
-      droneId: "Delta-02",
-      deliveries: 142,
-      successRate: 97.9,
-      flightHours: 278,
-    },
-  ];
-
-  const deliveryByZone = [
-    { zone: "Zone A", deliveries: 342, percentage: 27.4 },
-    { zone: "Zone B", deliveries: 298, percentage: 23.9 },
-    { zone: "Zone C", deliveries: 256, percentage: 20.5 },
-    { zone: "Zone D", deliveries: 214, percentage: 17.2 },
-    { zone: "Zone E", deliveries: 137, percentage: 11.0 },
-  ];
-
-  const performanceMetrics = [
-    {
-      metric: "On-Time Delivery",
-      value: "96.8%",
-      change: "+2.4%",
-      trend: "up",
-      description: "Deliveries completed within ETA",
-    },
-    {
-      metric: "Average Response Time",
-      value: "3.2 min",
-      change: "-0.8 min",
-      trend: "up",
-      description: "Time from order to drone dispatch",
-    },
-    {
-      metric: "Fleet Utilization",
-      value: "78.5%",
-      change: "+5.2%",
-      trend: "up",
-      description: "Active fleet usage rate",
-    },
-    {
-      metric: "Battery Efficiency",
-      value: "92.3%",
-      change: "+1.1%",
-      trend: "up",
-      description: "Average battery usage optimization",
-    },
-  ];
-
-  const maxDeliveries = Math.max(...deliveryTrends.map((d) => d.deliveries));
 
   return (
     <div className="min-h-screen bg-background p-6 space-y-8">
@@ -119,7 +191,7 @@ export default function ReportsPage() {
             Analytics & Reports
           </h1>
           <p className="text-muted-foreground">
-            Performance insights and delivery analytics
+            Live performance insights from fleet data
           </p>
         </div>
         <div className="flex gap-3">
@@ -134,29 +206,6 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* Time Range Selector */}
-      <div className="mb-6 flex gap-2">
-        {["24h", "7d", "30d", "90d"].map((range) => (
-          <button
-            key={range}
-            onClick={() => setTimeRange(range)}
-            className={`px-4 py-2 rounded-lg font-medium transition-all ${
-              timeRange === range
-                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/50"
-                : "bg-card text-muted-foreground hover:bg-accent"
-            }`}
-          >
-            {range === "24h"
-              ? "24 Hours"
-              : range === "7d"
-                ? "7 Days"
-                : range === "30d"
-                  ? "30 Days"
-                  : "90 Days"}
-          </button>
-        ))}
-      </div>
-
       {/* Key Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <div className="bg-card rounded-xl p-6 border border-primary/20 shadow-sm">
@@ -164,14 +213,18 @@ export default function ReportsPage() {
             <div className="bg-primary/20 p-3 rounded-lg">
               <Package className="w-6 h-6 text-primary" />
             </div>
-            <TrendingUp className="w-5 h-5 text-green-500" />
+            {analytics.totalMissions > 0 ? (
+              <TrendingUp className="w-5 h-5 text-green-500" />
+            ) : (
+              <TrendingDown className="w-5 h-5 text-muted-foreground" />
+            )}
           </div>
           <div className="text-3xl font-bold text-foreground mb-1">
-            {analytics.totalDeliveries}
+            {analytics.totalMissions}
           </div>
-          <div className="text-sm text-muted-foreground">Total Deliveries</div>
-          <div className="mt-3 text-xs text-green-500">
-            +12% from last period
+          <div className="text-sm text-muted-foreground">Total Missions</div>
+          <div className="mt-3 text-xs text-muted-foreground">
+            {analytics.activeMissions} active now
           </div>
         </div>
 
@@ -180,13 +233,19 @@ export default function ReportsPage() {
             <div className="bg-green-500/20 p-3 rounded-lg">
               <CheckCircle className="w-6 h-6 text-green-500" />
             </div>
-            <TrendingUp className="w-5 h-5 text-green-500" />
+            {analytics.successRate > 80 ? (
+              <TrendingUp className="w-5 h-5 text-green-500" />
+            ) : (
+              <TrendingDown className="w-5 h-5 text-red-500" />
+            )}
           </div>
           <div className="text-3xl font-bold text-foreground mb-1">
-            {analytics.successRate}%
+            {analytics.successRate.toFixed(1)}%
           </div>
           <div className="text-sm text-muted-foreground">Success Rate</div>
-          <div className="mt-3 text-xs text-green-500">+1.2% improvement</div>
+          <div className="mt-3 text-xs text-muted-foreground">
+            {analytics.completedMissions} completed / {analytics.failedMissions} failed
+          </div>
         </div>
 
         <div className="bg-card rounded-xl p-6 border border-purple-500/20 shadow-sm">
@@ -197,10 +256,12 @@ export default function ReportsPage() {
             <TrendingDown className="w-5 h-5 text-green-500" />
           </div>
           <div className="text-3xl font-bold text-foreground mb-1">
-            {analytics.averageDeliveryTime}m
+            {analytics.avgDeliveryTime > 0 ? `${analytics.avgDeliveryTime.toFixed(1)}m` : "N/A"}
           </div>
-          <div className="text-sm text-muted-foreground">Avg Delivery Time</div>
-          <div className="mt-3 text-xs text-green-500">2.1m faster</div>
+          <div className="text-sm text-muted-foreground">Avg Mission Time</div>
+          <div className="mt-3 text-xs text-muted-foreground">
+            From started to completed
+          </div>
         </div>
 
         <div className="bg-card rounded-xl p-6 border border-orange-500/20 shadow-sm">
@@ -211,113 +272,103 @@ export default function ReportsPage() {
             <TrendingUp className="w-5 h-5 text-green-500" />
           </div>
           <div className="text-3xl font-bold text-foreground mb-1">
-            {analytics.totalFlightHours}
+            {analytics.totalFlightHours.toFixed(1)}
           </div>
           <div className="text-sm text-muted-foreground">
             Total Flight Hours
           </div>
-          <div className="mt-3 text-xs text-green-500">+156h this period</div>
+          <div className="mt-3 text-xs text-muted-foreground">
+            {analytics.totalFlights} total flights
+          </div>
         </div>
       </div>
 
       {/* Main Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        {/* Delivery Trends Chart */}
+        {/* Mission Status Breakdown */}
         <div className="lg:col-span-2 bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-primary" />
-              Delivery Trends
+              Mission Status Breakdown
             </h2>
           </div>
           <div className="p-6">
-            <div className="h-64 flex items-end justify-between gap-2">
-              {deliveryTrends.map((day, idx) => (
-                <div
-                  key={idx}
-                  className="flex-1 flex flex-col items-center gap-2"
-                >
-                  <div className="w-full flex flex-col gap-1">
-                    {/* Success bar */}
-                    <div
-                      className="w-full bg-green-500 rounded-t-lg transition-all hover:opacity-80 cursor-pointer relative group"
-                      style={{
-                        height: `${(day.success / maxDeliveries) * 200}px`,
-                      }}
-                    >
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-popover px-2 py-1 rounded text-xs text-popover-foreground opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-md">
-                        {day.success} success
+            {missions.length === 0 ? (
+              <div className="h-64 flex items-center justify-center text-muted-foreground">
+                No missions recorded yet
+              </div>
+            ) : (
+              <div className="h-64 flex items-end justify-between gap-3">
+                {Object.entries(missionsByStatus).map(([status, count], idx) => {
+                  const maxCount = Math.max(...Object.values(missionsByStatus));
+                  const label = status.charAt(0).toUpperCase() + status.slice(1);
+                  const color = statusColors[label] || "bg-gray-500";
+                  return (
+                    <div key={idx} className="flex-1 flex flex-col items-center gap-2">
+                      <div className="w-full flex flex-col items-center">
+                        <div className="text-sm font-bold text-foreground mb-1">{count}</div>
+                        <div
+                          className={`w-full ${color} rounded-t-lg transition-all hover:opacity-80 cursor-pointer`}
+                          style={{ height: `${(count / maxCount) * 200}px`, minHeight: "8px" }}
+                        />
                       </div>
+                      <div className="text-xs text-muted-foreground mt-2 text-center">{label}</div>
                     </div>
-                    {/* Failed bar */}
-                    {day.failed > 0 && (
-                      <div
-                        className="w-full bg-destructive transition-all hover:opacity-80 cursor-pointer"
-                        style={{
-                          height: `${(day.failed / maxDeliveries) * 200}px`,
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-2">
-                    {day.date}
-                  </div>
-                  <div className="text-sm font-bold text-foreground">
-                    {day.deliveries}
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Delivery by Zone */}
+        {/* Mission by Type */}
         <div className="bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
               <PieChart className="w-5 h-5 text-orange-500" />
-              By Zone
+              By Type
             </h2>
           </div>
           <div className="p-6">
-            <div className="space-y-3">
-              {deliveryByZone.map((zone, idx) => (
-                <div key={idx}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm text-foreground font-semibold">
-                      {zone.zone}
-                    </span>
-                    <span className="text-sm text-muted-foreground">
-                      {zone.deliveries}
-                    </span>
+            {missionsByType.length === 0 ? (
+              <div className="py-8 text-center text-muted-foreground text-sm">No data</div>
+            ) : (
+              <div className="space-y-3">
+                {missionsByType.map((item, idx) => (
+                  <div key={idx}>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-sm text-foreground font-semibold">{item.type}</span>
+                      <span className="text-sm text-muted-foreground">{item.count}</span>
+                    </div>
+                    <div className="h-3 bg-secondary rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all ${
+                          idx === 0
+                            ? "bg-primary"
+                            : idx === 1
+                              ? "bg-blue-500"
+                              : idx === 2
+                                ? "bg-purple-500"
+                                : idx === 3
+                                  ? "bg-orange-500"
+                                  : "bg-green-500"
+                        }`}
+                        style={{ width: `${item.percentage}%` }}
+                      />
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {item.percentage.toFixed(1)}%
+                    </div>
                   </div>
-                  <div className="h-3 bg-secondary rounded-full overflow-hidden">
-                    <div
-                      className={`h-full transition-all ${
-                        idx === 0
-                          ? "bg-primary"
-                          : idx === 1
-                            ? "bg-blue-500"
-                            : idx === 2
-                              ? "bg-purple-500"
-                              : idx === 3
-                                ? "bg-orange-500"
-                                : "bg-green-500"
-                      }`}
-                      style={{ width: `${zone.percentage}%` }}
-                    />
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {zone.percentage}%
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Performance Metrics */}
+      {/* Performance Metrics + Drone Status */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <div className="bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
@@ -339,9 +390,7 @@ export default function ReportsPage() {
                       </span>
                       <div
                         className={`flex items-center gap-1 text-xs font-semibold ${
-                          metric.trend === "up"
-                            ? "text-green-500"
-                            : "text-destructive"
+                          metric.trend === "up" ? "text-green-500" : "text-destructive"
                         }`}
                       >
                         {metric.trend === "up" ? (
@@ -349,7 +398,6 @@ export default function ReportsPage() {
                         ) : (
                           <TrendingDown className="w-3 h-3" />
                         )}
-                        {metric.change}
                       </div>
                     </div>
                   </div>
@@ -362,62 +410,67 @@ export default function ReportsPage() {
           </div>
         </div>
 
-        {/* Top Performers */}
+        {/* Top Performers / Fleet Overview */}
         <div className="bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground">
-              Top Performers
+              Fleet Overview
             </h2>
           </div>
           <div className="p-6">
-            <div className="space-y-3">
-              {topPerformers.map((drone, idx) => (
-                <div
-                  key={idx}
-                  className="bg-muted/30 rounded-lg p-4 border border-border"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
+            {topPerformers.length === 0 ? (
+              <div className="py-8 text-center text-muted-foreground text-sm">No drones</div>
+            ) : (
+              <div className="space-y-3">
+                {topPerformers.map((drone, idx) => (
+                  <div key={idx} className="bg-muted/30 rounded-lg p-4 border border-border">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-white ${
+                            idx === 0
+                              ? "bg-yellow-500"
+                              : idx === 1
+                                ? "bg-muted-foreground"
+                                : idx === 2
+                                  ? "bg-orange-600"
+                                  : "bg-secondary-foreground"
+                          }`}
+                        >
+                          #{idx + 1}
+                        </div>
+                        <div>
+                          <div className="text-sm font-bold text-foreground">
+                            {drone.droneId}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {drone.flights} flights &middot; {drone.flightHours.toFixed(1)}h
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className={`text-lg font-bold ${drone.battery > 50 ? "text-green-500" : drone.battery > 20 ? "text-yellow-500" : "text-red-500"}`}>
+                          {drone.battery.toFixed(1)}%
+                        </div>
+                        <div className="text-xs text-muted-foreground">Battery</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="text-muted-foreground">Health: {drone.health}%</span>
+                      <span className={`px-2 py-0.5 rounded font-bold uppercase ${statusColors[drone.status.charAt(0).toUpperCase() + drone.status.slice(1)] || "bg-gray-500"} text-white`}>
+                        {drone.status}
+                      </span>
+                    </div>
+                    <div className="h-2 bg-secondary rounded-full overflow-hidden">
                       <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-white ${
-                          idx === 0
-                            ? "bg-yellow-500"
-                            : idx === 1
-                              ? "bg-muted-foreground"
-                              : idx === 2
-                                ? "bg-orange-600"
-                                : "bg-secondary-foreground"
-                        }`}
-                      >
-                        #{idx + 1}
-                      </div>
-                      <div>
-                        <div className="text-sm font-bold text-foreground">
-                          {drone.droneId}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {drone.deliveries} deliveries
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-lg font-bold text-green-500">
-                        {drone.successRate}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        Success
-                      </div>
+                        className="h-full bg-green-500"
+                        style={{ width: `${drone.health}%` }}
+                      />
                     </div>
                   </div>
-                  <div className="h-2 bg-secondary rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-green-500"
-                      style={{ width: `${drone.successRate}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -427,40 +480,61 @@ export default function ReportsPage() {
         <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <CheckCircle className="w-6 h-6 text-green-500" />
-            <h3 className="text-lg font-bold text-foreground">Successful</h3>
+            <h3 className="text-lg font-bold text-foreground">Completed</h3>
           </div>
           <div className="text-3xl font-bold text-green-500 mb-2">
-            {analytics.successfulDeliveries}
+            {analytics.completedMissions}
           </div>
           <div className="text-sm text-muted-foreground">
-            Completed deliveries
+            Completed missions
           </div>
         </div>
 
         <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <XCircle className="w-6 h-6 text-destructive" />
-            <h3 className="text-lg font-bold text-foreground">Failed</h3>
+            <h3 className="text-lg font-bold text-foreground">Failed / Aborted</h3>
           </div>
           <div className="text-3xl font-bold text-destructive mb-2">
-            {analytics.failedDeliveries}
+            {analytics.failedMissions}
           </div>
-          <div className="text-sm text-muted-foreground">Failed attempts</div>
+          <div className="text-sm text-muted-foreground">Failed or aborted missions</div>
         </div>
 
         <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <Calendar className="w-6 h-6 text-purple-500" />
-            <h3 className="text-lg font-bold text-foreground">Distance</h3>
+            <h3 className="text-lg font-bold text-foreground">Fleet Size</h3>
           </div>
           <div className="text-3xl font-bold text-purple-500 mb-2">
-            {analytics.totalDistance.toLocaleString()}km
+            {drones.length}
           </div>
           <div className="text-sm text-muted-foreground">
-            Total distance covered
+            {analytics.activeFleet} currently active
           </div>
         </div>
       </div>
+
+      {/* Drone Status Distribution */}
+      {droneStatusDist.length > 0 && (
+        <div className="bg-card rounded-xl border border-border shadow-sm">
+          <div className="p-6 border-b border-border">
+            <h2 className="text-xl font-bold text-foreground">Drone Status Distribution</h2>
+          </div>
+          <div className="p-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              {droneStatusDist.map((item, idx) => (
+                <div key={idx} className="bg-muted/30 rounded-lg p-4 text-center">
+                  <div className={`w-3 h-3 rounded-full mx-auto mb-2 ${statusColors[item.status] || "bg-gray-500"}`} />
+                  <div className="text-lg font-bold text-foreground">{item.count}</div>
+                  <div className="text-xs text-muted-foreground">{item.status}</div>
+                  <div className="text-[10px] text-muted-foreground">{item.percentage.toFixed(1)}%</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
