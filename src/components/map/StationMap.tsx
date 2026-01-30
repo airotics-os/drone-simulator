@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Station } from "@/context/mapStore";
 import type { Drone } from "@/context/droneStore";
+import { mapLibreStyles } from "@/config/basemaps";
+import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 
 interface StationMapProps {
   stations: Station[];
@@ -239,6 +241,15 @@ export default function StationMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
   const droneMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const [activeBasemap, setActiveBasemap] = useState("dark-matter");
+
+  const handleBasemapChange = useCallback((basemapId: string) => {
+    const style = mapLibreStyles.find((s) => s.id === basemapId);
+    if (style && mapRef.current) {
+      mapRef.current.setStyle(style.styleUrl);
+      setActiveBasemap(basemapId);
+    }
+  }, []);
 
   // Initialize map once
   useEffect(() => {
@@ -430,6 +441,16 @@ export default function StationMap({
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={containerRef} className="w-full h-full" />
+      <BasemapSwitcher
+        basemaps={mapLibreStyles.map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+        }))}
+        activeBasemap={activeBasemap}
+        onBasemapChange={handleBasemapChange}
+        position="bottom-right"
+      />
       {drawMode && (
         <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           Click on the map to place a station
