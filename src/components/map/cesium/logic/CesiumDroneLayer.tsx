@@ -8,6 +8,9 @@ import {
   HeightReference,
   VerticalOrigin,
   NearFarScalar,
+  HeadingPitchRange,
+  Math as CesiumMath,
+  Matrix4,
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
 
@@ -150,9 +153,14 @@ export function CesiumDroneLayer({
     };
   }, [selectedDroneId, viewerRef]);
 
-  // Update position via store subscription (no React re-render)
+  // Update position via store subscription + camera follow when tracking
   useEffect(() => {
     if (!selectedDroneId) return;
+
+    let prevLat = 0;
+    let prevLng = 0;
+    let lastCameraUpdate = 0;
+    let isFollowing = false;
 
     const unsub = useDroneStore.subscribe((state) => {
       const viewer = viewerRef.current;
@@ -160,17 +168,60 @@ export function CesiumDroneLayer({
       const drone = state.drones.find((d) => d.id === selectedDroneId);
       if (!drone) return;
 
+      const { longitude, latitude, altitude } = drone.telemetry;
+      const dronePos = Cartesian3.fromDegrees(longitude, latitude, altitude + 10);
+
+      // Update entity position
       const entity = viewer.entities.getById(entityIdRef.current);
       if (entity) {
-        (entity as any).position = Cartesian3.fromDegrees(
-          drone.telemetry.longitude,
-          drone.telemetry.latitude,
-          drone.telemetry.altitude + 10,
+        (entity as any).position = dronePos;
+      }
+
+      // Camera follow when drone is being tracked
+      if (drone.isTracking) {
+        const now = Date.now();
+        if (now - lastCameraUpdate < 300) return;
+        lastCameraUpdate = now;
+        isFollowing = true;
+
+        // Heading from movement direction
+        const dLat = latitude - prevLat;
+        const dLng = longitude - prevLng;
+        const hasPrev = prevLat !== 0 || prevLng !== 0;
+        const hasMoved = Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
+        const heading = hasPrev && hasMoved
+          ? CesiumMath.toRadians(90 - (Math.atan2(dLat, dLng) * 180) / Math.PI)
+          : viewer.camera.heading;
+
+        prevLat = latitude;
+        prevLng = longitude;
+
+        // Zoom distance scales with altitude: close at low alt, far at high alt
+        const altFactor = Math.min(1, Math.max(0, altitude / 60));
+        const distance = 80 + 320 * altFactor; // 80m–400m
+        const pitchDeg = -20 - 15 * (1 - altFactor); // -35° near ground, -20° at cruise
+
+        viewer.camera.lookAt(
+          dronePos,
+          new HeadingPitchRange(heading, CesiumMath.toRadians(pitchDeg), distance),
         );
+      } else if (isFollowing) {
+        // Tracking just stopped — unlock camera
+        isFollowing = false;
+        prevLat = 0;
+        prevLng = 0;
+        try { viewer.camera.lookAtTransform(Matrix4.IDENTITY); } catch {}
       }
     });
 
-    return unsub;
+    return () => {
+      unsub();
+      // Unlock camera on cleanup
+      const viewer = viewerRef.current;
+      if (viewer && !viewer.isDestroyed()) {
+        try { viewer.camera.lookAtTransform(Matrix4.IDENTITY); } catch {}
+      }
+    };
   }, [selectedDroneId, viewerRef]);
 
   return null;

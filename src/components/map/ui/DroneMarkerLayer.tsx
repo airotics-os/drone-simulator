@@ -158,19 +158,41 @@ export function DroneMarkerLayer() {
     };
   }, [selectedDroneId, mainMapRef]);
 
-  // Update position on every telemetry tick via store subscription (no React re-render)
+  // Update position + camera follow via store subscription (no React re-render)
   useEffect(() => {
     if (!selectedDroneId) return;
 
+    let lastCameraUpdate = 0;
+
     const unsub = useDroneStore.subscribe((state) => {
+      const map = mainMapRef.current;
       const drone = state.drones.find((d) => d.id === selectedDroneId);
       if (!drone || !markerRef.current) return;
-      markerRef.current.setLngLat([drone.telemetry.longitude, drone.telemetry.latitude]);
+
+      const lngLat: [number, number] = [drone.telemetry.longitude, drone.telemetry.latitude];
+      markerRef.current.setLngLat(lngLat);
       updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
+
+      // Pan map to follow drone when tracking (throttle 300ms)
+      if (drone.isTracking && map) {
+        const now = Date.now();
+        if (now - lastCameraUpdate < 300) return;
+        lastCameraUpdate = now;
+
+        // Zoom based on altitude: closer when low, further when high
+        const altFactor = Math.min(1, Math.max(0, drone.telemetry.altitude / 60));
+        const zoom = 17 - 3 * altFactor; // 17 near ground → 14 at cruise
+
+        map.easeTo({
+          center: lngLat,
+          zoom,
+          duration: 300,
+        });
+      }
     });
 
     return unsub;
-  }, [selectedDroneId]);
+  }, [selectedDroneId, mainMapRef]);
 
   return null;
 }
