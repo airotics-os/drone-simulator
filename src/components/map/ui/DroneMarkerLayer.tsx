@@ -119,57 +119,34 @@ function ensureDronePulseCSS() {
 
 export function DroneMarkerLayer() {
   const { mainMapRef } = useMapLibreContext();
-  const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const prevDroneIdRef = useRef<string | null>(null);
 
+  // Create/destroy marker only when selectedDroneId changes
   useEffect(() => {
     const map = mainMapRef.current;
     if (!map) return;
 
     ensureDronePulseCSS();
 
-    const drone = drones.find((d) => d.id === selectedDroneId);
-
-    // If no drone selected or drone not found, remove existing marker
-    if (!drone) {
-      if (markerRef.current) {
-        markerRef.current.remove();
-        markerRef.current = null;
-        prevDroneIdRef.current = null;
-      }
-      return;
-    }
-
-    const color = getDroneColor(drone.status);
-
-    // If same drone, just update position and color
-    if (markerRef.current && prevDroneIdRef.current === drone.id) {
-      markerRef.current.setLngLat([drone.telemetry.longitude, drone.telemetry.latitude]);
-      updateDroneMarkerEl(markerRef.current.getElement(), color, drone.status);
-      return;
-    }
-
-    // Different drone selected — recreate marker
+    // Remove old marker
     if (markerRef.current) {
       markerRef.current.remove();
       markerRef.current = null;
+      prevDroneIdRef.current = null;
     }
 
+    if (!selectedDroneId) return;
+
+    const drone = useDroneStore.getState().drones.find((d) => d.id === selectedDroneId);
+    if (!drone) return;
+
+    const color = getDroneColor(drone.status);
     const el = createDroneMarkerEl(color, drone.name, drone.status);
     markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
       .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
-      .setPopup(
-        new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
-          `<div style="color:#000;font-weight:600;font-size:13px">${drone.name}</div>
-           <div style="color:#666;font-size:11px">${drone.model}</div>
-           <div style="color:#666;font-size:11px">Alt: ${drone.telemetry.altitude.toFixed(0)}m · ${drone.telemetry.groundSpeed.toFixed(1)}m/s</div>
-           <div style="color:#666;font-size:11px">Battery: ${drone.telemetry.batteryPercent.toFixed(0)}%</div>`
-        )
-      )
       .addTo(map);
-
     prevDroneIdRef.current = drone.id;
 
     return () => {
@@ -179,7 +156,21 @@ export function DroneMarkerLayer() {
         prevDroneIdRef.current = null;
       }
     };
-  }, [drones, selectedDroneId, mainMapRef]);
+  }, [selectedDroneId, mainMapRef]);
+
+  // Update position on every telemetry tick via store subscription (no React re-render)
+  useEffect(() => {
+    if (!selectedDroneId) return;
+
+    const unsub = useDroneStore.subscribe((state) => {
+      const drone = state.drones.find((d) => d.id === selectedDroneId);
+      if (!drone || !markerRef.current) return;
+      markerRef.current.setLngLat([drone.telemetry.longitude, drone.telemetry.latitude]);
+      updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
+    });
+
+    return unsub;
+  }, [selectedDroneId]);
 
   return null;
 }

@@ -636,8 +636,8 @@ const initialAlerts: Alert[] = [
 ];
 
 export const useDroneStore = create<DroneStore>()(
-  persist(
-  subscribeWithSelector((set, get) => ({
+  subscribeWithSelector(
+  persist((set, get) => ({
     // Initial state
     drones: initialDrones,
     selectedDroneId: null,
@@ -716,11 +716,18 @@ export const useDroneStore = create<DroneStore>()(
       }),
 
     toggleDroneTracking: (id) =>
-      set((state) => ({
-        drones: state.drones.map((d) =>
-          d.id === id ? { ...d, isTracking: !d.isTracking } : d,
-        ),
-      })),
+      set((state) => {
+        const drone = state.drones.find((d) => d.id === id);
+        const willTrack = drone ? !drone.isTracking : false;
+        // Start simulation if any drone is being tracked
+        const anyTracking = willTrack || state.drones.some((d) => d.id !== id && d.isTracking);
+        return {
+          drones: state.drones.map((d) =>
+            d.id === id ? { ...d, isTracking: !d.isTracking } : d,
+          ),
+          isSimulationRunning: anyTracking,
+        };
+      }),
 
     // Mission actions
     addMission: (mission) =>
@@ -923,7 +930,7 @@ export const useDroneStore = create<DroneStore>()(
     startSimulation: () => set({ isSimulationRunning: true }),
     stopSimulation: () => set({ isSimulationRunning: false }),
     setSimulationSpeed: (speed) => set({ simulationSpeed: speed }),
-  })),
+  }),
   {
     name: "drone-store",
     partialize: (state) => ({
@@ -931,7 +938,7 @@ export const useDroneStore = create<DroneStore>()(
       missions: state.missions,
     }),
   },
-  ),
+  )),
 );
 
 // Selector hooks for performance

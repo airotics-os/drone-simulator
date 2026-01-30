@@ -32,8 +32,7 @@ function findStationByCoord(
 }
 
 interface RouteInfo {
-  startCoord: [number, number];
-  endCoord: [number, number];
+  coordinates: [number, number][]; // [lng, lat]
   startLabel: string;
   endLabel: string;
 }
@@ -45,8 +44,15 @@ export function CesiumRouteLayer({
 }) {
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const drones = useDroneStore((state) => state.drones);
-  const missions = useDroneStore((state) => state.missions);
+  const currentMissionId = useDroneStore((state) => {
+    const drone = state.drones.find((d) => d.id === state.selectedDroneId);
+    return drone?.currentMissionId ?? null;
+  });
+  const missionWaypoints = useDroneStore((state) => {
+    if (!currentMissionId) return null;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.waypoints ?? null;
+  });
   const stations = useMapStore((state) => state.station);
   const entitiesRef = useRef<Entity[]>([]);
 
@@ -55,46 +61,38 @@ export function CesiumRouteLayer({
 
     if (!selectedDroneId) return routes;
 
-    const explicitRoute = droneRoutes[selectedDroneId];
-    if (explicitRoute) {
-      const start = stations.find((s) => s.id === explicitRoute.startStationId);
-      const end = stations.find((s) => s.id === explicitRoute.endStationId);
-      if (start && end) {
-        routes[selectedDroneId] = {
-          startCoord: [start.location.longitude, start.location.latitude],
-          endCoord: [end.location.longitude, end.location.latitude],
-          startLabel: start.name,
-          endLabel: end.name,
-        };
-      }
-    }
+    if (missionWaypoints && missionWaypoints.length >= 2) {
+      const coords: [number, number][] = missionWaypoints.map((wp) => [wp.longitude, wp.latitude]);
+      const firstWp = missionWaypoints[0];
+      const lastWp = missionWaypoints[missionWaypoints.length - 1];
+      const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
+      const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
 
-    if (!routes[selectedDroneId]) {
-      const drone = drones.find((d) => d.id === selectedDroneId);
-      if (drone?.currentMissionId) {
-        const mission = missions.find((m) => m.id === drone.currentMissionId);
-        if (mission && mission.waypoints.length >= 2) {
-          const firstWp = mission.waypoints[0];
-          const lastWp = mission.waypoints[mission.waypoints.length - 1];
-          const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
-          const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
-
+      routes[selectedDroneId] = {
+        coordinates: coords,
+        startLabel: startStation?.name ?? "Start",
+        endLabel: endStation?.name ?? "End",
+      };
+    } else {
+      const explicitRoute = droneRoutes[selectedDroneId];
+      if (explicitRoute) {
+        const start = stations.find((s) => s.id === explicitRoute.startStationId);
+        const end = stations.find((s) => s.id === explicitRoute.endStationId);
+        if (start && end) {
           routes[selectedDroneId] = {
-            startCoord: startStation
-              ? [startStation.location.longitude, startStation.location.latitude]
-              : [firstWp.longitude, firstWp.latitude],
-            endCoord: endStation
-              ? [endStation.location.longitude, endStation.location.latitude]
-              : [lastWp.longitude, lastWp.latitude],
-            startLabel: startStation?.name ?? "Start",
-            endLabel: endStation?.name ?? "End",
+            coordinates: [
+              [start.location.longitude, start.location.latitude],
+              [end.location.longitude, end.location.latitude],
+            ],
+            startLabel: start.name,
+            endLabel: end.name,
           };
         }
       }
     }
 
     return routes;
-  }, [droneRoutes, selectedDroneId, drones, missions, stations]);
+  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, stations]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -114,15 +112,14 @@ export function CesiumRouteLayer({
     const allPositions: Cartesian3[] = [];
 
     for (const [droneId, route] of entries) {
-      const startPos = Cartesian3.fromDegrees(route.startCoord[0], route.startCoord[1], 0);
-      const endPos = Cartesian3.fromDegrees(route.endCoord[0], route.endCoord[1], 0);
-      allPositions.push(startPos, endPos);
+      const positions = route.coordinates.map(([lng, lat]) => Cartesian3.fromDegrees(lng, lat, 0));
+      allPositions.push(...positions);
 
-      // Dashed route line
+      // Dashed route line through all waypoints
       const lineEntity = viewer.entities.add({
         id: `route-line-cesium-${droneId}`,
         polyline: {
-          positions: [startPos, endPos],
+          positions,
           width: 4,
           material: new PolylineDashMaterialProperty({
             color: COLOR_LINE,
@@ -132,6 +129,9 @@ export function CesiumRouteLayer({
         },
       });
       entitiesRef.current.push(lineEntity);
+
+      const startPos = positions[0];
+      const endPos = positions[positions.length - 1];
 
       // Start station marker
       const startEntity = viewer.entities.add({

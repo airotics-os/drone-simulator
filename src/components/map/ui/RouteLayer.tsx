@@ -98,8 +98,7 @@ function ensurePulseAnimation() {
 }
 
 interface RouteInfo {
-  startCoord: [number, number];
-  endCoord: [number, number];
+  coordinates: [number, number][]; // all waypoints as [lng, lat]
   startLabel: string;
   endLabel: string;
 }
@@ -108,61 +107,59 @@ export function RouteLayer() {
   const { mainMapRef } = useMapLibreContext();
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const drones = useDroneStore((state) => state.drones);
-  const missions = useDroneStore((state) => state.missions);
+  // Narrow selectors: only re-render when the selected drone's missionId changes
+  const currentMissionId = useDroneStore((state) => {
+    const drone = state.drones.find((d) => d.id === state.selectedDroneId);
+    return drone?.currentMissionId ?? null;
+  });
+  const missionWaypoints = useDroneStore((state) => {
+    if (!currentMissionId) return null;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.waypoints ?? null;
+  });
   const stations = useMapStore((state) => state.station);
   const prevIds = useRef<string[]>([]);
   const markersRef = useRef<maplibregl.Marker[]>([]);
 
-  // Build the effective routes — only for the selected drone
+  // Build the effective routes — only recalculates when mission/route/selection changes
   const effectiveRoutes = useMemo(() => {
     const routes: Record<string, RouteInfo> = {};
 
     if (!selectedDroneId) return routes;
 
-    // 1. Explicit drone route for selected drone
-    const explicitRoute = droneRoutes[selectedDroneId];
-    if (explicitRoute) {
-      const start = stations.find((s) => s.id === explicitRoute.startStationId);
-      const end = stations.find((s) => s.id === explicitRoute.endStationId);
-      if (start && end) {
-        routes[selectedDroneId] = {
-          startCoord: [start.location.longitude, start.location.latitude],
-          endCoord: [end.location.longitude, end.location.latitude],
-          startLabel: start.name,
-          endLabel: end.name,
-        };
-      }
-    }
+    if (missionWaypoints && missionWaypoints.length >= 2) {
+      const coords: [number, number][] = missionWaypoints.map((wp) => [wp.longitude, wp.latitude]);
+      const firstWp = missionWaypoints[0];
+      const lastWp = missionWaypoints[missionWaypoints.length - 1];
+      const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
+      const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
 
-    // 2. Mission-based route fallback for selected drone
-    if (!routes[selectedDroneId]) {
-      const drone = drones.find((d) => d.id === selectedDroneId);
-      if (drone?.currentMissionId) {
-        const mission = missions.find((m) => m.id === drone.currentMissionId);
-        if (mission && mission.waypoints.length >= 2) {
-          const firstWp = mission.waypoints[0];
-          const lastWp = mission.waypoints[mission.waypoints.length - 1];
-
-          const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
-          const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
-
+      routes[selectedDroneId] = {
+        coordinates: coords,
+        startLabel: startStation?.name ?? "Start",
+        endLabel: endStation?.name ?? "End",
+      };
+    } else {
+      // Fallback: explicit drone route (2-point line)
+      const explicitRoute = droneRoutes[selectedDroneId];
+      if (explicitRoute) {
+        const start = stations.find((s) => s.id === explicitRoute.startStationId);
+        const end = stations.find((s) => s.id === explicitRoute.endStationId);
+        if (start && end) {
           routes[selectedDroneId] = {
-            startCoord: startStation
-              ? [startStation.location.longitude, startStation.location.latitude]
-              : [firstWp.longitude, firstWp.latitude],
-            endCoord: endStation
-              ? [endStation.location.longitude, endStation.location.latitude]
-              : [lastWp.longitude, lastWp.latitude],
-            startLabel: startStation?.name ?? "Start",
-            endLabel: endStation?.name ?? "End",
+            coordinates: [
+              [start.location.longitude, start.location.latitude],
+              [end.location.longitude, end.location.latitude],
+            ],
+            startLabel: start.name,
+            endLabel: end.name,
           };
         }
       }
     }
 
     return routes;
-  }, [droneRoutes, selectedDroneId, drones, missions, stations]);
+  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, stations]);
 
   // Imperative cleanup helper — safe to call any time
   const cleanup = useCallback(() => {
@@ -195,7 +192,7 @@ export function RouteLayer() {
       const layerId = `route-line-${droneId}`;
       currentIds.push(droneId);
 
-      // Line between stations
+      // Line through all waypoints
       map.addSource(sourceId, {
         type: "geojson",
         data: {
@@ -203,7 +200,7 @@ export function RouteLayer() {
           properties: {},
           geometry: {
             type: "LineString",
-            coordinates: [route.startCoord, route.endCoord],
+            coordinates: route.coordinates,
           },
         },
       });
@@ -219,16 +216,19 @@ export function RouteLayer() {
         },
       });
 
-      // Station markers using the same 3D icon style
+      // Station markers at start and end
+      const startCoord = route.coordinates[0];
+      const endCoord = route.coordinates[route.coordinates.length - 1];
+
       const startEl = createStationMarkerEl(COLOR_START, route.startLabel);
       const startMarker = new maplibregl.Marker({ element: startEl, anchor: "bottom" })
-        .setLngLat(route.startCoord)
+        .setLngLat(startCoord)
         .addTo(map);
       newMarkers.push(startMarker);
 
       const endEl = createStationMarkerEl(COLOR_END, route.endLabel);
       const endMarker = new maplibregl.Marker({ element: endEl, anchor: "bottom" })
-        .setLngLat(route.endCoord)
+        .setLngLat(endCoord)
         .addTo(map);
       newMarkers.push(endMarker);
     }
@@ -236,12 +236,13 @@ export function RouteLayer() {
     prevIds.current = currentIds;
     markersRef.current = newMarkers;
 
-    // Zoom map to fit all route endpoints
+    // Zoom map to fit all route points
     if (currentIds.length > 0) {
       const bounds = new maplibregl.LngLatBounds();
       for (const route of Object.values(effectiveRoutes)) {
-        bounds.extend(route.startCoord);
-        bounds.extend(route.endCoord);
+        for (const coord of route.coordinates) {
+          bounds.extend(coord);
+        }
       }
       map.fitBounds(bounds, { padding: 80, duration: 1000, maxZoom: 15 });
     }

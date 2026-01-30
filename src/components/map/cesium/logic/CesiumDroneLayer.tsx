@@ -85,49 +85,33 @@ export function CesiumDroneLayer({
 }: {
   viewerRef: MutableRefObject<Viewer | null>;
 }) {
-  const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const entityIdRef = useRef<string | null>(null);
 
+  // Create/destroy entity only when selectedDroneId changes
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed()) return;
 
-    const drone = drones.find((d) => d.id === selectedDroneId);
-
-    // No drone selected — remove existing entity
-    if (!drone) {
-      if (entityIdRef.current) {
-        const entity = viewer.entities.getById(entityIdRef.current);
-        if (entity) viewer.entities.remove(entity);
-        entityIdRef.current = null;
-      }
-      return;
+    // Remove old entity
+    if (entityIdRef.current) {
+      const old = viewer.entities.getById(entityIdRef.current);
+      if (old) viewer.entities.remove(old);
+      entityIdRef.current = null;
     }
+
+    if (!selectedDroneId) return;
+
+    const drone = useDroneStore.getState().drones.find((d) => d.id === selectedDroneId);
+    if (!drone) return;
 
     const entityId = `fleet-drone-${drone.id}`;
     const color = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
-    const cesiumColor = hexToColor(color);
     const position = Cartesian3.fromDegrees(
       drone.telemetry.longitude,
       drone.telemetry.latitude,
       drone.telemetry.altitude + 10,
     );
-
-    // Same drone — update position
-    if (entityIdRef.current === entityId) {
-      const existing = viewer.entities.getById(entityId);
-      if (existing) {
-        (existing as any).position = position;
-        return;
-      }
-    }
-
-    // Different drone selected — remove old, create new
-    if (entityIdRef.current) {
-      const old = viewer.entities.getById(entityIdRef.current);
-      if (old) viewer.entities.remove(old);
-    }
 
     viewer.entities.add({
       id: entityId,
@@ -137,7 +121,7 @@ export function CesiumDroneLayer({
         scale: 0.6,
         verticalOrigin: VerticalOrigin.CENTER,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        color: cesiumColor,
+        color: hexToColor(color),
         scaleByDistance: new NearFarScalar(500, 1.0, 50000, 0.3),
       },
       label: {
@@ -155,19 +139,39 @@ export function CesiumDroneLayer({
       },
     });
     entityIdRef.current = entityId;
-  }, [drones, selectedDroneId, viewerRef]);
 
-  useEffect(() => {
     return () => {
-      const viewer = viewerRef.current;
       if (!viewer || viewer.isDestroyed()) return;
       if (entityIdRef.current) {
-        const entity = viewer.entities.getById(entityIdRef.current);
-        if (entity) viewer.entities.remove(entity);
+        const e = viewer.entities.getById(entityIdRef.current);
+        if (e) viewer.entities.remove(e);
         entityIdRef.current = null;
       }
     };
-  }, [viewerRef]);
+  }, [selectedDroneId, viewerRef]);
+
+  // Update position via store subscription (no React re-render)
+  useEffect(() => {
+    if (!selectedDroneId) return;
+
+    const unsub = useDroneStore.subscribe((state) => {
+      const viewer = viewerRef.current;
+      if (!viewer || viewer.isDestroyed() || !entityIdRef.current) return;
+      const drone = state.drones.find((d) => d.id === selectedDroneId);
+      if (!drone) return;
+
+      const entity = viewer.entities.getById(entityIdRef.current);
+      if (entity) {
+        (entity as any).position = Cartesian3.fromDegrees(
+          drone.telemetry.longitude,
+          drone.telemetry.latitude,
+          drone.telemetry.altitude + 10,
+        );
+      }
+    });
+
+    return unsub;
+  }, [selectedDroneId, viewerRef]);
 
   return null;
 }

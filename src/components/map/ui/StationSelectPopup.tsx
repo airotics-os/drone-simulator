@@ -76,29 +76,50 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     // Save route
     setDroneRoute(droneId, startId as number, endId as number);
 
+    // Build waypoints: start station → intermediate waypoints from start station groups → end station
+    const now = Date.now();
+    const waypoints: { id: string; latitude: number; longitude: number; altitude: number; speed?: number; action?: string }[] = [];
+
+    // Start station
+    waypoints.push({
+      id: `wp-src-${now}`,
+      latitude: src.location.latitude,
+      longitude: src.location.longitude,
+      altitude: src.location.height || 50,
+      speed: 15,
+      action: "none",
+    });
+
+    // Intermediate waypoints from start station's waypoint groups
+    (src.waypointsGroup || []).forEach((group) => {
+      (group.waypoint || []).forEach((wp, i) => {
+        waypoints.push({
+          id: `wp-mid-${now}-${group.id}-${i}`,
+          latitude: wp.latitude,
+          longitude: wp.longitude,
+          altitude: wp.height || 50,
+          speed: 15,
+          action: "none",
+        });
+      });
+    });
+
+    // End station
+    waypoints.push({
+      id: `wp-dst-${now + 1}`,
+      latitude: dst.location.latitude,
+      longitude: dst.location.longitude,
+      altitude: dst.location.height || 50,
+      speed: 15,
+      action: "hover",
+    });
+
     // Create and start a mission for this drone
     addMission({
       name: `Flight: ${src.name} → ${dst.name}`,
       description: `Route from ${src.name} to ${dst.name}`,
       status: "planned",
-      waypoints: [
-        {
-          id: `wp-src-${Date.now()}`,
-          latitude: src.location.latitude,
-          longitude: src.location.longitude,
-          altitude: src.location.height || 50,
-          speed: 15,
-          action: "none",
-        },
-        {
-          id: `wp-dst-${Date.now() + 1}`,
-          latitude: dst.location.latitude,
-          longitude: dst.location.longitude,
-          altitude: dst.location.height || 50,
-          speed: 15,
-          action: "hover",
-        },
-      ],
+      waypoints,
       type: "delivery",
       priority: "normal",
     });
