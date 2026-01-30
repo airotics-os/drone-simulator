@@ -638,11 +638,11 @@ export default function MissionsPage() {
                           <Battery
                             className={`w-3 h-3 ${getBatteryColor(drone.telemetry.batteryPercent)}`}
                           />
-                          {drone.telemetry.batteryPercent}%
+                          {drone.telemetry.batteryPercent.toFixed(2)}%
                         </span>
                         <span className="flex items-center gap-1">
                           <Signal className="w-3 h-3" />
-                          {drone.telemetry.signalStrength}%
+                          {drone.telemetry.signalStrength.toFixed(2)}%
                         </span>
                         <span className="flex items-center gap-1">
                           <Navigation className="w-3 h-3" />
@@ -819,14 +819,14 @@ export default function MissionsPage() {
                 <div className="bg-muted/30 rounded-lg p-3 text-center">
                   <Battery className={`w-4 h-4 mx-auto mb-1 ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`} />
                   <div className={`text-lg font-bold ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}>
-                    {selectedDrone.telemetry.batteryPercent}%
+                    {selectedDrone.telemetry.batteryPercent.toFixed(2)}%
                   </div>
                   <div className="text-[10px] text-muted-foreground">Battery</div>
                 </div>
                 <div className="bg-muted/30 rounded-lg p-3 text-center">
                   <Signal className="w-4 h-4 mx-auto mb-1 text-blue-400" />
                   <div className="text-lg font-bold text-foreground">
-                    {selectedDrone.telemetry.signalStrength}%
+                    {selectedDrone.telemetry.signalStrength.toFixed(2)}%
                   </div>
                   <div className="text-[10px] text-muted-foreground">Signal</div>
                 </div>

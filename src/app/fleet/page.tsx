@@ -270,7 +270,7 @@ export default function FleetPage() {
                         <div
                           className={`text-lg font-bold ${getBatteryColor(drone.telemetry.batteryPercent)}`}
                         >
-                          {drone.telemetry.batteryPercent}%
+                          {drone.telemetry.batteryPercent.toFixed(2)}%
                         </div>
                       </div>
                       <div>
@@ -356,7 +356,7 @@ export default function FleetPage() {
                       <span
                         className={`font-semibold ${getBatteryColor(selected.telemetry.batteryPercent)}`}
                       >
-                        {selected.telemetry.batteryPercent}%
+                        {selected.telemetry.batteryPercent.toFixed(2)}%
                       </span>
                     </div>
                     <div className="h-2 bg-secondary rounded-full overflow-hidden">
@@ -407,7 +407,7 @@ export default function FleetPage() {
                         <Signal className="w-3.5 h-3.5" /> Signal
                       </span>
                       <span className="text-foreground font-semibold">
-                        {selected.telemetry.signalStrength}%
+                        {selected.telemetry.signalStrength.toFixed(2)}%
                       </span>
                     </div>
                     <div className="flex justify-between">

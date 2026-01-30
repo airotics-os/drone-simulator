@@ -139,7 +139,7 @@ function DroneCard({
           <span
             className={`font-mono font-semibold ${getBatteryColor(telemetry.batteryPercent)}`}
           >
-            {telemetry.batteryPercent.toFixed(0)}%
+            {telemetry.batteryPercent.toFixed(2)}%
           </span>
         </div>
 
@@ -151,7 +151,7 @@ function DroneCard({
           <span
             className={`font-mono ${getSignalColor(telemetry.signalStrength)}`}
           >
-            {telemetry.signalStrength.toFixed(0)}%
+            {telemetry.signalStrength.toFixed(2)}%
           </span>
         </div>
 
