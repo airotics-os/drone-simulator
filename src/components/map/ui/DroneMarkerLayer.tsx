@@ -163,6 +163,8 @@ export function DroneMarkerLayer() {
     if (!selectedDroneId) return;
 
     let lastCameraUpdate = 0;
+    let prevLat = 0;
+    let prevLng = 0;
 
     const unsub = useDroneStore.subscribe((state) => {
       const map = mainMapRef.current;
@@ -173,25 +175,61 @@ export function DroneMarkerLayer() {
       markerRef.current.setLngLat(lngLat);
       updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
 
-      // Pan map to follow drone when tracking (throttle 300ms)
+      // Pan + zoom map to follow drone when tracking (throttle 250ms)
       if (drone.isTracking && map) {
         const now = Date.now();
-        if (now - lastCameraUpdate < 300) return;
+        if (now - lastCameraUpdate < 250) return;
         lastCameraUpdate = now;
 
-        // Zoom based on altitude: closer when low, further when high
-        const altFactor = Math.min(1, Math.max(0, drone.telemetry.altitude / 60));
-        const zoom = 17 - 3 * altFactor; // 17 near ground → 14 at cruise
+        const { altitude, groundSpeed } = drone.telemetry;
+
+        // Dynamic zoom: closer when slow/low, further when fast/high
+        const altFactor = Math.min(1, Math.max(0, altitude / 60));
+        const speedFactor = Math.min(1, Math.max(0, groundSpeed / 25));
+        const combinedFactor = altFactor * 0.6 + speedFactor * 0.4;
+        const zoom = 18 - 4 * combinedFactor; // 18 near ground/slow → 14 at cruise/fast
+
+        // Compute bearing from previous position for map rotation
+        const dLat = drone.telemetry.latitude - prevLat;
+        const dLng = drone.telemetry.longitude - prevLng;
+        const hasMoved = Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
+        const hasPrev = prevLat !== 0 || prevLng !== 0;
+
+        let bearing = map.getBearing();
+        if (hasPrev && hasMoved) {
+          bearing = 90 - (Math.atan2(dLat, dLng) * 180) / Math.PI;
+        }
+
+        prevLat = drone.telemetry.latitude;
+        prevLng = drone.telemetry.longitude;
+
+        // Pitch: tilt more when cruising for 3D feel
+        const pitch = 30 + 30 * combinedFactor; // 30° low/slow → 60° high/fast
 
         map.easeTo({
           center: lngLat,
           zoom,
-          duration: 300,
+          bearing,
+          pitch,
+          duration: 400,
+          easing: (t: number) => t * (2 - t), // ease-out for smooth deceleration
         });
+      } else if (prevLat !== 0 || prevLng !== 0) {
+        // Tracking stopped — reset map orientation
+        prevLat = 0;
+        prevLng = 0;
+        map?.easeTo({ bearing: 0, pitch: 0, duration: 600 });
       }
     });
 
-    return unsub;
+    return () => {
+      unsub();
+      // Reset map orientation on cleanup
+      const map = mainMapRef.current;
+      if (map) {
+        map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
+      }
+    };
   }, [selectedDroneId, mainMapRef]);
 
   return null;
