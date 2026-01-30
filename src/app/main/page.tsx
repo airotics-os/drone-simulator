@@ -71,8 +71,8 @@ function LiveClock() {
 
 // System status indicators
 function SystemStatus() {
-  const isSimulationRunning = useDroneStore(
-    (state) => state.isSimulationRunning,
+  const anyTracking = useDroneStore(
+    (state) => state.drones.some((d) => d.isTracking),
   );
   const drones = useDroneStore((state) => state.drones);
   const activeDrones = drones.filter((d) =>
@@ -84,14 +84,14 @@ function SystemStatus() {
       {/* Connection status */}
       <div className="flex items-center gap-1.5">
         <Wifi
-          className={`w-3.5 h-3.5 ${isSimulationRunning ? "text-green-400" : "text-gray-500"}`}
+          className={`w-3.5 h-3.5 ${anyTracking ? "text-green-400" : "text-gray-500"}`}
         />
         <span
           className={
-            isSimulationRunning ? "text-green-400" : "text-muted-foreground"
+            anyTracking ? "text-green-400" : "text-muted-foreground"
           }
         >
-          {isSimulationRunning ? "LIVE" : "OFF"}
+          {anyTracking ? "LIVE" : "OFF"}
         </span>
       </div>
 

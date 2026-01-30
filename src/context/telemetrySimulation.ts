@@ -357,7 +357,6 @@ export function useTelemetrySimulation() {
   const {
     drones,
     missions,
-    isSimulationRunning,
     simulationSpeed,
     updateDroneTelemetry,
     updateDrone,
@@ -373,6 +372,7 @@ export function useTelemetrySimulation() {
 
     drones.forEach((drone) => {
       if (drone.status === "offline" || drone.status === "maintenance") return;
+      if (!drone.isTracking) return;
 
       const result = simulateDrone(
         drone,
@@ -452,25 +452,17 @@ export function useTelemetrySimulation() {
   ]);
 
   useEffect(() => {
-    if (isSimulationRunning) {
-      lastUpdateRef.current = Date.now();
-      intervalRef.current = setInterval(simulate, SIMULATION_INTERVAL);
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    }
+    lastUpdateRef.current = Date.now();
+    intervalRef.current = setInterval(simulate, SIMULATION_INTERVAL);
 
     return () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
       }
     };
-  }, [isSimulationRunning, simulate]);
+  }, [simulate]);
 
   return {
-    isRunning: isSimulationRunning,
     speed: simulationSpeed,
   };
 }

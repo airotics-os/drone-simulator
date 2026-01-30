@@ -716,18 +716,11 @@ export const useDroneStore = create<DroneStore>()(
       }),
 
     toggleDroneTracking: (id) =>
-      set((state) => {
-        const drone = state.drones.find((d) => d.id === id);
-        const willTrack = drone ? !drone.isTracking : false;
-        // Start simulation if any drone is being tracked
-        const anyTracking = willTrack || state.drones.some((d) => d.id !== id && d.isTracking);
-        return {
-          drones: state.drones.map((d) =>
-            d.id === id ? { ...d, isTracking: !d.isTracking } : d,
-          ),
-          isSimulationRunning: anyTracking,
-        };
-      }),
+      set((state) => ({
+        drones: state.drones.map((d) =>
+          d.id === id ? { ...d, isTracking: !d.isTracking } : d,
+        ),
+      })),
 
     // Mission actions
     addMission: (mission) =>
