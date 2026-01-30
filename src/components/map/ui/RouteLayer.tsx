@@ -162,10 +162,25 @@ export function RouteLayer() {
   }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, stations]);
 
   // Imperative cleanup helper — safe to call any time
+  const animFrameRef = useRef<number | null>(null);
+  const dashOffsetRef = useRef(0);
+
   const cleanup = useCallback(() => {
     const map = mainMapRef.current;
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
     for (const id of prevIds.current) {
-      try { map?.getLayer(`route-line-${id}`) && map.removeLayer(`route-line-${id}`); } catch {}
+      const layers = [
+        `route-outer-${id}`,
+        `route-inner-${id}`,
+        `route-glow-${id}`,
+        `route-flow-${id}`,
+      ];
+      for (const l of layers) {
+        try { map?.getLayer(l) && map.removeLayer(l); } catch {}
+      }
       try { map?.getSource(`route-src-${id}`) && map.removeSource(`route-src-${id}`); } catch {}
     }
     for (const m of markersRef.current) {
@@ -189,10 +204,9 @@ export function RouteLayer() {
 
     for (const [droneId, route] of Object.entries(effectiveRoutes)) {
       const sourceId = `route-src-${droneId}`;
-      const layerId = `route-line-${droneId}`;
       currentIds.push(droneId);
 
-      // Line through all waypoints
+      // Route source
       map.addSource(sourceId, {
         type: "geojson",
         data: {
@@ -205,14 +219,59 @@ export function RouteLayer() {
         },
       });
 
+      // Shadow underneath for 3D lift
       map.addLayer({
-        id: layerId,
+        id: `route-outer-${droneId}`,
         type: "line",
         source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
         paint: {
-          "line-color": "#60a5fa",
-          "line-width": 3,
-          "line-dasharray": [4, 3],
+          "line-color": "#000000",
+          "line-width": 16,
+          "line-opacity": 0.25,
+          "line-blur": 6,
+          "line-translate": [2, 3],
+        },
+      });
+
+      // Pipe body — sky blue tube
+      map.addLayer({
+        id: `route-inner-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#7dd3fc",
+          "line-width": 10,
+          "line-opacity": 0.7,
+        },
+      });
+
+      // Top highlight — bright sky blue for 3D rounded top
+      map.addLayer({
+        id: `route-glow-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#bae6fd",
+          "line-width": 4,
+          "line-opacity": 0.9,
+          "line-translate": [-1, -1],
+        },
+      });
+
+      // Animated flow dashes inside pipe
+      map.addLayer({
+        id: `route-flow-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "butt", "line-join": "round" },
+        paint: {
+          "line-color": "#e0f2fe",
+          "line-width": 2,
+          "line-dasharray": [1.5, 4],
+          "line-opacity": 0.85,
         },
       });
 
@@ -246,6 +305,29 @@ export function RouteLayer() {
       }
       map.fitBounds(bounds, { padding: 80, duration: 1000, maxZoom: 15 });
     }
+
+    // Animate the flow dashes
+    const flowLayerIds = currentIds.map((id) => `route-flow-${id}`);
+    let lastTime = 0;
+    const animateFlow = (time: number) => {
+      if (time - lastTime > 50) {
+        lastTime = time;
+        dashOffsetRef.current = (dashOffsetRef.current + 0.5) % 6;
+        const phase = dashOffsetRef.current;
+        for (const lid of flowLayerIds) {
+          try {
+            if (map.getLayer(lid)) {
+              map.setPaintProperty(lid, "line-dasharray", [
+                Math.max(0.1, 2 - phase * 0.3),
+                Math.max(0.1, 4 + phase * 0.3),
+              ]);
+            }
+          } catch {}
+        }
+      }
+      animFrameRef.current = requestAnimationFrame(animateFlow);
+    };
+    animFrameRef.current = requestAnimationFrame(animateFlow);
 
     return cleanup;
   }, [effectiveRoutes, mainMapRef, cleanup]);

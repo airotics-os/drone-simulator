@@ -8,6 +8,7 @@ import {
   Color,
   HeightReference,
   PolylineDashMaterialProperty,
+  PolylineGlowMaterialProperty,
   BoundingSphere,
   HeadingPitchRange,
 } from "cesium";
@@ -16,7 +17,9 @@ import { useMapStore, Station } from "@/context/mapStore";
 
 const COLOR_START = Color.fromCssColorString("#4ade80");
 const COLOR_END = Color.fromCssColorString("#f87171");
-const COLOR_LINE = Color.fromCssColorString("#60a5fa");
+const COLOR_PIPE = Color.fromCssColorString("#7dd3fc");
+const COLOR_HIGHLIGHT = Color.fromCssColorString("#bae6fd");
+const COLOR_FLOW = Color.fromCssColorString("#e0f2fe");
 
 function findStationByCoord(
   stations: Station[],
@@ -111,27 +114,104 @@ export function CesiumRouteLayer({
 
     const allPositions: Cartesian3[] = [];
 
-    for (const [droneId, route] of entries) {
-      const positions = route.coordinates.map(([lng, lat]) => Cartesian3.fromDegrees(lng, lat, 0));
-      allPositions.push(...positions);
+    const FLIGHT_ALT = 80; // metres above ground
 
-      // Dashed route line through all waypoints
-      const lineEntity = viewer.entities.add({
-        id: `route-line-cesium-${droneId}`,
+    for (const [droneId, route] of entries) {
+      // Elevated positions for the sky route
+      const skyPositions = route.coordinates.map(([lng, lat]) => Cartesian3.fromDegrees(lng, lat, FLIGHT_ALT));
+      // Ground-level positions for shadow & station markers
+      const groundPositions = route.coordinates.map(([lng, lat]) => Cartesian3.fromDegrees(lng, lat, 0));
+      allPositions.push(...skyPositions);
+
+      // --- Ground shadow (projected below the sky route) ---
+      const shadowLine = viewer.entities.add({
+        id: `route-shadow-cesium-${droneId}`,
         polyline: {
-          positions,
-          width: 4,
-          material: new PolylineDashMaterialProperty({
-            color: COLOR_LINE,
-            dashLength: 16.0,
-          }),
+          positions: groundPositions,
+          width: 10,
+          material: Color.BLACK.withAlpha(0.2),
           clampToGround: true,
         },
       });
-      entitiesRef.current.push(lineEntity);
+      entitiesRef.current.push(shadowLine);
 
-      const startPos = positions[0];
-      const endPos = positions[positions.length - 1];
+      // --- Vertical pillars from ground to sky at each waypoint ---
+      route.coordinates.forEach(([lng, lat], i) => {
+        const pillar = viewer.entities.add({
+          id: `route-pillar-cesium-${droneId}-${i}`,
+          polyline: {
+            positions: [
+              Cartesian3.fromDegrees(lng, lat, 0),
+              Cartesian3.fromDegrees(lng, lat, FLIGHT_ALT),
+            ],
+            width: 2,
+            material: new PolylineDashMaterialProperty({
+              color: COLOR_PIPE.withAlpha(0.35),
+              dashLength: 8.0,
+              dashPattern: 255,
+            }),
+          },
+        });
+        entitiesRef.current.push(pillar);
+      });
+
+      // --- Sky route pipe layers ---
+
+      // Outer pipe border — dark edge
+      const outerLine = viewer.entities.add({
+        id: `route-outer-cesium-${droneId}`,
+        polyline: {
+          positions: skyPositions,
+          width: 14,
+          material: Color.fromCssColorString("#1e3a5f").withAlpha(0.8),
+        },
+      });
+      entitiesRef.current.push(outerLine);
+
+      // Inner hollow — dark center
+      const innerLine = viewer.entities.add({
+        id: `route-inner-cesium-${droneId}`,
+        polyline: {
+          positions: skyPositions,
+          width: 9,
+          material: Color.fromCssColorString("#0f1d2e").withAlpha(0.9),
+        },
+      });
+      entitiesRef.current.push(innerLine);
+
+      // Glow effect inside the pipe
+      const glowLine = viewer.entities.add({
+        id: `route-glow-cesium-${droneId}`,
+        polyline: {
+          positions: skyPositions,
+          width: 6,
+          material: new PolylineGlowMaterialProperty({
+            glowPower: 0.3,
+            taperPower: 0.5,
+            color: COLOR_PIPE.withAlpha(0.4),
+          }),
+        },
+      });
+      entitiesRef.current.push(glowLine);
+
+      // Animated flow dashes inside pipe
+      const flowLine = viewer.entities.add({
+        id: `route-flow-cesium-${droneId}`,
+        polyline: {
+          positions: skyPositions,
+          width: 3,
+          material: new PolylineDashMaterialProperty({
+            color: COLOR_FLOW.withAlpha(0.9),
+            dashLength: 12.0,
+            dashPattern: 255,
+          }),
+        },
+      });
+      entitiesRef.current.push(flowLine);
+
+      // --- Station markers (on the ground) ---
+      const startPos = groundPositions[0];
+      const endPos = groundPositions[groundPositions.length - 1];
 
       // Start station marker
       const startEntity = viewer.entities.add({
