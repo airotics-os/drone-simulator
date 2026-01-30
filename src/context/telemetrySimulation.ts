@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef } from "react";
 import { useDroneStore, Drone, DroneStatus } from "./droneStore";
 
 // Simulation parameters
@@ -354,117 +354,95 @@ export function useTelemetrySimulation() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const lastUpdateRef = useRef<number>(Date.now());
 
-  const {
-    drones,
-    missions,
-    simulationSpeed,
-    updateDroneTelemetry,
-    updateDrone,
-    updateMission,
-    completeMission,
-    addAlert,
-  } = useDroneStore();
-
-  const simulate = useCallback(() => {
-    const now = Date.now();
-    const deltaTime = (now - lastUpdateRef.current) / 1000;
-    lastUpdateRef.current = now;
-
-    drones.forEach((drone) => {
-      if (drone.status === "offline" || drone.status === "maintenance") return;
-      if (!drone.isTracking) return;
-
-      const result = simulateDrone(
-        drone,
-        missions,
-        deltaTime,
-        simulationSpeed,
-      );
-      updateDroneTelemetry(drone.id, result.telemetry);
-
-      // Handle waypoint arrival
-      if (result.reachedWaypoint) {
-        const { missionId, waypointIndex, isLast } = result.reachedWaypoint;
-        if (isLast) {
-          // Drone reached final waypoint — complete mission, set to hovering
-          completeMission(missionId);
-          updateDrone(drone.id, { status: "hovering" as DroneStatus });
-        } else {
-          // Advance to next waypoint
-          updateMission(missionId, { currentWaypointIndex: waypointIndex + 1 });
-        }
-      }
-
-      const newTelemetry = result.telemetry;
-
-      // Check for low battery alert
-      if (
-        newTelemetry.batteryPercent !== undefined &&
-        newTelemetry.batteryPercent < 20 &&
-        drone.telemetry.batteryPercent >= 20
-      ) {
-        addAlert({
-          droneId: drone.id,
-          severity: "warning",
-          title: "Low Battery",
-          message: `${drone.name} battery below 20%. Consider returning to home.`,
-        });
-      }
-
-      // Auto-return on critical battery
-      if (
-        newTelemetry.batteryPercent !== undefined &&
-        newTelemetry.batteryPercent < 10 &&
-        drone.status === "flying"
-      ) {
-        updateDrone(drone.id, { status: "returning" as DroneStatus });
-        addAlert({
-          droneId: drone.id,
-          severity: "critical",
-          title: "Critical Battery",
-          message: `${drone.name} initiating emergency return. Battery at ${Math.round(newTelemetry.batteryPercent)}%`,
-        });
-      }
-
-      // Check for signal loss
-      if (
-        newTelemetry.signalStrength !== undefined &&
-        newTelemetry.signalStrength < 40 &&
-        drone.telemetry.signalStrength >= 40
-      ) {
-        addAlert({
-          droneId: drone.id,
-          severity: "warning",
-          title: "Weak Signal",
-          message: `${drone.name} signal strength is low. Check connection.`,
-        });
-      }
-    });
-  }, [
-    drones,
-    missions,
-    simulationSpeed,
-    updateDroneTelemetry,
-    updateDrone,
-    updateMission,
-    completeMission,
-    addAlert,
-  ]);
-
   useEffect(() => {
     lastUpdateRef.current = Date.now();
-    intervalRef.current = setInterval(simulate, SIMULATION_INTERVAL);
+
+    intervalRef.current = setInterval(() => {
+      const state = useDroneStore.getState();
+      const {
+        drones,
+        missions,
+        simulationSpeed,
+        updateDroneTelemetry,
+        updateDrone,
+        updateMission,
+        completeMission,
+        addAlert,
+      } = state;
+
+      const now = Date.now();
+      const deltaTime = (now - lastUpdateRef.current) / 1000;
+      lastUpdateRef.current = now;
+
+      drones.forEach((drone) => {
+        if (drone.status === "offline" || drone.status === "maintenance") return;
+        if (!drone.isTracking) return;
+
+        const result = simulateDrone(drone, missions, deltaTime, simulationSpeed);
+        updateDroneTelemetry(drone.id, result.telemetry);
+
+        if (result.reachedWaypoint) {
+          const { missionId, waypointIndex, isLast } = result.reachedWaypoint;
+          if (isLast) {
+            completeMission(missionId);
+            updateDrone(drone.id, { status: "hovering" as DroneStatus });
+          } else {
+            updateMission(missionId, { currentWaypointIndex: waypointIndex + 1 });
+          }
+        }
+
+        const newTelemetry = result.telemetry;
+
+        if (
+          newTelemetry.batteryPercent !== undefined &&
+          newTelemetry.batteryPercent < 20 &&
+          drone.telemetry.batteryPercent >= 20
+        ) {
+          addAlert({
+            droneId: drone.id,
+            severity: "warning",
+            title: "Low Battery",
+            message: `${drone.name} battery below 20%. Consider returning to home.`,
+          });
+        }
+
+        if (
+          newTelemetry.batteryPercent !== undefined &&
+          newTelemetry.batteryPercent < 10 &&
+          drone.status === "flying"
+        ) {
+          updateDrone(drone.id, { status: "returning" as DroneStatus });
+          addAlert({
+            droneId: drone.id,
+            severity: "critical",
+            title: "Critical Battery",
+            message: `${drone.name} initiating emergency return. Battery at ${Math.round(newTelemetry.batteryPercent)}%`,
+          });
+        }
+
+        if (
+          newTelemetry.signalStrength !== undefined &&
+          newTelemetry.signalStrength < 40 &&
+          drone.telemetry.signalStrength >= 40
+        ) {
+          addAlert({
+            droneId: drone.id,
+            severity: "warning",
+            title: "Weak Signal",
+            message: `${drone.name} signal strength is low. Check connection.`,
+          });
+        }
+      });
+    }, SIMULATION_INTERVAL);
 
     return () => {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
       }
     };
-  }, [simulate]);
+  }, []);
 
-  return {
-    speed: simulationSpeed,
-  };
+  return null;
 }
 
 // Hook to get formatted telemetry data

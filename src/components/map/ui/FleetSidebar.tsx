@@ -16,6 +16,7 @@ import {
   Home,
 } from "lucide-react";
 import { StationSelectPopup } from "./StationSelectPopup";
+import { useMapStore } from "@/context/mapStore";
 
 interface FleetSidebarProps {
   isCollapsed: boolean;
@@ -243,6 +244,11 @@ export function FleetSidebar({
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const selectDrone = useDroneStore((state) => state.selectDrone);
   const updateDrone = useDroneStore((state) => state.updateDrone);
+  const updateDroneTelemetry = useDroneStore((state) => state.updateDroneTelemetry);
+  const missions = useDroneStore((state) => state.missions);
+  const updateMission = useDroneStore((state) => state.updateMission);
+  const droneRoutes = useDroneStore((state) => state.droneRoutes);
+  const stations = useMapStore((state) => state.station);
   const toggleDroneTracking = useDroneStore(
     (state) => state.toggleDroneTracking,
   );
@@ -336,8 +342,52 @@ export function FleetSidebar({
                 onSelect={() => selectDrone(drone.id)}
                 onToggleTracking={() => toggleDroneTracking(drone.id)}
                 onReturnToHome={() => {
-                  if (["flying", "hovering"].includes(drone.status)) {
-                    updateDrone(drone.id, { status: "returning" });
+                  if (["flying", "hovering", "returning"].includes(drone.status)) {
+                    const route = droneRoutes[drone.id];
+                    let startLat: number | undefined;
+                    let startLng: number | undefined;
+                    let startAlt: number | undefined;
+
+                    if (route) {
+                      const station = stations.find((s) => s.id === route.startStationId);
+                      if (station) {
+                        startLat = station.location.latitude;
+                        startLng = station.location.longitude;
+                        startAlt = station.location.height || 50;
+                      }
+                    }
+
+                    const mission = drone.currentMissionId
+                      ? missions.find((m) => m.id === drone.currentMissionId)
+                      : [...missions].reverse().find((m) => m.droneId === drone.id);
+
+                    if (startLat === undefined && mission && mission.waypoints.length > 0) {
+                      const wp = mission.waypoints[0];
+                      startLat = wp.latitude;
+                      startLng = wp.longitude;
+                      startAlt = wp.altitude;
+                    }
+
+                    if (startLat !== undefined && startLng !== undefined && mission) {
+                      updateDroneTelemetry(drone.id, {
+                        latitude: startLat,
+                        longitude: startLng,
+                        altitude: startAlt || 50,
+                        groundSpeed: 0,
+                        verticalSpeed: 0,
+                      });
+                      updateMission(mission.id, {
+                        currentWaypointIndex: 1,
+                        status: "active" as any,
+                      });
+                      updateDrone(drone.id, {
+                        status: "idle" as any,
+                        currentMissionId: mission.id,
+                        isTracking: false,
+                      });
+                    } else {
+                      updateDrone(drone.id, { status: "returning" as any, isTracking: false });
+                    }
                   }
                 }}
               />

@@ -717,9 +717,20 @@ export const useDroneStore = create<DroneStore>()(
 
     toggleDroneTracking: (id) =>
       set((state) => ({
-        drones: state.drones.map((d) =>
-          d.id === id ? { ...d, isTracking: !d.isTracking } : d,
-        ),
+        drones: state.drones.map((d) => {
+          if (d.id !== id) return d;
+          const willTrack = !d.isTracking;
+          const shouldFly =
+            willTrack && d.currentMissionId && ["idle", "hovering"].includes(d.status);
+          return {
+            ...d,
+            isTracking: willTrack,
+            status: shouldFly ? ("flying" as DroneStatus) : d.status,
+            telemetry: shouldFly
+              ? { ...d.telemetry, groundSpeed: 15 }
+              : d.telemetry,
+          };
+        }),
       })),
 
     // Mission actions
