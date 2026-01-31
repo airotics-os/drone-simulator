@@ -33,7 +33,6 @@ services:
     ports:
       - "3001:3001" # WebSocket server for the Next.js frontend
     environment:
-      - MAVLINK_HOST=sitl
       - MAVLINK_PORT=14550
       - WS_PORT=3001
       - NODE_ENV=production

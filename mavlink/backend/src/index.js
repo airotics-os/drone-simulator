@@ -16,7 +16,6 @@ const { WebSocketServer } = require("ws");
 const { parseMavlink } = require("./mavlinkParser");
 
 // ── Config ──────────────────────────────────────────────────────
-const MAVLINK_HOST = process.env.MAVLINK_HOST || "127.0.0.1";
 const MAVLINK_PORT = parseInt(process.env.MAVLINK_PORT || "14550", 10);
 const WS_PORT = parseInt(process.env.WS_PORT || "3001", 10);
 
@@ -26,7 +25,7 @@ const WS_PORT = parseInt(process.env.WS_PORT || "3001", 10);
 // into a single object per drone and broadcast the full snapshot.
 const droneStates = new Map();
 
-// ── UDP Socket (receive MAVLink from SITL) ──────────────────────
+// ── UDP Socket (receive MAVLink from MAVProxy --out) ─────────────
 const udpSocket = dgram.createSocket("udp4");
 
 udpSocket.on("message", (buf) => {
@@ -36,6 +35,7 @@ udpSocket.on("message", (buf) => {
     const sysId = msg.systemId;
     if (!droneStates.has(sysId)) {
       droneStates.set(sysId, createEmptyTelemetry(sysId));
+      console.log(`[MAV] New drone detected: system ID ${sysId}`);
     }
 
     const state = droneStates.get(sysId);

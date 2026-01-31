@@ -43,6 +43,10 @@ RUN pip3 install --no-cache-dir future pymavlink MAVProxy empy==3.3.4 pexpect dr
 RUN ./waf configure --board sitl \
     && ./waf copter
 
+# Install screen (needed by sim_vehicle.py's run_in_terminal_window.sh)
+RUN apt-get update && apt-get install -y --no-install-recommends screen procps \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy the entrypoint script
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
