@@ -1,0 +1,47 @@
+version: "3.8"
+
+services:
+  # ── ArduPilot SITL Simulator ───────────────────────────────────
+  # Runs a software-in-the-loop ArduCopter instance that speaks MAVLink.
+  # Exposes UDP 5760 (primary GCS) and 14550 (secondary/broadcast).
+  sitl:
+    build:
+      context: ./sitl
+      dockerfile: Dockerfile
+    container_name: ardupilot-sitl
+    ports:
+      - "5760:5760/tcp"   # MAVLink TCP (for GCS like Mission Planner)
+      - "14550:14550/udp" # MAVLink UDP broadcast
+    environment:
+      - VEHICLE=ArduCopter
+      - LAT=33.9425       # Default home location (latitude)
+      - LON=-118.4081     # Default home location (longitude)
+      - ALT=10            # Default home altitude (meters)
+      - HEADING=270       # Default heading (degrees)
+      - SPEEDUP=1         # Simulation speed multiplier
+    networks:
+      - mavnet
+
+  # ── Node.js MAVLink Backend ────────────────────────────────────
+  # Custom backend that connects to SITL via MAVLink (UDP),
+  # parses telemetry, and exposes it over WebSocket to the frontend.
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mavlink-backend
+    ports:
+      - "3001:3001" # WebSocket server for the Next.js frontend
+    environment:
+      - MAVLINK_HOST=sitl
+      - MAVLINK_PORT=14550
+      - WS_PORT=3001
+      - NODE_ENV=production
+    depends_on:
+      - sitl
+    networks:
+      - mavnet
+
+networks:
+  mavnet:
+    driver: bridge

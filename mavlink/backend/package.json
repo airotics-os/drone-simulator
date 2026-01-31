@@ -1,0 +1,14 @@
+{
+  "name": "mavlink-backend",
+  "version": "1.0.0",
+  "description": "MAVLink-to-WebSocket bridge for drone-simulator frontend",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "node-mavlink": "^1.0.10",
+    "ws": "^8.18.0"
+  }
+}
