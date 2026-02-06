@@ -1,22 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/context/UserContext";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { 
-  Sparkles, 
-  Eye, 
-  EyeOff, 
-  Loader2, 
-  Lock, 
-  ShieldCheck, 
-  Cpu, 
-  Terminal 
+import {
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Cpu,
+  Terminal
 } from "lucide-react";
+import gsap from "gsap";
+import AnimatedMapBackground from "./AnimatedMapBackground";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -24,42 +24,137 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [bootSequence, setBootSequence] = useState<string[]>([]);
   const { login } = useUser();
   const router = useRouter();
 
-  // Simulated Boot Sequence
+  // Refs for GSAP animations
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const iconRef = useRef<HTMLDivElement>(null);
+
+  // GSAP entrance animations
   useEffect(() => {
-    const sequence = [
-      "INITIALIZING SECURE CONNECTION...",
-      "ESTABLISHING HANDSHAKE...",
-      "VERIFYING INTEGRITY...",
-      "ACCESS GRANTED."
-    ];
-    let i = 0;
-    const interval = setInterval(() => {
-      if (i < sequence.length) {
-        setBootSequence(prev => [...prev, sequence[i]]);
-        i++;
-      } else {
-        clearInterval(interval);
+    const ctx = gsap.context(() => {
+      // Initial states
+      gsap.set(cardRef.current, {
+        opacity: 0,
+        y: 50,
+        scale: 0.95
+      });
+      gsap.set(iconRef.current, {
+        scale: 0,
+        rotation: -180
+      });
+      gsap.set(headerRef.current?.children || [], {
+        opacity: 0,
+        y: 20
+      });
+      gsap.set(formRef.current?.children || [], {
+        opacity: 0,
+        x: -30
+      });
+
+      // Animation timeline
+      const tl = gsap.timeline({ delay: 0.3 });
+
+      // Card entrance
+      tl.to(cardRef.current, {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.8,
+        ease: "power3.out"
+      }, 0);
+
+      // Icon spin in
+      tl.to(iconRef.current, {
+        scale: 1,
+        rotation: 0,
+        duration: 0.8,
+        ease: "back.out(2)"
+      }, "-=0.5");
+
+      // Header elements
+      tl.to(headerRef.current?.children || [], {
+        opacity: 1,
+        y: 0,
+        duration: 0.5,
+        stagger: 0.1,
+        ease: "power2.out"
+      }, "-=0.4");
+
+      // Form elements
+      tl.to(formRef.current?.children || [], {
+        opacity: 1,
+        x: 0,
+        duration: 0.5,
+        stagger: 0.1,
+        ease: "power2.out"
+      }, "-=0.3");
+
+      // Continuous glow pulse on icon
+      const glowElement = iconRef.current?.querySelector('.glow-effect');
+      if (glowElement) {
+        gsap.to(glowElement, {
+          opacity: 0.8,
+          scale: 1.2,
+          duration: 1.5,
+          repeat: -1,
+          yoyo: true,
+          ease: "sine.inOut"
+        });
       }
-    }, 800);
-    return () => clearInterval(interval);
+
+    }, containerRef);
+
+    return () => ctx.revert();
   }, []);
+
+  // Error shake animation
+  useEffect(() => {
+    if (error) {
+      gsap.fromTo(cardRef.current,
+        { x: -10 },
+        {
+          x: 0,
+          duration: 0.5,
+          ease: "elastic.out(1, 0.3)"
+        }
+      );
+    }
+  }, [error]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
 
+    // Animate button press
+    gsap.to(e.currentTarget.querySelector('button[type="submit"]'), {
+      scale: 0.98,
+      duration: 0.1,
+      yoyo: true,
+      repeat: 1
+    });
+
     // Simulate network delay for "Authentication"
     await new Promise((resolve) => setTimeout(resolve, 1500));
 
     // Simple mock validation
     if (email === "demo@drone.com" && password === "demo123") {
-      await login(email, password);
-      router.push("/dashboard");
+      // Success animation
+      gsap.to(cardRef.current, {
+        scale: 1.02,
+        boxShadow: "0 0 60px rgba(6, 182, 212, 0.4)",
+        duration: 0.3,
+        onComplete: () => {
+          login(email, password).then(() => {
+            router.push("/dashboard");
+          });
+        }
+      });
     } else {
       setError("ACCESS DENIED: Invalid Credentials");
       setLoading(false);
@@ -67,55 +162,76 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-background">
-      
-      {/* Background Effects */}
-      <div className="absolute inset-0 z-0 pointer-events-none">
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(6,182,212,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(6,182,212,0.02)_1px,transparent_1px)] bg-[size:40px_40px]" />
-        <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent animate-scan" />
-      </div>
+    <div
+      ref={containerRef}
+      className="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-background"
+    >
+      {/* Animated Map Background */}
+      <AnimatedMapBackground />
 
-      <div className="max-w-md w-full relative z-10">
-        {/* Terminal Boot Log */}
-        <div className="mb-6 font-mono text-[10px] text-primary/60 space-y-1 h-16 pointer-events-none select-none">
-          {bootSequence.map((log, idx) => (
-             <div key={idx} className="animate-in fade-in slide-in-from-left-2 duration-300">
-                <span className="text-primary mr-2">{">"}</span>{log}
-             </div>
-          ))}
-          {bootSequence.length === 4 && <div className="animate-pulse">_</div>}
-        </div>
-
-        <Card className="glass-panel border-primary/20 shadow-[0_0_50px_-12px_rgba(6,182,212,0.25)] relative overflow-hidden">
+      <div className="max-w-sm w-full relative z-10">
+        <Card
+          ref={cardRef}
+          className="border-primary/30 shadow-[0_0_60px_-12px_rgba(6,182,212,0.3)] relative overflow-hidden backdrop-blur-md bg-background/40"
+        >
           {/* Scanning Bar Animation */}
           {loading && (
              <div className="absolute top-0 left-0 w-full h-1 bg-primary animate-pulse z-20 shadow-[0_0_10px_#06b6d4]" />
           )}
 
-          <CardHeader className="text-center space-y-4 pb-6 pt-8 border-b border-border/50 bg-black/20">
-            <div className="mx-auto w-16 h-16 border border-primary/50 bg-primary/10 rounded-sm flex items-center justify-center relative group">
-              <div className="absolute inset-0 bg-primary/20 blur-lg rounded-sm opacity-50 animate-pulse" />
-              <ShieldCheck className="w-8 h-8 text-primary relative z-10" />
-              
-              {/* Corner Accents */}
-              <div className="absolute top-0 left-0 w-1.5 h-1.5 border-t border-l border-primary" />
-              <div className="absolute top-0 right-0 w-1.5 h-1.5 border-t border-r border-primary" />
-              <div className="absolute bottom-0 left-0 w-1.5 h-1.5 border-b border-l border-primary" />
-              <div className="absolute bottom-0 right-0 w-1.5 h-1.5 border-b border-r border-primary" />
+          <CardHeader
+            ref={headerRef}
+            className="text-center space-y-3 pb-4 pt-6 border-b border-primary/20 bg-black/20"
+          >
+            {/* Drone Logo similar to splash screen */}
+            <div ref={iconRef} className="mx-auto relative">
+              <div className="glow-effect absolute inset-0 bg-primary/30 blur-xl rounded-full opacity-50" />
+              <svg
+                className="w-16 h-16 relative z-10"
+                viewBox="0 0 100 100"
+                fill="none"
+              >
+                {/* Outer hexagon */}
+                <polygon
+                  points="50,5 90,27 90,73 50,95 10,73 10,27"
+                  fill="rgba(6, 182, 212, 0.1)"
+                  stroke="#06b6d4"
+                  strokeWidth="2"
+                />
+                {/* Drone body */}
+                <ellipse cx="50" cy="50" rx="6" ry="4" fill="#06b6d4" />
+                <circle cx="50" cy="50" r="2" fill="#ffffff" />
+                {/* Arms */}
+                <line x1="50" y1="50" x2="50" y2="30" stroke="#06b6d4" strokeWidth="2" />
+                <line x1="50" y1="50" x2="50" y2="70" stroke="#06b6d4" strokeWidth="2" />
+                <line x1="50" y1="50" x2="30" y2="50" stroke="#06b6d4" strokeWidth="2" />
+                <line x1="50" y1="50" x2="70" y2="50" stroke="#06b6d4" strokeWidth="2" />
+                {/* Propellers */}
+                <ellipse cx="50" cy="28" rx="8" ry="2.5" fill="rgba(6, 182, 212, 0.6)" className="animate-spin origin-center" style={{ transformOrigin: '50px 28px', animationDuration: '0.2s' }} />
+                <ellipse cx="50" cy="72" rx="8" ry="2.5" fill="rgba(6, 182, 212, 0.6)" className="animate-spin" style={{ transformOrigin: '50px 72px', animationDuration: '0.2s' }} />
+                <ellipse cx="28" cy="50" rx="2.5" ry="8" fill="rgba(6, 182, 212, 0.6)" className="animate-spin" style={{ transformOrigin: '28px 50px', animationDuration: '0.2s' }} />
+                <ellipse cx="72" cy="50" rx="2.5" ry="8" fill="rgba(6, 182, 212, 0.6)" className="animate-spin" style={{ transformOrigin: '72px 50px', animationDuration: '0.2s' }} />
+                {/* Motors */}
+                <circle cx="50" cy="28" r="3" fill="#0e7490" />
+                <circle cx="50" cy="72" r="3" fill="#0e7490" />
+                <circle cx="28" cy="50" r="3" fill="#0e7490" />
+                <circle cx="72" cy="50" r="3" fill="#0e7490" />
+              </svg>
             </div>
-            
-            <div className="space-y-1">
-              <CardTitle className="text-2xl font-bold font-mono tracking-wider text-foreground uppercase">
-                Drone<span className="text-primary">OS</span>
+
+            {/* Logo Text */}
+            <div className="space-y-0.5">
+              <CardTitle className="text-xl font-bold font-mono tracking-wider">
+                <span className="text-foreground">DRONE</span><span className="text-primary">CHAIN</span>
               </CardTitle>
-              <CardDescription className="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
+              <CardDescription className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
                 Secure Access Terminal
               </CardDescription>
             </div>
           </CardHeader>
 
-          <CardContent className="pt-8 pb-8 px-8">
-            <form onSubmit={handleSubmit} className="space-y-6">
+          <CardContent className="pt-5 pb-5 px-6 bg-black/10">
+            <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2">
                    <Terminal className="w-3 h-3" /> Identity
@@ -166,15 +282,15 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-sm flex items-start gap-2 animate-shake">
+                <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-sm flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
                   <p className="text-xs font-mono text-destructive">{error}</p>
                 </div>
               )}
 
-              <Button 
-                type="submit" 
-                className="w-full bg-primary/90 hover:bg-primary text-primary-foreground font-mono uppercase tracking-widest h-11 relative overflow-hidden group tech-border"
+              <Button
+                type="submit"
+                className="w-full bg-primary/90 hover:bg-primary text-primary-foreground font-mono uppercase tracking-widest h-10 text-sm relative overflow-hidden group tech-border"
                 disabled={loading}
               >
                 {loading ? (
@@ -192,28 +308,16 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-6 pt-6 border-t border-white/5 text-center">
-               <div className="text-[10px] text-muted-foreground font-mono">
-                  <span className="text-primary">STATUS:</span> OPERATIONAL
-                  <span className="mx-2 text-white/10">|</span>
-                  <span className="text-primary">LATENCY:</span> 12ms
-               </div>
+            {/* Demo Credentials */}
+            <div className="mt-4 pt-4 border-t border-white/5 text-center">
+                <p className="text-[10px] text-muted-foreground/50 font-mono">
+                   Demo: <button onClick={() => { setEmail('demo@drone.com'); setPassword('demo123') }} className="text-primary/60 hover:text-primary underline">Auto-fill credentials</button>
+                </p>
             </div>
-            
-             {/* Demo Credentials Hint (Visible for ease of use) */}
-             <div className="mt-4 text-center">
-                 <p className="text-[10px] text-muted-foreground/40 font-mono">
-                    HINT: demo@drone.com / demo123 (Auto-fill: <button onClick={() => { setEmail('demo@drone.com'); setPassword('demo123') }} className="text-primary/50 hover:text-primary underline">Inject</button>)
-                 </p>
-             </div>
           </CardContent>
         </Card>
       </div>
 
-       {/* Footer Branding */}
-       <div className="absolute bottom-4 left-4 text-[10px] font-mono text-muted-foreground/40">
-          PROPRIETARY SYSTEM // UNAUTHORIZED ACCESS IS A FELONY
-       </div>
     </div>
   );
 }

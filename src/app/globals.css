@@ -127,7 +127,7 @@
   top: 0; right: 0; bottom: 0; width: 100px;
   background: linear-gradient(90deg, transparent, hsl(var(--primary)/0.1), transparent);
   transform: skewX(-20deg) translateX(-150%);
-  animation: shimmer 3s infinite;
+  animation: card-shimmer 3s infinite;
 }
 
 /* Tech Border: Subtle scanline border */
@@ -203,7 +203,18 @@ body::after {
   width: 4px;
 }
 
+/* Text shimmer animation */
 @keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Card shimmer animation */
+@keyframes card-shimmer {
   0% { transform: skewX(-20deg) translateX(-150%); }
   50%, 100% { transform: skewX(-20deg) translateX(300%); }
 }
