@@ -70,9 +70,11 @@ export default function NavigationSidebar() {
     },
   ];
 
-  const handleLogout = () => {
+  const handleLogout = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setShowUserMenu(false);
     logout();
-    router.push("/");
   };
 
   return (
@@ -240,8 +242,17 @@ export default function NavigationSidebar() {
                 {/* User Menu Dropdown */}
                 {showUserMenu && (
                   <>
-                    <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
-                    <div className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-sm shadow-2xl animate-in slide-in-from-bottom-2 fade-in duration-200 p-1">
+                    <div
+                      className="fixed inset-0 z-[60]"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowUserMenu(false);
+                      }}
+                    />
+                    <div
+                      className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-sm shadow-2xl animate-in slide-in-from-bottom-2 fade-in duration-200 p-1 z-[70]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                         <Link href="/settings" onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors">
                           <Settings className="w-4 h-4 text-primary" /> Settings
                         </Link>
@@ -249,7 +260,23 @@ export default function NavigationSidebar() {
                           <UserIcon className="w-4 h-4 text-primary" /> Profile
                         </Link>
                         <div className="h-px bg-white/10 my-1" />
-                        <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setShowUserMenu(false);
+                            // Direct logout action
+                            try {
+                              localStorage.removeItem("drone_user");
+                              localStorage.clear();
+                              window.location.href = "/";
+                            } catch (err) {
+                              window.location.replace("/");
+                            }
+                          }}
+                          className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors cursor-pointer"
+                        >
                           <LogOut className="w-4 h-4" /> Terminate Session
                         </button>
                     </div>
@@ -266,13 +293,40 @@ export default function NavigationSidebar() {
                 </button>
                  {showUserMenu && (
                    <>
-                     <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
-                     <div className="absolute bottom-0 left-16 mb-0 bg-popover border border-border p-1 rounded-sm w-48 shadow-2xl animate-in slide-in-from-left-2 fade-in">
+                     <div
+                       className="fixed inset-0 z-[60]"
+                       onClick={(e) => {
+                         e.stopPropagation();
+                         setShowUserMenu(false);
+                       }}
+                     />
+                     <div
+                       className="absolute bottom-0 left-16 mb-0 bg-popover border border-border p-1 rounded-sm w-48 shadow-2xl animate-in slide-in-from-left-2 fade-in z-[70]"
+                       onClick={(e) => e.stopPropagation()}
+                     >
                         <div className="px-3 py-2 border-b border-border mb-1">
                           <p className="text-sm font-bold text-foreground font-mono">{user?.name || "Admin"}</p>
                           <p className="text-[10px] text-muted-foreground truncate">ID: 884-XJ-22</p>
                         </div>
-                        <button onClick={handleLogout} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm"><LogOut className="w-4 h-4" /> Logout</button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setShowUserMenu(false);
+                            // Direct logout action
+                            try {
+                              localStorage.removeItem("drone_user");
+                              localStorage.clear();
+                              window.location.href = "/";
+                            } catch (err) {
+                              window.location.replace("/");
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4" /> Logout
+                        </button>
                      </div>
                    </>
                  )}

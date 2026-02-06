@@ -96,8 +96,21 @@ export function UserProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    setUser(null);
-    safeStorage.removeItem("drone_user");
+    try {
+      // Clear state first
+      setUser(null);
+      // Clear storage directly
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("drone_user");
+        localStorage.clear();
+        // Hard redirect with cache bust
+        window.location.replace("/");
+      }
+    } catch (e) {
+      console.error("Logout error:", e);
+      // Fallback - force reload
+      window.location.href = "/";
+    }
   };
 
   // Don't render children until mounted to avoid hydration mismatch
