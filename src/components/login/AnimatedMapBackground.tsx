@@ -74,18 +74,34 @@ export default function AnimatedMapBackground() {
         }
       }
 
-      // Create hub points
-      const numHubs = 8;
+      // Create hub points - many hubs spread across entire screen
+      const numHubs = 16;
       for (let i = 0; i < numHubs; i++) {
         hubs.push({
-          x: Math.random() * width * 0.8 + width * 0.1,
-          y: Math.random() * height * 0.8 + height * 0.1,
+          x: Math.random() * width * 0.92 + width * 0.04,
+          y: Math.random() * height * 0.92 + height * 0.04,
           pulseOffset: Math.random() * Math.PI * 2,
-          size: 18 + Math.random() * 12
+          size: 18 + Math.random() * 14
         });
       }
 
-      // Create drone routes between hubs - more connections
+      // Add corner hubs for edge routes
+      const corners = [
+        { x: width * 0.08, y: height * 0.08 },
+        { x: width * 0.92, y: height * 0.08 },
+        { x: width * 0.08, y: height * 0.92 },
+        { x: width * 0.92, y: height * 0.92 },
+      ];
+      corners.forEach((corner) => {
+        hubs.push({
+          x: corner.x,
+          y: corner.y,
+          pulseOffset: Math.random() * Math.PI * 2,
+          size: 15 + Math.random() * 10
+        });
+      });
+
+      // Create drone routes between hubs - dense network
       for (let i = 0; i < hubs.length; i++) {
         // Connect to next hub
         const j = (i + 1) % hubs.length;
@@ -112,31 +128,96 @@ export default function AnimatedMapBackground() {
           });
         }
 
-        // Add some random cross routes
-        const randomHub = Math.floor(Math.random() * hubs.length);
-        if (randomHub !== i && Math.random() > 0.5) {
+        // Connect to hub 3 positions away
+        if (hubs[i + 3]) {
           droneRoutes.push({
             startX: hubs[i].x,
             startY: hubs[i].y,
-            endX: hubs[randomHub].x,
-            endY: hubs[randomHub].y,
+            endX: hubs[i + 3].x,
+            endY: hubs[i + 3].y,
             progress: Math.random(),
-            speed: 0.001 + Math.random() * 0.003,
-            color: Math.random() > 0.5 ? "#06b6d4" : "#22c55e"
+            speed: 0.001 + Math.random() * 0.002,
+            color: "#22c55e"
           });
+        }
+
+        // Multiple random cross routes per hub
+        for (let r = 0; r < 3; r++) {
+          const randomHub = Math.floor(Math.random() * hubs.length);
+          if (randomHub !== i) {
+            droneRoutes.push({
+              startX: hubs[i].x,
+              startY: hubs[i].y,
+              endX: hubs[randomHub].x,
+              endY: hubs[randomHub].y,
+              progress: Math.random(),
+              speed: 0.001 + Math.random() * 0.003,
+              color: ["#06b6d4", "#8b5cf6", "#22c55e", "#f59e0b"][Math.floor(Math.random() * 4)]
+            });
+          }
         }
       }
 
-      // Add some free-roaming drones (not hub-to-hub)
-      for (let i = 0; i < 5; i++) {
+      // Add many free-roaming drones across entire screen
+      for (let i = 0; i < 20; i++) {
         droneRoutes.push({
           startX: Math.random() * width,
           startY: Math.random() * height,
           endX: Math.random() * width,
           endY: Math.random() * height,
           progress: Math.random(),
-          speed: 0.001 + Math.random() * 0.002,
-          color: "#22c55e"
+          speed: 0.0008 + Math.random() * 0.002,
+          color: ["#06b6d4", "#8b5cf6", "#22c55e", "#f59e0b"][Math.floor(Math.random() * 4)]
+        });
+      }
+
+      // Add edge-to-edge routes (horizontal)
+      for (let i = 0; i < 6; i++) {
+        const y = (height / 7) * (i + 1);
+        droneRoutes.push({
+          startX: 0,
+          startY: y + Math.random() * 50 - 25,
+          endX: width,
+          endY: y + Math.random() * 50 - 25,
+          progress: Math.random(),
+          speed: 0.0006 + Math.random() * 0.001,
+          color: i % 2 === 0 ? "#06b6d4" : "#8b5cf6"
+        });
+      }
+
+      // Add edge-to-edge routes (vertical)
+      for (let i = 0; i < 5; i++) {
+        const x = (width / 6) * (i + 1);
+        droneRoutes.push({
+          startX: x + Math.random() * 50 - 25,
+          startY: 0,
+          endX: x + Math.random() * 50 - 25,
+          endY: height,
+          progress: Math.random(),
+          speed: 0.0006 + Math.random() * 0.001,
+          color: i % 2 === 0 ? "#22c55e" : "#f59e0b"
+        });
+      }
+
+      // Add diagonal routes
+      for (let i = 0; i < 4; i++) {
+        droneRoutes.push({
+          startX: Math.random() * width * 0.3,
+          startY: Math.random() * height * 0.3,
+          endX: width - Math.random() * width * 0.3,
+          endY: height - Math.random() * height * 0.3,
+          progress: Math.random(),
+          speed: 0.0008 + Math.random() * 0.001,
+          color: "#8b5cf6"
+        });
+        droneRoutes.push({
+          startX: width - Math.random() * width * 0.3,
+          startY: Math.random() * height * 0.3,
+          endX: Math.random() * width * 0.3,
+          endY: height - Math.random() * height * 0.3,
+          progress: Math.random(),
+          speed: 0.0008 + Math.random() * 0.001,
+          color: "#06b6d4"
         });
       }
 
@@ -213,10 +294,10 @@ export default function AnimatedMapBackground() {
         const dist = Math.sqrt(dx * dx + dy * dy);
         const isNearMouse = dist < mouseRadius;
 
-        // Base opacity increases near mouse
-        const baseOpacity = isNearMouse ? 0.15 + (1 - dist / mouseRadius) * 0.25 : 0.06;
+        // Base opacity increases near mouse - more visible overall
+        const baseOpacity = isNearMouse ? 0.2 + (1 - dist / mouseRadius) * 0.3 : 0.1;
         ctx.strokeStyle = `rgba(6, 182, 212, ${baseOpacity})`;
-        ctx.lineWidth = isNearMouse ? 1.5 : 1;
+        ctx.lineWidth = isNearMouse ? 2 : 1;
 
         // Connect to right neighbor
         if ((i + 1) % cols !== 0 && points[i + 1]) {
@@ -261,10 +342,10 @@ export default function AnimatedMapBackground() {
           ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          // Normal point
+          // Normal point - more visible
           ctx.beginPath();
-          ctx.fillStyle = "rgba(6, 182, 212, 0.15)";
-          ctx.arc(point.x, point.y, 2, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(6, 182, 212, 0.25)";
+          ctx.arc(point.x, point.y, 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
       });
@@ -458,14 +539,23 @@ export default function AnimatedMapBackground() {
         ctx.fill();
       });
 
-      // Scanning effect
-      const scanY = (time * 40) % (height + 100) - 50;
-      const scanGradient = ctx.createLinearGradient(0, scanY - 60, 0, scanY + 60);
+      // Scanning effect - more prominent
+      const scanY = (time * 50) % (height + 150) - 75;
+      const scanGradient = ctx.createLinearGradient(0, scanY - 80, 0, scanY + 80);
       scanGradient.addColorStop(0, "rgba(6, 182, 212, 0)");
-      scanGradient.addColorStop(0.5, "rgba(6, 182, 212, 0.08)");
+      scanGradient.addColorStop(0.5, "rgba(6, 182, 212, 0.12)");
       scanGradient.addColorStop(1, "rgba(6, 182, 212, 0)");
       ctx.fillStyle = scanGradient;
-      ctx.fillRect(0, scanY - 60, width, 120);
+      ctx.fillRect(0, scanY - 80, width, 160);
+
+      // Second scan line (purple, opposite direction)
+      const scanY2 = height - ((time * 35) % (height + 150) - 75);
+      const scanGradient2 = ctx.createLinearGradient(0, scanY2 - 60, 0, scanY2 + 60);
+      scanGradient2.addColorStop(0, "rgba(139, 92, 246, 0)");
+      scanGradient2.addColorStop(0.5, "rgba(139, 92, 246, 0.08)");
+      scanGradient2.addColorStop(1, "rgba(139, 92, 246, 0)");
+      ctx.fillStyle = scanGradient2;
+      ctx.fillRect(0, scanY2 - 60, width, 120);
 
       animationId = requestAnimationFrame(draw);
     };
@@ -494,25 +584,22 @@ export default function AnimatedMapBackground() {
   }, []);
 
   return (
-    <div ref={containerRef} className="absolute inset-0 overflow-hidden">
-      <canvas ref={canvasRef} className="absolute inset-0" />
+    <div ref={containerRef} className="fixed inset-0 overflow-hidden z-0">
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Mouse glow follower */}
+      {/* Mouse glow follower - larger and more visible */}
       <div
         ref={mouseGlowRef}
-        className="absolute w-[300px] h-[300px] pointer-events-none opacity-0"
+        className="absolute w-[400px] h-[400px] pointer-events-none opacity-0"
         style={{
-          background: "radial-gradient(circle, rgba(6,182,212,0.15) 0%, rgba(139,92,246,0.08) 40%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(6,182,212,0.2) 0%, rgba(139,92,246,0.12) 40%, transparent 70%)",
           transform: "translate(-50%, -50%)",
-          filter: "blur(20px)"
+          filter: "blur(30px)"
         }}
       />
 
-      {/* Gradient overlays - subtle */}
-      <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-background/40 pointer-events-none" />
-      <div className="absolute inset-0 bg-gradient-to-r from-background/50 via-transparent to-background/50 pointer-events-none" />
-      {/* Vignette effect - lighter */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(3,7,18,0.5)_100%)] pointer-events-none" />
+      {/* Very subtle vignette only - let animation show fully */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(3,7,18,0.3)_100%)] pointer-events-none" />
     </div>
   );
 }
