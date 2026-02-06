@@ -219,6 +219,16 @@ body::after {
   50%, 100% { transform: skewX(-20deg) translateX(300%); }
 }
 
+/* Float/hover animation for drone icons */
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 @keyframes scan {
   0% { top: 0%; opacity: 0; }
   10% { opacity: 1; }
