@@ -74,150 +74,60 @@ export default function AnimatedMapBackground() {
         }
       }
 
-      // Create hub points - many hubs spread across entire screen
-      const numHubs = 16;
+      // Auto-calculate drone count based on screen size
+      // Minimum 20 drones, scales up for larger screens
+      const screenArea = width * height;
+      const baseDrones = 20;
+      const extraDrones = Math.floor(screenArea / 200000); // Add more for larger screens
+      const droneCount = Math.max(20, Math.min(40, baseDrones + extraDrones));
+
+      // Calculate grid for even distribution (5 columns x 5 rows = 25 cells)
+      const cols = 5;
+      const rows = 5;
+
+      // Auto-calculate hub count (roughly 1 hub per 2 drones)
+      const numHubs = Math.max(8, Math.floor(droneCount / 2.5));
+
+      // Create hub points spread evenly across screen in a grid pattern
       for (let i = 0; i < numHubs; i++) {
+        const hubCol = i % 4;
+        const hubRow = Math.floor(i / 4);
         hubs.push({
-          x: Math.random() * width * 0.92 + width * 0.04,
-          y: Math.random() * height * 0.92 + height * 0.04,
+          x: (hubCol + 0.5) * (width / 4) + (Math.random() - 0.5) * (width / 8),
+          y: (hubRow + 0.5) * (height / 3) + (Math.random() - 0.5) * (height / 6),
           pulseOffset: Math.random() * Math.PI * 2,
           size: 18 + Math.random() * 14
         });
       }
 
-      // Add corner hubs for edge routes
-      const corners = [
-        { x: width * 0.08, y: height * 0.08 },
-        { x: width * 0.92, y: height * 0.08 },
-        { x: width * 0.08, y: height * 0.92 },
-        { x: width * 0.92, y: height * 0.92 },
-      ];
-      corners.forEach((corner) => {
-        hubs.push({
-          x: corner.x,
-          y: corner.y,
-          pulseOffset: Math.random() * Math.PI * 2,
-          size: 15 + Math.random() * 10
-        });
-      });
+      // Create drones spread evenly across entire screen
+      const cellWidth = width / cols;
+      const cellHeight = height / rows;
 
-      // Create drone routes between hubs - dense network
-      for (let i = 0; i < hubs.length; i++) {
-        // Connect to next hub
-        const j = (i + 1) % hubs.length;
+      for (let i = 0; i < droneCount; i++) {
+        // Calculate grid position for even distribution
+        const gridX = i % cols;
+        const gridY = Math.floor(i / cols) % rows;
+
+        // Start position within the grid cell (centered with randomness)
+        const startX = (gridX * cellWidth) + (cellWidth * 0.5) + (Math.random() - 0.5) * (cellWidth * 0.6);
+        const startY = (gridY * cellHeight) + (cellHeight * 0.5) + (Math.random() - 0.5) * (cellHeight * 0.6);
+
+        // End point in a different area of the screen (cross the screen)
+        const endGridX = (gridX + 2 + Math.floor(Math.random() * 2)) % cols;
+        const endGridY = (gridY + 2 + Math.floor(Math.random() * 2)) % rows;
+
+        const endX = (endGridX * cellWidth) + (cellWidth * 0.5) + (Math.random() - 0.5) * (cellWidth * 0.6);
+        const endY = (endGridY * cellHeight) + (cellHeight * 0.5) + (Math.random() - 0.5) * (cellHeight * 0.6);
+
         droneRoutes.push({
-          startX: hubs[i].x,
-          startY: hubs[i].y,
-          endX: hubs[j].x,
-          endY: hubs[j].y,
-          progress: Math.random(),
-          speed: 0.002 + Math.random() * 0.002,
-          color: i % 2 === 0 ? "#06b6d4" : "#8b5cf6"
-        });
-
-        // Connect to hub after next
-        if (hubs[i + 2]) {
-          droneRoutes.push({
-            startX: hubs[i].x,
-            startY: hubs[i].y,
-            endX: hubs[i + 2].x,
-            endY: hubs[i + 2].y,
-            progress: Math.random(),
-            speed: 0.0015 + Math.random() * 0.002,
-            color: "#8b5cf6"
-          });
-        }
-
-        // Connect to hub 3 positions away
-        if (hubs[i + 3]) {
-          droneRoutes.push({
-            startX: hubs[i].x,
-            startY: hubs[i].y,
-            endX: hubs[i + 3].x,
-            endY: hubs[i + 3].y,
-            progress: Math.random(),
-            speed: 0.001 + Math.random() * 0.002,
-            color: "#22c55e"
-          });
-        }
-
-        // Multiple random cross routes per hub
-        for (let r = 0; r < 3; r++) {
-          const randomHub = Math.floor(Math.random() * hubs.length);
-          if (randomHub !== i) {
-            droneRoutes.push({
-              startX: hubs[i].x,
-              startY: hubs[i].y,
-              endX: hubs[randomHub].x,
-              endY: hubs[randomHub].y,
-              progress: Math.random(),
-              speed: 0.001 + Math.random() * 0.003,
-              color: ["#06b6d4", "#8b5cf6", "#22c55e", "#f59e0b"][Math.floor(Math.random() * 4)]
-            });
-          }
-        }
-      }
-
-      // Add many free-roaming drones across entire screen
-      for (let i = 0; i < 20; i++) {
-        droneRoutes.push({
-          startX: Math.random() * width,
-          startY: Math.random() * height,
-          endX: Math.random() * width,
-          endY: Math.random() * height,
-          progress: Math.random(),
-          speed: 0.0008 + Math.random() * 0.002,
-          color: ["#06b6d4", "#8b5cf6", "#22c55e", "#f59e0b"][Math.floor(Math.random() * 4)]
-        });
-      }
-
-      // Add edge-to-edge routes (horizontal)
-      for (let i = 0; i < 6; i++) {
-        const y = (height / 7) * (i + 1);
-        droneRoutes.push({
-          startX: 0,
-          startY: y + Math.random() * 50 - 25,
-          endX: width,
-          endY: y + Math.random() * 50 - 25,
-          progress: Math.random(),
+          startX: startX,
+          startY: startY,
+          endX: endX,
+          endY: endY,
+          progress: i / droneCount, // Stagger starting positions
           speed: 0.0006 + Math.random() * 0.001,
-          color: i % 2 === 0 ? "#06b6d4" : "#8b5cf6"
-        });
-      }
-
-      // Add edge-to-edge routes (vertical)
-      for (let i = 0; i < 5; i++) {
-        const x = (width / 6) * (i + 1);
-        droneRoutes.push({
-          startX: x + Math.random() * 50 - 25,
-          startY: 0,
-          endX: x + Math.random() * 50 - 25,
-          endY: height,
-          progress: Math.random(),
-          speed: 0.0006 + Math.random() * 0.001,
-          color: i % 2 === 0 ? "#22c55e" : "#f59e0b"
-        });
-      }
-
-      // Add diagonal routes
-      for (let i = 0; i < 4; i++) {
-        droneRoutes.push({
-          startX: Math.random() * width * 0.3,
-          startY: Math.random() * height * 0.3,
-          endX: width - Math.random() * width * 0.3,
-          endY: height - Math.random() * height * 0.3,
-          progress: Math.random(),
-          speed: 0.0008 + Math.random() * 0.001,
-          color: "#8b5cf6"
-        });
-        droneRoutes.push({
-          startX: width - Math.random() * width * 0.3,
-          startY: Math.random() * height * 0.3,
-          endX: Math.random() * width * 0.3,
-          endY: height - Math.random() * height * 0.3,
-          progress: Math.random(),
-          speed: 0.0008 + Math.random() * 0.001,
-          color: "#06b6d4"
+          color: ["#06b6d4", "#8b5cf6", "#22c55e"][i % 3]
         });
       }
 
