@@ -49,6 +49,17 @@ const PARTICLE_COUNT = 28;
 // Number of sparkles at the reveal edge
 const SPARKLE_COUNT = 12;
 
+// Drone propeller positions (relative to logo wrapper)
+// Each drone flies in from off-screen, hovers during reveal, then flies away
+const droneProps = [
+  { id: 0, startX: -200, startY: -140, hoverX: -160, hoverY: -65, exitX: -280, exitY: -200, color: "#06b6d4", size: 44, delay: 0.1 },
+  { id: 1, startX: 200,  startY: -150, hoverX: 180,  hoverY: -60, exitX: 320,  exitY: -220, color: "#8b5cf6", size: 38, delay: 0.3 },
+  { id: 2, startX: -180, startY: 160,  hoverX: -150, hoverY: 80,  exitX: -300, exitY: 240,  color: "#06b6d4", size: 36, delay: 0.5 },
+  { id: 3, startX: 220,  startY: 140,  hoverX: 185,  hoverY: 75,  exitX: 340,  exitY: 230,  color: "#8b5cf6", size: 40, delay: 0.2 },
+  { id: 4, startX: 0,    startY: -180, hoverX: 10,   hoverY: -70, exitX: 0,    exitY: -260, color: "#22c55e", size: 32, delay: 0.6 },
+  { id: 5, startX: 40,   startY: 180,  hoverX: 20,   hoverY: 85,  exitX: 60,   exitY: 280,  color: "#22c55e", size: 34, delay: 0.4 },
+];
+
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const logoRef = useRef<HTMLDivElement>(null);
@@ -58,6 +69,9 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
   const particlesRef = useRef<HTMLDivElement>(null);
   const sparklesRef = useRef<HTMLDivElement>(null);
   const raysRef = useRef<HTMLDivElement>(null);
+  const dronesRef = useRef<HTMLDivElement>(null);
+  const penRef = useRef<HTMLDivElement>(null);
+  const trailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -68,8 +82,11 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
     const particlesEl = particlesRef.current;
     const sparklesEl = sparklesRef.current;
     const raysEl = raysRef.current;
+    const dronesEl = dronesRef.current;
+    const penEl = penRef.current;
+    const trailEl = trailRef.current;
 
-    if (!container || !logo || !water || !glow || !tagline || !particlesEl || !sparklesEl || !raysEl) {
+    if (!container || !logo || !water || !glow || !tagline || !particlesEl || !sparklesEl || !raysEl || !dronesEl || !penEl || !trailEl) {
       setTimeout(onComplete, 100);
       return;
     }
@@ -81,6 +98,12 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       const clip = buildWavyClip(state.revealPct, state.phase, state.done);
       logo.style.clipPath = clip;
       water.style.clipPath = clip;
+
+      // Move pen cursor & grow trail with reveal
+      if (!state.done && state.revealPct > 0) {
+        penEl.style.left = `${state.revealPct}%`;
+        trailEl.style.width = `${state.revealPct}%`;
+      }
     };
 
     gsap.ticker.add(updateClip);
@@ -97,13 +120,22 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       gsap.set(particles, { opacity: 0, y: 0, scale: 0 });
       gsap.set(sparkles, { opacity: 0, scale: 0 });
       gsap.set(raysEl, { opacity: 0, scale: 0.6, rotation: 0 });
+      gsap.set(penEl, { opacity: 0, left: "0%", scale: 0.5 });
+      gsap.set(trailEl, { opacity: 0, width: "0%" });
+
+      // Init drones at start positions
+      const droneEls = dronesEl.querySelectorAll<HTMLElement>(".mini-drone");
+      droneEls.forEach((el, i) => {
+        const d = droneProps[i];
+        if (d) gsap.set(el, { x: d.startX, y: d.startY, opacity: 0, scale: 0.5 });
+      });
 
       const tl = gsap.timeline({
         onComplete: () => {
           gsap.ticker.remove(updateClip);
           gsap.to(container, {
             opacity: 0,
-            duration: 0.6,
+            duration: 0.4,
             ease: "power2.inOut",
             onComplete: onComplete,
           });
@@ -113,6 +145,35 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       // Background glow starts
       tl.to(glow, { opacity: 0.2, duration: 0.4 }, 0);
       tl.to(water, { opacity: 1, duration: 0.3 }, 0.1);
+
+      // --- Drones fly in ---
+      droneEls.forEach((el, i) => {
+        const d = droneProps[i];
+        if (!d) return;
+        // Fly in
+        tl.to(el, {
+          x: d.hoverX,
+          y: d.hoverY,
+          opacity: 1,
+          scale: 1,
+          duration: 0.8,
+          ease: "power2.out",
+        }, 0.1 + d.delay);
+
+        // Hover bobbing (repeating)
+        gsap.to(el, {
+          y: d.hoverY - 6,
+          duration: 0.8 + i * 0.15,
+          ease: "sine.inOut",
+          yoyo: true,
+          repeat: -1,
+          delay: 0.9 + d.delay,
+        });
+      });
+
+      // --- Pen cursor & trail appear ---
+      tl.to(penEl, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.out" }, 0.2);
+      tl.to(trailEl, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0.2);
 
       // --- Flow letter by letter ---
       let time = 0.3;
@@ -207,6 +268,28 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
       tl.call(() => { state.done = true; }, [], endTime);
 
+      // --- Pen cursor fades out, trail glows then fades ---
+      tl.to(penEl, { opacity: 0, scale: 1.5, duration: 0.3, ease: "power2.in" }, endTime);
+      tl.to(trailEl, {
+        opacity: 0,
+        duration: 0.5,
+        ease: "power2.inOut",
+      }, endTime + 0.2);
+
+      // --- Drones fly away ---
+      droneEls.forEach((el, i) => {
+        const d = droneProps[i];
+        if (!d) return;
+        tl.to(el, {
+          x: d.exitX,
+          y: d.exitY,
+          opacity: 0,
+          scale: 0.3,
+          duration: 0.7,
+          ease: "power2.in",
+        }, endTime + 0.1 + (i * 0.08));
+      });
+
       // Water overlay fades
       tl.to(water, {
         opacity: 0,
@@ -218,100 +301,66 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       tl.to(raysEl, {
         opacity: 0.5,
         scale: 1,
-        duration: 0.6,
+        duration: 0.4,
         ease: "power2.out",
       }, endTime);
 
       // Rays rotate slowly
       tl.to(raysEl, {
-        rotation: 90,
-        duration: 4,
+        rotation: 60,
+        duration: 2,
         ease: "none",
       }, endTime);
 
-      // Glow pulse 1
+      // Glow pulse
       tl.to(glow, {
         opacity: 0.9,
         scale: 1.15,
-        duration: 0.4,
+        duration: 0.3,
         ease: "power2.out",
       }, endTime);
 
       tl.to(logo, {
         filter: "brightness(1.4) drop-shadow(0 0 30px rgba(6,182,212,1)) drop-shadow(0 0 60px rgba(139,92,246,0.5))",
-        duration: 0.4,
+        duration: 0.3,
         ease: "power2.out",
       }, endTime);
 
       // Settle
       tl.to(glow, {
-        opacity: 0.4,
-        scale: 1.0,
-        duration: 0.5,
-        ease: "power2.inOut",
-      }, endTime + 0.5);
-
-      tl.to(logo, {
-        filter: "brightness(1) drop-shadow(0 0 12px rgba(6,182,212,0.7)) drop-shadow(0 0 25px rgba(6,182,212,0.4))",
-        duration: 0.5,
-        ease: "power2.inOut",
-      }, endTime + 0.5);
-
-      // Pulse 2
-      tl.to(glow, {
-        opacity: 0.8,
-        scale: 1.1,
-        duration: 0.35,
-        ease: "power2.out",
-      }, endTime + 1.1);
-
-      tl.to(logo, {
-        filter: "brightness(1.3) drop-shadow(0 0 25px rgba(255,255,255,0.8)) drop-shadow(0 0 50px rgba(6,182,212,1))",
-        duration: 0.35,
-        ease: "power2.out",
-      }, endTime + 1.1);
-
-      // Final settle
-      tl.to(glow, {
         opacity: 0.35,
         scale: 1.0,
-        duration: 0.5,
+        duration: 0.4,
         ease: "power2.inOut",
-      }, endTime + 1.45);
+      }, endTime + 0.35);
 
       tl.to(logo, {
         filter: "brightness(1) drop-shadow(0 0 10px rgba(6,182,212,0.6)) drop-shadow(0 0 20px rgba(6,182,212,0.3))",
-        duration: 0.5,
+        duration: 0.4,
         ease: "power2.inOut",
-      }, endTime + 1.45);
+      }, endTime + 0.35);
 
-      // Rays fade out gently
+      // Rays fade out
       tl.to(raysEl, {
         opacity: 0,
-        duration: 1.0,
+        duration: 0.6,
         ease: "sine.inOut",
-      }, endTime + 1.5);
+      }, endTime + 0.6);
 
       // Tagline
       tl.to(tagline, {
         opacity: 0.6,
         y: 0,
-        duration: 0.6,
+        duration: 0.4,
         ease: "power2.out",
-      }, endTime + 1.0);
+      }, endTime + 0.3);
 
-      // Breathing hold
-      tl.to(glow, {
-        opacity: 0.5,
-        duration: 0.8,
-        ease: "sine.inOut",
-      }, endTime + 2.0);
-
+      // Brief breathing hold then done
       tl.to(glow, {
         opacity: 0.25,
-        duration: 0.8,
+        duration: 0.5,
         ease: "sine.inOut",
-      }, endTime + 2.8);
+      }, endTime + 0.8);
     }, containerRef);
 
     return () => {
@@ -407,6 +456,86 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
             }}
           />
 
+          {/* Write-on pen cursor */}
+          <div
+            ref={penRef}
+            className="absolute z-30 pointer-events-none"
+            style={{
+              top: "50%",
+              left: "0%",
+              transform: "translate(-50%, -50%)",
+              opacity: 0,
+            }}
+          >
+            {/* Outer glow */}
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: "50%",
+                background: "radial-gradient(circle, rgba(6,182,212,0.5) 0%, transparent 70%)",
+                position: "absolute",
+                top: -14,
+                left: -14,
+                animation: "penPulse 0.6s ease-in-out infinite alternate",
+              }}
+            />
+            {/* Core dot */}
+            <div
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: "50%",
+                background: "#ffffff",
+                boxShadow: "0 0 8px 3px rgba(6,182,212,0.9), 0 0 16px 6px rgba(6,182,212,0.4)",
+                position: "absolute",
+                top: -4,
+                left: -4,
+              }}
+            />
+            {/* Ink drip trail (small fading dots behind) */}
+            <div
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: "50%",
+                background: "rgba(6,182,212,0.6)",
+                position: "absolute",
+                top: -2.5,
+                left: -12,
+                filter: "blur(1px)",
+              }}
+            />
+            <div
+              style={{
+                width: 3,
+                height: 3,
+                borderRadius: "50%",
+                background: "rgba(6,182,212,0.3)",
+                position: "absolute",
+                top: -1.5,
+                left: -20,
+                filter: "blur(1.5px)",
+              }}
+            />
+          </div>
+
+          {/* Write-on underline trail */}
+          <div
+            ref={trailRef}
+            className="absolute pointer-events-none z-25"
+            style={{
+              bottom: "8%",
+              left: 0,
+              height: 2,
+              width: "0%",
+              opacity: 0,
+              background: "linear-gradient(90deg, rgba(6,182,212,0.1) 0%, rgba(6,182,212,0.6) 70%, rgba(255,255,255,0.9) 100%)",
+              borderRadius: 1,
+              boxShadow: "0 0 6px rgba(6,182,212,0.5), 0 1px 3px rgba(6,182,212,0.3)",
+            }}
+          />
+
           {/* Sparkles at reveal edge */}
           <div
             ref={sparklesRef}
@@ -455,6 +584,68 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           </div>
         </div>
 
+        {/* Mini drones with spinning propellers */}
+        <div
+          ref={dronesRef}
+          className="absolute inset-0 pointer-events-none z-30"
+          style={{ overflow: "visible" }}
+        >
+          {droneProps.map((d) => (
+            <div
+              key={`drone-${d.id}`}
+              className="mini-drone absolute"
+              style={{
+                left: "50%",
+                top: "50%",
+                width: d.size,
+                height: d.size,
+                marginLeft: -d.size / 2,
+                marginTop: -d.size / 2,
+                opacity: 0,
+              }}
+            >
+              <svg
+                viewBox="0 0 60 60"
+                width={d.size}
+                height={d.size}
+                fill="none"
+              >
+                {/* Body */}
+                <rect
+                  x="23"
+                  y="23"
+                  width="14"
+                  height="14"
+                  rx="3"
+                  fill={d.color}
+                  opacity="0.9"
+                />
+                {/* Arms */}
+                <line x1="30" y1="23" x2="14" y2="10" stroke={d.color} strokeWidth="1.5" opacity="0.6" />
+                <line x1="30" y1="23" x2="46" y2="10" stroke={d.color} strokeWidth="1.5" opacity="0.6" />
+                <line x1="30" y1="37" x2="14" y2="50" stroke={d.color} strokeWidth="1.5" opacity="0.6" />
+                <line x1="30" y1="37" x2="46" y2="50" stroke={d.color} strokeWidth="1.5" opacity="0.6" />
+                {/* Propellers - spinning */}
+                <ellipse cx="14" cy="10" rx="8" ry="2.5" fill={d.color} opacity="0.5" className="propeller" />
+                <ellipse cx="46" cy="10" rx="8" ry="2.5" fill={d.color} opacity="0.5" className="propeller" />
+                <ellipse cx="14" cy="50" rx="8" ry="2.5" fill={d.color} opacity="0.5" className="propeller" />
+                <ellipse cx="46" cy="50" rx="8" ry="2.5" fill={d.color} opacity="0.5" className="propeller" />
+                {/* Motor hubs */}
+                <circle cx="14" cy="10" r="2" fill={d.color} opacity="0.8" />
+                <circle cx="46" cy="10" r="2" fill={d.color} opacity="0.8" />
+                <circle cx="14" cy="50" r="2" fill={d.color} opacity="0.8" />
+                <circle cx="46" cy="50" r="2" fill={d.color} opacity="0.8" />
+                {/* Center light */}
+                <circle cx="30" cy="30" r="2" fill="white" opacity="0.9">
+                  <animate attributeName="opacity" values="0.9;0.3;0.9" dur="0.8s" repeatCount="indefinite" />
+                </circle>
+                {/* Glow */}
+                <circle cx="30" cy="30" r="6" fill={d.color} opacity="0.15" />
+              </svg>
+            </div>
+          ))}
+        </div>
+
         {/* Tagline */}
         <p
           ref={taglineRef}
@@ -469,6 +660,19 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         @keyframes waterShimmer {
           0% { background-position: 200% 0; }
           100% { background-position: -200% 0; }
+        }
+        @keyframes penPulse {
+          0% { transform: scale(1); opacity: 0.7; }
+          100% { transform: scale(1.4); opacity: 1; }
+        }
+        .propeller {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: propSpin 0.15s linear infinite;
+        }
+        @keyframes propSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
         }
       `}</style>
     </div>
