@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/context/UserContext";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -284,73 +284,23 @@ export default function LoginPage() {
             ref={headerRef}
             className="pb-3 pt-4 border-b border-primary/20 bg-black/20"
           >
-            {/* Compact Logo Row */}
-            <div ref={iconRef} className="flex items-center justify-center gap-3">
+            {/* Logo */}
+            <div ref={iconRef} className="flex flex-col items-center justify-center gap-2">
               <div className="relative" style={{ animation: 'float 2s ease-in-out infinite' }}>
                 <div className="glow-effect absolute inset-0 bg-primary/40 blur-xl rounded-full opacity-60" />
-                <svg className="w-12 h-12 relative z-10" viewBox="0 0 100 100" fill="none">
-                  {/* Outer hexagon */}
-                  <polygon
-                    points="50,2 95,26 95,74 50,98 5,74 5,26"
-                    fill="rgba(6, 182, 212, 0.1)"
-                    stroke="#06b6d4"
-                    strokeWidth="2"
-                  />
-                  {/* Inner hexagon */}
-                  <polygon
-                    points="50,15 80,32 80,68 50,85 20,68 20,32"
-                    fill="rgba(6, 182, 212, 0.15)"
-                    stroke="#06b6d4"
-                    strokeWidth="1"
-                  />
-                  {/* Drone body */}
-                  <ellipse cx="50" cy="50" rx="8" ry="5" fill="#06b6d4" />
-                  <circle cx="50" cy="50" r="3" fill="#ffffff" />
-                  {/* Propeller arms */}
-                  <line x1="50" y1="50" x2="50" y2="28" stroke="#06b6d4" strokeWidth="2" />
-                  <line x1="50" y1="50" x2="50" y2="72" stroke="#06b6d4" strokeWidth="2" />
-                  <line x1="50" y1="50" x2="28" y2="50" stroke="#06b6d4" strokeWidth="2" />
-                  <line x1="50" y1="50" x2="72" y2="50" stroke="#06b6d4" strokeWidth="2" />
-                  {/* Animated propellers */}
-                  <ellipse cx="50" cy="24" rx="10" ry="3" fill="rgba(6,182,212,0.6)" className="animate-spin" style={{ transformOrigin: '50px 24px', animationDuration: '0.1s' }} />
-                  <ellipse cx="50" cy="76" rx="10" ry="3" fill="rgba(6,182,212,0.6)" className="animate-spin" style={{ transformOrigin: '50px 76px', animationDuration: '0.1s' }} />
-                  <ellipse cx="24" cy="50" rx="3" ry="10" fill="rgba(6,182,212,0.6)" className="animate-spin" style={{ transformOrigin: '24px 50px', animationDuration: '0.1s' }} />
-                  <ellipse cx="76" cy="50" rx="3" ry="10" fill="rgba(6,182,212,0.6)" className="animate-spin" style={{ transformOrigin: '76px 50px', animationDuration: '0.1s' }} />
-                  {/* Motor circles */}
-                  <circle cx="50" cy="24" r="4" fill="#0e7490" stroke="#06b6d4" strokeWidth="1" />
-                  <circle cx="50" cy="76" r="4" fill="#0e7490" stroke="#06b6d4" strokeWidth="1" />
-                  <circle cx="24" cy="50" r="4" fill="#0e7490" stroke="#06b6d4" strokeWidth="1" />
-                  <circle cx="76" cy="50" r="4" fill="#0e7490" stroke="#06b6d4" strokeWidth="1" />
-                </svg>
+                <img
+                  src="/dronechain-logo.svg"
+                  alt="DroneChain"
+                  className="w-48 h-auto relative z-10"
+                  draggable={false}
+                  style={{
+                    filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))',
+                  }}
+                />
               </div>
-              <div className="text-left">
-                <CardTitle className="text-lg font-bold font-mono tracking-wider leading-none flex">
-                  <span className="text-foreground relative overflow-hidden">
-                    DRONE
-                    <span
-                      className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-                      style={{
-                        backgroundSize: '200% 100%',
-                        animation: 'shimmer 2.5s infinite linear'
-                      }}
-                    />
-                  </span>
-                  <span className="text-primary relative overflow-hidden">
-                    CHAIN
-                    <span
-                      className="absolute inset-0 bg-gradient-to-r from-transparent via-cyan-300/40 to-transparent"
-                      style={{
-                        backgroundSize: '200% 100%',
-                        animation: 'shimmer 2.5s infinite linear',
-                        animationDelay: '0.4s'
-                      }}
-                    />
-                  </span>
-                </CardTitle>
-                <CardDescription className="text-muted-foreground font-mono text-[9px] tracking-[0.15em] uppercase mt-0.5">
-                  Secure Access
-                </CardDescription>
-              </div>
+              <CardDescription className="text-muted-foreground font-mono text-[9px] tracking-[0.15em] uppercase">
+                Secure Access
+              </CardDescription>
             </div>
           </CardHeader>
 
