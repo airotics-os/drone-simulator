@@ -385,6 +385,97 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         }}
       />
 
+      {/* Background ambient glow */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        {/* Full-screen dark vignette */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: "radial-gradient(ellipse at 50% 50%, transparent 20%, rgba(0,0,0,0.4) 100%)",
+          }}
+        />
+        {/* Top-left cyan */}
+        <div
+          className="absolute"
+          style={{
+            width: "50vw",
+            height: "50vw",
+            maxWidth: 550,
+            maxHeight: 550,
+            left: "-12%",
+            top: "-18%",
+            borderRadius: "50%",
+            background: "radial-gradient(circle, rgba(6,182,212,0.09) 0%, rgba(6,182,212,0.03) 45%, transparent 70%)",
+            filter: "blur(50px)",
+            animation: "orbFloat1 6s ease-in-out infinite alternate",
+          }}
+        />
+        {/* Bottom-right purple */}
+        <div
+          className="absolute"
+          style={{
+            width: "48vw",
+            height: "48vw",
+            maxWidth: 520,
+            maxHeight: 520,
+            right: "-10%",
+            bottom: "-15%",
+            borderRadius: "50%",
+            background: "radial-gradient(circle, rgba(139,92,246,0.08) 0%, rgba(139,92,246,0.025) 45%, transparent 70%)",
+            filter: "blur(50px)",
+            animation: "orbFloat2 7s ease-in-out infinite alternate",
+          }}
+        />
+        {/* Center ambient wash */}
+        <div
+          className="absolute"
+          style={{
+            width: "70vw",
+            height: "40vh",
+            maxWidth: 800,
+            left: "50%",
+            top: "50%",
+            transform: "translate(-50%, -50%)",
+            borderRadius: "50%",
+            background: "radial-gradient(ellipse, rgba(6,182,212,0.05) 0%, rgba(139,92,246,0.03) 40%, transparent 70%)",
+            filter: "blur(60px)",
+            animation: "orbFloat3 8s ease-in-out infinite alternate",
+          }}
+        />
+        {/* Bottom-left teal */}
+        <div
+          className="absolute"
+          style={{
+            width: "38vw",
+            height: "38vw",
+            maxWidth: 420,
+            maxHeight: 420,
+            left: "3%",
+            bottom: "2%",
+            borderRadius: "50%",
+            background: "radial-gradient(circle, rgba(6,182,212,0.06) 0%, rgba(139,92,246,0.03) 50%, transparent 70%)",
+            filter: "blur(50px)",
+            animation: "orbFloat4 9s ease-in-out infinite alternate",
+          }}
+        />
+        {/* Top-right teal-green */}
+        <div
+          className="absolute"
+          style={{
+            width: "30vw",
+            height: "30vw",
+            maxWidth: 340,
+            maxHeight: 340,
+            right: "8%",
+            top: "5%",
+            borderRadius: "50%",
+            background: "radial-gradient(circle, rgba(6,182,212,0.07) 0%, rgba(34,197,94,0.03) 50%, transparent 70%)",
+            filter: "blur(45px)",
+            animation: "orbFloat5 5.5s ease-in-out infinite alternate",
+          }}
+        />
+      </div>
+
       {/* Center content */}
       <div className="relative flex flex-col items-center w-[85vw] max-w-[750px]">
         {/* Glow backdrop */}
@@ -660,6 +751,26 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         @keyframes waterShimmer {
           0% { background-position: 200% 0; }
           100% { background-position: -200% 0; }
+        }
+        @keyframes orbFloat1 {
+          0% { transform: translate(0, 0) scale(1); opacity: 0.45; }
+          100% { transform: translate(6vw, 4vw) scale(1.12); opacity: 0.75; }
+        }
+        @keyframes orbFloat2 {
+          0% { transform: translate(0, 0) scale(1); opacity: 0.4; }
+          100% { transform: translate(-5vw, -3vw) scale(1.15); opacity: 0.7; }
+        }
+        @keyframes orbFloat3 {
+          0% { transform: translate(-50%, 0) scale(1); opacity: 0.35; }
+          100% { transform: translate(-50%, 3vw) scale(1.08); opacity: 0.65; }
+        }
+        @keyframes orbFloat4 {
+          0% { transform: translate(0, 0) scale(1); opacity: 0.4; }
+          100% { transform: translate(4vw, -5vw) scale(1.12); opacity: 0.7; }
+        }
+        @keyframes orbFloat5 {
+          0% { transform: translate(0, 0) scale(1); opacity: 0.35; }
+          100% { transform: translate(-3vw, 2vw) scale(1.1); opacity: 0.7; }
         }
         @keyframes penPulse {
           0% { transform: scale(1); opacity: 0.7; }
