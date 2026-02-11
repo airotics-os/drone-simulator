@@ -71,7 +71,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
   const raysRef = useRef<HTMLDivElement>(null);
   const dronesRef = useRef<HTMLDivElement>(null);
   const penRef = useRef<HTMLDivElement>(null);
-  const trailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -84,9 +83,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
     const raysEl = raysRef.current;
     const dronesEl = dronesRef.current;
     const penEl = penRef.current;
-    const trailEl = trailRef.current;
-
-    if (!container || !logo || !water || !glow || !tagline || !particlesEl || !sparklesEl || !raysEl || !dronesEl || !penEl || !trailEl) {
+    if (!container || !logo || !water || !glow || !tagline || !particlesEl || !sparklesEl || !raysEl || !dronesEl || !penEl) {
       setTimeout(onComplete, 100);
       return;
     }
@@ -102,7 +99,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       // Move pen cursor & grow trail with reveal
       if (!state.done && state.revealPct > 0) {
         penEl.style.left = `${state.revealPct}%`;
-        trailEl.style.width = `${state.revealPct}%`;
       }
     };
 
@@ -121,7 +117,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       gsap.set(sparkles, { opacity: 0, scale: 0 });
       gsap.set(raysEl, { opacity: 0, scale: 0.6, rotation: 0 });
       gsap.set(penEl, { opacity: 0, left: "0%", scale: 0.5 });
-      gsap.set(trailEl, { opacity: 0, width: "0%" });
 
       // Init drones at start positions
       const droneEls = dronesEl.querySelectorAll<HTMLElement>(".mini-drone");
@@ -173,7 +168,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
       // --- Pen cursor & trail appear ---
       tl.to(penEl, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.out" }, 0.2);
-      tl.to(trailEl, { opacity: 1, duration: 0.3, ease: "power2.out" }, 0.2);
 
       // --- Flow letter by letter ---
       let time = 0.3;
@@ -270,11 +264,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
       // --- Pen cursor fades out, trail glows then fades ---
       tl.to(penEl, { opacity: 0, scale: 1.5, duration: 0.3, ease: "power2.in" }, endTime);
-      tl.to(trailEl, {
-        opacity: 0,
-        duration: 0.5,
-        ease: "power2.inOut",
-      }, endTime + 0.2);
 
       // --- Drones fly away ---
       droneEls.forEach((el, i) => {
@@ -611,21 +600,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
             />
           </div>
 
-          {/* Write-on underline trail */}
-          <div
-            ref={trailRef}
-            className="absolute pointer-events-none z-25"
-            style={{
-              bottom: "8%",
-              left: 0,
-              height: 2,
-              width: "0%",
-              opacity: 0,
-              background: "linear-gradient(90deg, rgba(6,182,212,0.1) 0%, rgba(6,182,212,0.6) 70%, rgba(255,255,255,0.9) 100%)",
-              borderRadius: 1,
-              boxShadow: "0 0 6px rgba(6,182,212,0.5), 0 1px 3px rgba(6,182,212,0.3)",
-            }}
-          />
 
           {/* Sparkles at reveal edge */}
           <div
