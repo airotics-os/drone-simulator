@@ -24,20 +24,27 @@ const letterStops = [
   { pct: 100, label: "end" },
 ];
 
-// Build wavy polygon clip-path with flowing right edge
+// Build ink-like polygon clip-path with organic brush edge
 function buildWavyClip(revealPct: number, phase: number, done: boolean): string {
   if (done) return "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)";
   if (revealPct <= 0) return "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)";
 
-  const segments = 24;
-  const amp = 1.8;
-  const freq = 5;
+  const segments = 32;
+  // Ink edge gets slightly rougher as it moves faster
+  const baseAmp = 2.2;
+  const freq1 = 4;
+  const freq2 = 9;  // Secondary wobble for organic feel
 
   const rightEdge: string[] = [];
   for (let i = 0; i <= segments; i++) {
     const yPct = (i / segments) * 100;
-    const wave = Math.sin((yPct / 100) * Math.PI * freq + phase) * amp;
-    const xPct = Math.min(100, Math.max(0, revealPct + wave));
+    const t = yPct / 100;
+    // Two overlapping sine waves for natural irregularity
+    const wave1 = Math.sin(t * Math.PI * freq1 + phase) * baseAmp;
+    const wave2 = Math.sin(t * Math.PI * freq2 + phase * 1.7) * (baseAmp * 0.4);
+    // Slight bulge in the middle (ink pools where pen pressure is highest)
+    const bulge = Math.sin(t * Math.PI) * 0.8;
+    const xPct = Math.min(100, Math.max(0, revealPct + wave1 + wave2 + bulge));
     rightEdge.push(`${xPct.toFixed(2)}% ${yPct.toFixed(1)}%`);
   }
 
@@ -62,7 +69,8 @@ const droneProps = [
 
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const logoRef = useRef<HTMLDivElement>(null);
+  const outlineRef = useRef<HTMLDivElement>(null);
+  const colorRef = useRef<HTMLDivElement>(null);
   const waterRef = useRef<HTMLDivElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
   const taglineRef = useRef<HTMLParagraphElement>(null);
@@ -74,7 +82,8 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
   useEffect(() => {
     const container = containerRef.current;
-    const logo = logoRef.current;
+    const outline = outlineRef.current;
+    const color = colorRef.current;
     const water = waterRef.current;
     const glow = glowRef.current;
     const tagline = taglineRef.current;
@@ -83,22 +92,44 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
     const raysEl = raysRef.current;
     const dronesEl = dronesRef.current;
     const penEl = penRef.current;
-    if (!container || !logo || !water || !glow || !tagline || !particlesEl || !sparklesEl || !raysEl || !dronesEl || !penEl) {
+    if (!container || !outline || !color || !water || !glow || !tagline || !particlesEl || !sparklesEl || !raysEl || !dronesEl || !penEl) {
       setTimeout(onComplete, 100);
       return;
     }
 
-    const state = { revealPct: 0, phase: 0, done: false };
+    const state = { revealPct: 0, phase: 0, done: false, tick: 0 };
+    // Color trails behind outline by this many percent
+    const COLOR_LAG = 6;
 
     const updateClip = () => {
-      state.phase += 0.1;
+      state.phase += 0.08;
+      state.tick++;
+
+      // Outline layer: revealed by handwriting clip-path
       const clip = buildWavyClip(state.revealPct, state.phase, state.done);
-      logo.style.clipPath = clip;
+      outline.style.clipPath = clip;
       water.style.clipPath = clip;
 
-      // Move pen cursor & grow trail with reveal
+      // Color layer: fills simultaneously, trailing slightly behind the outline
+      const colorPct = Math.max(0, state.revealPct - COLOR_LAG);
+      if (colorPct > 0) {
+        const softEdge = Math.min(colorPct + 10, 100);
+        const mask = state.done
+          ? "none"
+          : `linear-gradient(to right, black ${colorPct}%, transparent ${softEdge}%)`;
+        color.style.maskImage = mask;
+        color.style.webkitMaskImage = mask;
+      }
+
+      // Pen follows reveal with natural hand wobble
       if (!state.done && state.revealPct > 0) {
-        penEl.style.left = `${state.revealPct}%`;
+        const t = state.tick * 0.06;
+        const yWobble = Math.sin(t * 3.2) * 3 + Math.sin(t * 7.1) * 1.2;
+        const xJitter = Math.sin(t * 5.5) * 0.5;
+        penEl.style.left = `${state.revealPct + xJitter}%`;
+        penEl.style.top = `calc(50% + ${yWobble}px)`;
+        const rotWobble = Math.sin(t * 2.8) * 8 + Math.sin(t * 6.3) * 3;
+        penEl.style.transform = `translate(-50%, -50%) rotate(${rotWobble}deg)`;
       }
     };
 
@@ -109,14 +140,15 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
     const sparkles = sparklesEl.querySelectorAll(".sparkle");
 
     const ctx = gsap.context(() => {
-      gsap.set(logo, { clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)" });
+      gsap.set(outline, { clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)" });
+      gsap.set(color, { opacity: 1 });
       gsap.set(water, { clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)", opacity: 0 });
       gsap.set(glow, { opacity: 0 });
       gsap.set(tagline, { opacity: 0, y: 15 });
       gsap.set(particles, { opacity: 0, y: 0, scale: 0 });
       gsap.set(sparkles, { opacity: 0, scale: 0 });
       gsap.set(raysEl, { opacity: 0, scale: 0.6, rotation: 0 });
-      gsap.set(penEl, { opacity: 0, left: "0%", scale: 0.5 });
+      gsap.set(penEl, { opacity: 0, left: "0%", scale: 0.5, y: 0, filter: "brightness(1)" });
 
       // Init drones at start positions
       const droneEls = dronesEl.querySelectorAll<HTMLElement>(".mini-drone");
@@ -166,23 +198,46 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         });
       });
 
-      // --- Pen cursor & trail appear ---
-      tl.to(penEl, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.out" }, 0.2);
+      // --- Pen cursor appears with a slight "touch down" ---
+      tl.to(penEl, { opacity: 1, scale: 1.2, duration: 0.15, ease: "power2.out" }, 0.2);
+      tl.to(penEl, { scale: 1, duration: 0.1, ease: "power2.in" }, 0.35);
 
-      // --- Flow letter by letter ---
-      let time = 0.3;
+      // --- Handwriting durations per letter (variable like real writing) ---
+      // Wider/complex letters take longer; narrow ones are quicker
+      const letterDurations: Record<string, number> = {
+        icon: 0.9,  // Icon drawn slowly and deliberately
+        D: 0.35, R: 0.38, O: 0.32, N: 0.36, E: 0.28,
+        C: 0.30, H: 0.36, A: 0.34, I: 0.18, N2: 0.34, end: 0.15,
+      };
+      // Pauses between letters - hand lifts briefly
+      const letterPauses: Record<string, number> = {
+        icon: 0.15,  // Longer pause after icon
+        D: 0.06, R: 0.05, O: 0.07, N: 0.04, E: 0.06,
+        C: 0.05, H: 0.06, A: 0.05, I: 0.04, N2: 0.03, end: 0,
+      };
+      // Easing per letter for stroke character
+      const letterEases: Record<string, string> = {
+        icon: "power3.inOut",
+        D: "power2.out", R: "power1.inOut", O: "circ.out",
+        N: "power2.inOut", E: "power2.out", C: "circ.out",
+        H: "power2.inOut", A: "power1.inOut", I: "power3.out",
+        N2: "power2.inOut", end: "power2.out",
+      };
+
+      // --- Flow letter by letter with handwriting feel ---
+      let time = 0.4;
 
       for (let i = 1; i < letterStops.length; i++) {
         const stop = letterStops[i];
-        const isIcon = i === 1;
+        const dur = letterDurations[stop.label] ?? 0.3;
+        const pause = letterPauses[stop.label] ?? 0.05;
+        const ease = letterEases[stop.label] ?? "power2.out";
 
-        const dur = isIcon ? 0.8 : 0.3;
-        const pause = isIcon ? 0.12 : 0.05;
-
+        // Reveal this letter stroke
         tl.to(state, {
           revealPct: stop.pct,
           duration: dur,
-          ease: "power2.out",
+          ease,
         }, time);
 
         tl.to(glow, {
@@ -191,7 +246,31 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           ease: "none",
         }, time);
 
-        // --- Sparkles burst at the reveal edge for each letter ---
+        // --- Pen "lifts" slightly between letters (scale dip + slight fade) ---
+        if (i > 1 && pause > 0) {
+          // Pen lifts at end of stroke
+          tl.to(penEl, {
+            scale: 0.7,
+            filter: "brightness(0.6)",
+            duration: pause * 0.5,
+            ease: "power2.in",
+          }, time + dur);
+          // Pen touches back down for next stroke
+          tl.to(penEl, {
+            scale: 1.15,
+            filter: "brightness(1.3)",
+            duration: pause * 0.4,
+            ease: "power2.out",
+          }, time + dur + pause * 0.5);
+          tl.to(penEl, {
+            scale: 1,
+            filter: "brightness(1)",
+            duration: 0.08,
+            ease: "power2.out",
+          }, time + dur + pause * 0.9);
+        }
+
+        // --- Ink splatter sparkles at the reveal edge ---
         if (i > 1) {
           const sparkleSubset = Array.from(sparkles).slice(
             ((i - 2) % SPARKLE_COUNT),
@@ -199,24 +278,26 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           );
           sparkleSubset.forEach((sp, si) => {
             const xPos = stop.pct;
-            const yPos = 20 + Math.random() * 60;
+            const yPos = 25 + Math.random() * 50;
             gsap.set(sp, { left: `${xPos}%`, top: `${yPos}%` });
 
+            // Ink splatter appears
             tl.to(sp, {
-              opacity: 1,
-              scale: 1 + Math.random() * 0.5,
-              duration: 0.15,
+              opacity: 0.8 + Math.random() * 0.2,
+              scale: 0.6 + Math.random() * 0.8,
+              duration: 0.1,
               ease: "power2.out",
-            }, time + si * 0.04);
+            }, time + dur * 0.3 + si * 0.05);
 
+            // Ink drops drift and fade
             tl.to(sp, {
               opacity: 0,
               scale: 0,
-              y: -(10 + Math.random() * 20),
-              x: (Math.random() - 0.5) * 30,
-              duration: 0.4,
-              ease: "power2.in",
-            }, time + 0.15 + si * 0.04);
+              y: -(5 + Math.random() * 15),
+              x: (Math.random() - 0.5) * 20,
+              duration: 0.5,
+              ease: "power1.out",
+            }, time + dur * 0.3 + 0.1 + si * 0.05);
           });
         }
 
@@ -257,13 +338,33 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         }, startTime + dur - 0.4);
       });
 
-      // --- All letters revealed ---
+      // --- All outlines revealed ---
       const endTime = time;
 
       tl.call(() => { state.done = true; }, [], endTime);
 
-      // --- Pen cursor fades out, trail glows then fades ---
-      tl.to(penEl, { opacity: 0, scale: 1.5, duration: 0.3, ease: "power2.in" }, endTime);
+      // --- Pen lifts off and fades ---
+      tl.to(penEl, {
+        opacity: 0,
+        scale: 0.5,
+        y: -20,
+        duration: 0.4,
+        ease: "power2.in",
+      }, endTime);
+
+      // Outline layer fades out as color is already fully revealed
+      tl.to(outline, {
+        opacity: 0,
+        duration: 0.5,
+        ease: "power2.inOut",
+      }, endTime + 0.1);
+
+      // Water overlay fades
+      tl.to(water, {
+        opacity: 0,
+        duration: 0.6,
+        ease: "power2.inOut",
+      }, endTime);
 
       // --- Drones fly away ---
       droneEls.forEach((el, i) => {
@@ -279,14 +380,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         }, endTime + 0.1 + (i * 0.08));
       });
 
-      // Water overlay fades
-      tl.to(water, {
-        opacity: 0,
-        duration: 0.6,
-        ease: "power2.inOut",
-      }, endTime);
-
-      // --- Light rays burst in behind logo ---
+      // --- Light rays burst ---
       tl.to(raysEl, {
         opacity: 0.5,
         scale: 1,
@@ -294,7 +388,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         ease: "power2.out",
       }, endTime);
 
-      // Rays rotate slowly
       tl.to(raysEl, {
         rotation: 60,
         duration: 2,
@@ -309,7 +402,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         ease: "power2.out",
       }, endTime);
 
-      tl.to(logo, {
+      tl.to(color, {
         filter: "brightness(1.4) drop-shadow(0 0 30px rgba(6,182,212,1)) drop-shadow(0 0 60px rgba(139,92,246,0.5))",
         duration: 0.3,
         ease: "power2.out",
@@ -323,8 +416,8 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         ease: "power2.inOut",
       }, endTime + 0.35);
 
-      tl.to(logo, {
-        filter: "brightness(1) drop-shadow(0 0 10px rgba(6,182,212,0.6)) drop-shadow(0 0 20px rgba(6,182,212,0.3))",
+      tl.to(color, {
+        filter: "drop-shadow(0 0 10px rgba(6,182,212,0.6)) drop-shadow(0 0 20px rgba(6,182,212,0.3))",
         duration: 0.4,
         ease: "power2.inOut",
       }, endTime + 0.35);
@@ -494,14 +587,58 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           }}
         />
 
+        {/* SVG filter for hollow outline effect */}
+        <svg width="0" height="0" className="absolute">
+          <defs>
+            <filter id="edge-outline" x="-5%" y="-5%" width="110%" height="110%">
+              {/* Dilate alpha for outer boundary */}
+              <feMorphology operator="dilate" radius="1.8" in="SourceAlpha" result="dilated"/>
+              {/* Erode alpha for inner boundary */}
+              <feMorphology operator="erode" radius="0.3" in="SourceAlpha" result="eroded"/>
+              {/* Subtract: dilated - eroded = hollow outline ring */}
+              <feComposite operator="out" in="dilated" in2="eroded" result="ring"/>
+              {/* Color the ring cyan */}
+              <feFlood floodColor="#06b6d4" floodOpacity="1" result="cyanColor"/>
+              <feComposite operator="in" in="cyanColor" in2="ring" result="cyanRing"/>
+              {/* Add a soft glow behind */}
+              <feGaussianBlur in="cyanRing" stdDeviation="1.5" result="glow"/>
+              <feFlood floodColor="#8b5cf6" floodOpacity="0.4" result="purpleColor"/>
+              <feComposite operator="in" in="purpleColor" in2="glow" result="purpleGlow"/>
+              {/* Merge: glow behind + sharp outline */}
+              <feMerge>
+                <feMergeNode in="purpleGlow"/>
+                <feMergeNode in="cyanRing"/>
+              </feMerge>
+            </filter>
+          </defs>
+        </svg>
+
         {/* Logo + water + sparkles wrapper */}
         <div className="relative">
-          {/* Logo */}
+          {/* Outline layer - hollow lines, revealed by handwriting */}
           <div
-            ref={logoRef}
+            ref={outlineRef}
             style={{
               clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)",
+              filter: "url(#edge-outline) drop-shadow(0 0 6px rgba(6,182,212,0.4))",
+            }}
+          >
+            <img
+              src="/dronechain-logo.svg"
+              alt=""
+              className="w-full h-auto"
+              draggable={false}
+            />
+          </div>
+
+          {/* Color layer - full color, fills simultaneously with outline */}
+          <div
+            ref={colorRef}
+            className="absolute inset-0"
+            style={{
               filter: "drop-shadow(0 0 8px rgba(6,182,212,0.5))",
+              maskImage: "linear-gradient(to right, transparent 0%, transparent 100%)",
+              WebkitMaskImage: "linear-gradient(to right, transparent 0%, transparent 100%)",
             }}
           >
             <img
@@ -536,7 +673,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
             }}
           />
 
-          {/* Write-on pen cursor */}
+          {/* Handwriting pen cursor */}
           <div
             ref={penRef}
             className="absolute z-30 pointer-events-none"
@@ -547,54 +684,82 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
               opacity: 0,
             }}
           >
-            {/* Outer glow */}
+            {/* Ink glow around nib */}
             <div
               style={{
-                width: 28,
-                height: 28,
+                width: 32,
+                height: 32,
                 borderRadius: "50%",
-                background: "radial-gradient(circle, rgba(6,182,212,0.5) 0%, transparent 70%)",
+                background: "radial-gradient(circle, rgba(6,182,212,0.45) 0%, rgba(139,92,246,0.15) 40%, transparent 70%)",
                 position: "absolute",
-                top: -14,
-                left: -14,
-                animation: "penPulse 0.6s ease-in-out infinite alternate",
+                top: -16,
+                left: -16,
+                animation: "penPulse 0.4s ease-in-out infinite alternate",
               }}
             />
-            {/* Core dot */}
+            {/* Pen nib shape */}
+            <svg
+              width="20"
+              height="24"
+              viewBox="0 0 20 24"
+              style={{
+                position: "absolute",
+                top: -22,
+                left: -4,
+                filter: "drop-shadow(0 0 4px rgba(6,182,212,0.8))",
+              }}
+            >
+              {/* Pen body */}
+              <path
+                d="M10 24 L6 8 L8 0 L12 0 L14 8 Z"
+                fill="url(#penGrad)"
+                opacity="0.9"
+              />
+              {/* Nib tip highlight */}
+              <circle cx="10" cy="22" r="2" fill="#ffffff" opacity="0.95" />
+              <defs>
+                <linearGradient id="penGrad" x1="10" y1="0" x2="10" y2="24" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.7" />
+                  <stop offset="60%" stopColor="#06b6d4" stopOpacity="0.85" />
+                  <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
+                </linearGradient>
+              </defs>
+            </svg>
+            {/* Ink contact point glow */}
             <div
               style={{
-                width: 8,
-                height: 8,
+                width: 6,
+                height: 6,
                 borderRadius: "50%",
                 background: "#ffffff",
-                boxShadow: "0 0 8px 3px rgba(6,182,212,0.9), 0 0 16px 6px rgba(6,182,212,0.4)",
+                boxShadow: "0 0 6px 2px rgba(6,182,212,0.9), 0 0 12px 4px rgba(6,182,212,0.4)",
                 position: "absolute",
-                top: -4,
-                left: -4,
+                top: -3,
+                left: -3,
               }}
             />
-            {/* Ink drip trail (small fading dots behind) */}
+            {/* Ink drops trailing behind */}
             <div
               style={{
-                width: 5,
-                height: 5,
+                width: 4,
+                height: 4,
                 borderRadius: "50%",
-                background: "rgba(6,182,212,0.6)",
+                background: "rgba(6,182,212,0.5)",
                 position: "absolute",
-                top: -2.5,
-                left: -12,
+                top: -2,
+                left: -10,
                 filter: "blur(1px)",
               }}
             />
             <div
               style={{
-                width: 3,
-                height: 3,
+                width: 2.5,
+                height: 2.5,
                 borderRadius: "50%",
-                background: "rgba(6,182,212,0.3)",
+                background: "rgba(6,182,212,0.25)",
                 position: "absolute",
-                top: -1.5,
-                left: -20,
+                top: -1.25,
+                left: -17,
                 filter: "blur(1.5px)",
               }}
             />
@@ -747,8 +912,8 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           100% { transform: translate(-3vw, 2vw) scale(1.1); opacity: 0.7; }
         }
         @keyframes penPulse {
-          0% { transform: scale(1); opacity: 0.7; }
-          100% { transform: scale(1.4); opacity: 1; }
+          0% { transform: scale(0.9); opacity: 0.5; }
+          100% { transform: scale(1.3); opacity: 0.85; }
         }
         .propeller {
           transform-box: fill-box;
