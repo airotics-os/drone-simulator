@@ -51,6 +51,40 @@ function buildWavyClip(revealPct: number, phase: number, done: boolean): string 
   return `polygon(0% 0%, ${rightEdge.join(", ")}, 0% 100%)`;
 }
 
+// Build water-flow clip-path — cascading top-to-bottom with drips
+function buildWaterFillClip(fillPct: number, phase: number, done: boolean): string {
+  if (done) return "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)";
+  if (fillPct <= 0) return "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)";
+
+  const segments = 48;
+
+  const rightEdge: string[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const yPct = (i / segments) * 100;
+    const t = yPct / 100;  // 0 = top, 1 = bottom
+
+    // Cascade: top fills first, bottom lags behind (water pouring down)
+    const cascade = (1 - t) * 6;
+
+    // Flowing waves at different Y speeds — creates streaks flowing downward
+    const wave1 = Math.sin(t * Math.PI * 3 + phase * 1.0) * 2.5;
+    const wave2 = Math.sin(t * Math.PI * 8 + phase * 1.8) * 1.2;
+    const ripple = Math.sin(t * Math.PI * 14 + phase * 2.6) * 0.6;
+
+    // Drip tendrils: some Y positions have longer reach (like drips running down)
+    // Use a deterministic pattern so drips are stable, not random each frame
+    const dripSeed = Math.sin(t * 47.3) * 0.5 + 0.5;  // 0-1 per segment
+    const dripStrength = dripSeed > 0.7 ? (dripSeed - 0.7) * 18 : 0;
+    // Drips pulse/extend over time
+    const dripPulse = dripStrength * (0.6 + 0.4 * Math.sin(phase * 1.5 + t * 20));
+
+    const xPct = Math.min(100, Math.max(0, fillPct + cascade + wave1 + wave2 + ripple + dripPulse));
+    rightEdge.push(`${xPct.toFixed(2)}% ${yPct.toFixed(1)}%`);
+  }
+
+  return `polygon(0% 0%, ${rightEdge.join(", ")}, 0% 100%)`;
+}
+
 // Number of floating particles
 const PARTICLE_COUNT = 28;
 // Number of sparkles at the reveal edge
@@ -97,12 +131,13 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       return;
     }
 
-    const state = { revealPct: 0, phase: 0, done: false, tick: 0 };
+    const state = { revealPct: 0, waterPhase: 0, phase: 0, done: false, tick: 0 };
     // Color trails behind outline by this many percent
-    const COLOR_LAG = 6;
+    const COLOR_LAG = 5;
 
     const updateClip = () => {
       state.phase += 0.08;
+      state.waterPhase += 0.12;  // Water flows faster than outline phase
       state.tick++;
 
       // Outline layer: revealed by handwriting clip-path
@@ -110,16 +145,10 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       outline.style.clipPath = clip;
       water.style.clipPath = clip;
 
-      // Color layer: fills simultaneously, trailing slightly behind the outline
+      // Color layer: water-flow fill trailing behind the outline
       const colorPct = Math.max(0, state.revealPct - COLOR_LAG);
-      if (colorPct > 0) {
-        const softEdge = Math.min(colorPct + 10, 100);
-        const mask = state.done
-          ? "none"
-          : `linear-gradient(to right, black ${colorPct}%, transparent ${softEdge}%)`;
-        color.style.maskImage = mask;
-        color.style.webkitMaskImage = mask;
-      }
+      const waterClip = buildWaterFillClip(colorPct, state.waterPhase, state.done);
+      color.style.clipPath = waterClip;
 
       // Pen follows reveal with natural hand wobble
       if (!state.done && state.revealPct > 0) {
@@ -141,7 +170,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
 
     const ctx = gsap.context(() => {
       gsap.set(outline, { clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)" });
-      gsap.set(color, { opacity: 1 });
+      gsap.set(color, { clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)", opacity: 1 });
       gsap.set(water, { clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)", opacity: 0 });
       gsap.set(glow, { opacity: 0 });
       gsap.set(tagline, { opacity: 0, y: 15 });
@@ -631,14 +660,13 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
             />
           </div>
 
-          {/* Color layer - full color, fills simultaneously with outline */}
+          {/* Color layer - full color, water-flow fill simultaneously with outline */}
           <div
             ref={colorRef}
             className="absolute inset-0"
             style={{
+              clipPath: "polygon(0% 0%, 0% 0%, 0% 100%, 0% 100%)",
               filter: "drop-shadow(0 0 8px rgba(6,182,212,0.5))",
-              maskImage: "linear-gradient(to right, transparent 0%, transparent 100%)",
-              WebkitMaskImage: "linear-gradient(to right, transparent 0%, transparent 100%)",
             }}
           >
             <img
