@@ -374,6 +374,9 @@ export function RouteDrawingLayer({
         return 0;
       });
 
+      // Cleanup logic aggregator for this render cycle
+      const routeCleanups: (() => void)[] = [];
+
       sortedRoutes.forEach((route) => {
         if (route.waypoints.length === 0) return;
 
@@ -400,7 +403,13 @@ export function RouteDrawingLayer({
           if (shape === "polygon") {
             lineCoords = [...rawCoords, rawCoords[0]];
           } else if (shape === "circle") {
-            lineCoords = [...rawCoords, rawCoords[0]];
+            lineCoords = generateCircleCoords(
+              rawCoords[0][0],
+              rawCoords[0][1],
+              rawCoords[1][0],
+              rawCoords[1][1],
+              48,
+            );
           } else if (shape === "curve") {
             lineCoords = interpolateCurve(rawCoords, 20);
           } else {
@@ -449,7 +458,16 @@ export function RouteDrawingLayer({
           // Fill for closed shapes (polygon / circle)
           if (shape === "polygon" || shape === "circle") {
             const fillLayerId = `flt-route-fill-layer-${route.id}`;
-            const closedCoords = [...rawCoords, rawCoords[0]];
+            const closedCoords =
+              shape === "circle"
+                ? generateCircleCoords(
+                    rawCoords[0][0],
+                    rawCoords[0][1],
+                    rawCoords[1][0],
+                    rawCoords[1][1],
+                    48,
+                  )
+                : [...rawCoords, rawCoords[0]];
 
             map.addSource(fillSourceId, {
               type: "geojson",
@@ -473,37 +491,64 @@ export function RouteDrawingLayer({
             layerIds.push(fillLayerId);
           }
 
-          // --- Interactive Hit Layer for Selected Route ---
-          if (isSelected) {
-            map.addLayer({
-              id: hitLayerId,
-              type: "line",
-              source: lineSourceId,
-              layout: { "line-cap": "round", "line-join": "round" },
-              paint: {
-                "line-color": route.color,
-                "line-width": 24,
-                "line-opacity": 0.01, // Must be > 0 to be interactive
-              },
-            });
-            layerIds.push(hitLayerId);
+          // --- Interactive Hit Layer for ALL routes ---
+          map.addLayer({
+            id: hitLayerId,
+            type: "line",
+            source: lineSourceId,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": route.color,
+              "line-width": 24,
+              "line-opacity": 0.01, // Must be > 0 to be interactive
+            },
+          });
+          layerIds.push(hitLayerId);
 
+          // Interaction logic
+          const onMouseEnter = () => {
+            map.getCanvas().style.cursor = isSelected ? "grab" : "pointer";
+          };
+          const onMouseLeave = () => {
+            map.getCanvas().style.cursor = "";
+          };
+
+          const onClick = (e: maplibregl.MapMouseEvent) => {
+            e.preventDefault();
+            // Stop propagation to prevent map click (which deselects)
+            // But MapLibre events bubble; we need to stop it from reaching the map container's generic click handler if possible
+            // We can rely on immediate propagation stopping
+            const suppress = (ce: Event) => {
+              ce.stopImmediatePropagation();
+            };
+
+            // If dragging happened recently, don't trigger click?
+            // IsDragging check inside mousedown handles that for the drag sequence.
+            // Simple click:
+            if (!isSelected && onRouteClick) {
+              onRouteClick(route.id);
+            }
+          };
+
+          map.on("mouseenter", hitLayerId, onMouseEnter);
+          map.on("mouseleave", hitLayerId, onMouseLeave);
+
+          // We use 'click' for selection, 'mousedown' for dragging (if selected)
+          map.on("click", hitLayerId, onClick);
+
+          routeCleanups.push(() => {
+            map.off("mouseenter", hitLayerId, onMouseEnter);
+            map.off("mouseleave", hitLayerId, onMouseLeave);
+            map.off("click", hitLayerId, onClick);
+          });
+
+          if (isSelected) {
             // Drag to insert interaction
             let isDragging = false;
             let dragMarker: maplibregl.Marker | null = null;
             let dragSegmentIdx = -1;
             let moveHandler: ((e: PointerEvent) => void) | null = null;
             let upHandler: ((e: PointerEvent) => void) | null = null;
-
-            const onMouseEnter = () => {
-              if (!isDragging) map.getCanvas().style.cursor = "grab";
-            };
-            const onMouseLeave = () => {
-              if (!isDragging) map.getCanvas().style.cursor = "";
-            };
-
-            map.on("mouseenter", hitLayerId, onMouseEnter);
-            map.on("mouseleave", hitLayerId, onMouseLeave);
 
             const onMouseDown = (e: maplibregl.MapMouseEvent) => {
               e.preventDefault();
@@ -622,24 +667,15 @@ export function RouteDrawingLayer({
             map.on("mousedown", hitLayerId, onMouseDown);
 
             // Register cleanup for this specific route's listeners
-            // We append to the global cleanup ref (or chain it)
-            const prevCleanup = savedDragCleanupRef.current;
-            savedDragCleanupRef.current = () => {
-              if (prevCleanup) prevCleanup();
-              map.off("mouseenter", hitLayerId, onMouseEnter);
-              map.off("mouseleave", hitLayerId, onMouseLeave);
+            routeCleanups.push(() => {
               map.off("mousedown", hitLayerId, onMouseDown);
               if (moveHandler)
                 document.removeEventListener("pointermove", moveHandler);
               if (upHandler)
                 document.removeEventListener("pointerup", upHandler);
-              if (dragMarker) {
-                dragMarker.remove();
-              }
-              if (isDragging) {
-                map.dragPan.enable();
-              }
-            };
+              if (dragMarker) dragMarker.remove();
+              if (isDragging) map.dragPan.enable();
+            });
           }
         }
 
@@ -710,6 +746,11 @@ export function RouteDrawingLayer({
       savedLayerIdsRef.current = layerIds;
       savedSourceIdsRef.current = sourceIds;
       savedMarkersRef.current = markers;
+
+      // Assign the aggregated cleanup function
+      savedDragCleanupRef.current = () => {
+        routeCleanups.forEach((cleanup) => cleanup());
+      };
     };
 
     if (map.isStyleLoaded()) {

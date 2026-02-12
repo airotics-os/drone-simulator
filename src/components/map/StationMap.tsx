@@ -28,6 +28,7 @@ interface StationMapProps {
   onWaypointMove?: (index: number, lat: number, lng: number) => void;
   onWaypointInsert?: (afterIndex: number, lat: number, lng: number) => void;
   onWaypointDelete?: (index: number) => void;
+  onRouteClick?: (routeId: string) => void;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -131,7 +132,11 @@ function getDroneColor(status: string): string {
   return DRONE_STATUS_COLORS[status] || "#6b7280";
 }
 
-function createDroneMarkerEl(color: string, label: string, status: string): HTMLDivElement {
+function createDroneMarkerEl(
+  color: string,
+  label: string,
+  status: string,
+): HTMLDivElement {
   const wrapper = document.createElement("div");
   wrapper.style.cssText =
     "display:flex;flex-direction:column;align-items:center;cursor:pointer;";
@@ -151,7 +156,13 @@ function createDroneMarkerEl(color: string, label: string, status: string): HTML
   `;
 
   // Pulse ring for active drones
-  const isActive = ["flying", "hovering", "returning", "takeoff", "landing"].includes(status);
+  const isActive = [
+    "flying",
+    "hovering",
+    "returning",
+    "takeoff",
+    "landing",
+  ].includes(status);
   if (isActive) {
     const pulse = document.createElement("div");
     pulse.className = "drone-pulse";
@@ -197,7 +208,11 @@ function createDroneMarkerEl(color: string, label: string, status: string): HTML
   return wrapper;
 }
 
-function updateDroneMarkerColor(el: HTMLElement, color: string, status: string) {
+function updateDroneMarkerColor(
+  el: HTMLElement,
+  color: string,
+  status: string,
+) {
   const svg = el.querySelector("svg");
   if (svg) {
     svg.setAttribute("stroke", color);
@@ -220,7 +235,10 @@ function updateDroneMarkerColor(el: HTMLElement, color: string, status: string) 
 }
 
 // Inject keyframes once
-if (typeof document !== "undefined" && !document.getElementById("station-marker-styles")) {
+if (
+  typeof document !== "undefined" &&
+  !document.getElementById("station-marker-styles")
+) {
   const style = document.createElement("style");
   style.id = "station-marker-styles";
   style.textContent = `
@@ -256,6 +274,7 @@ export default function StationMap({
   onWaypointMove,
   onWaypointInsert,
   onWaypointDelete,
+  onRouteClick,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -277,8 +296,7 @@ export default function StationMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style:
-        "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
       center: [55.2708, 25.2048],
       zoom: 13,
       pitch: 0,
@@ -318,7 +336,10 @@ export default function StationMap({
     };
 
     const dblHandler = () => {
-      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+      if (clickTimer) {
+        clearTimeout(clickTimer);
+        clickTimer = null;
+      }
       if (routeDrawMode && onFinishDrawing) onFinishDrawing();
     };
 
@@ -380,15 +401,12 @@ export default function StationMap({
         const el = createCircleMarkerEl(color, station.name);
 
         marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
-          .setLngLat([
-            station.location.longitude,
-            station.location.latitude,
-          ])
+          .setLngLat([station.location.longitude, station.location.latitude])
           .setPopup(
             new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
               `<div style="color:#000;font-weight:600;font-size:13px">${station.name}</div>
-               <div style="color:#666;font-size:11px">${station.location.latitude.toFixed(5)}, ${station.location.longitude.toFixed(5)}</div>`
-            )
+               <div style="color:#666;font-size:11px">${station.location.latitude.toFixed(5)}, ${station.location.longitude.toFixed(5)}</div>`,
+            ),
           )
           .addTo(map);
 
@@ -423,26 +441,20 @@ export default function StationMap({
 
       let marker = droneMarkersRef.current.get(drone.id);
       if (marker) {
-        marker.setLngLat([
-          drone.telemetry.longitude,
-          drone.telemetry.latitude,
-        ]);
+        marker.setLngLat([drone.telemetry.longitude, drone.telemetry.latitude]);
         updateDroneMarkerColor(marker.getElement(), color, drone.status);
       } else {
         const el = createDroneMarkerEl(color, drone.name, drone.status);
 
         marker = new maplibregl.Marker({ element: el, anchor: "center" })
-          .setLngLat([
-            drone.telemetry.longitude,
-            drone.telemetry.latitude,
-          ])
+          .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
           .setPopup(
             new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
               `<div style="color:#000;font-weight:600;font-size:13px">${drone.name}</div>
                <div style="color:#666;font-size:11px">${drone.model}</div>
                <div style="color:#666;font-size:11px">Alt: ${drone.telemetry.altitude.toFixed(0)}m · ${drone.telemetry.groundSpeed.toFixed(1)}m/s</div>
-               <div style="color:#666;font-size:11px">Battery: ${drone.telemetry.batteryPercent}%</div>`
-            )
+               <div style="color:#666;font-size:11px">Battery: ${drone.telemetry.batteryPercent}%</div>`,
+            ),
           )
           .addTo(map);
 
@@ -482,6 +494,25 @@ export default function StationMap({
     });
   }, [selectedDroneId, drones]);
 
+  // Zoom to selected route
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedRouteId) return;
+    const route = routes.find((r) => r.id === selectedRouteId);
+    if (!route || route.waypoints.length === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    route.waypoints.forEach((wp) => {
+      bounds.extend([wp.longitude, wp.latitude]);
+    });
+
+    map.fitBounds(bounds, {
+      padding: { top: 50, bottom: 50, left: 350, right: 50 }, // Left padding for sidebar
+      maxZoom: 16,
+      duration: 1000,
+    });
+  }, [selectedRouteId, routes]);
+
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={containerRef} className="w-full h-full" />
@@ -504,6 +535,7 @@ export default function StationMap({
         onWaypointMove={onWaypointMove}
         onWaypointInsert={onWaypointInsert}
         onWaypointDelete={onWaypointDelete}
+        onRouteClick={onRouteClick}
       />
       {drawMode && (
         <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">

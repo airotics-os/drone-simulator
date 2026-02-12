@@ -820,6 +820,15 @@ export default function MissionsPage() {
         onWaypointMove={handleWaypointMove}
         onWaypointInsert={handleWaypointInsert}
         onWaypointDelete={handleWaypointDelete}
+        onRouteClick={(routeId) => {
+          if (routeDrawMode) return; // Don't select while drawing
+          setSelectedRouteId(routeId);
+          setSidebarTab("routes");
+          if (sidebarCollapsed) setSidebarCollapsed(false);
+          // Also deselect others
+          setSelectedStationId(null);
+          setSelectedDroneId(null);
+        }}
       />
 
       {/* Drawing toolbar */}
