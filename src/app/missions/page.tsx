@@ -38,6 +38,7 @@ import {
   DrawingToolbar,
   type DrawingTool,
 } from "@/components/map/ui/DrawingToolbar";
+import { getElevation, getElevationBatch } from "@/lib/elevation";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -372,18 +373,26 @@ export default function MissionsPage() {
   // Route map click handler — tool-specific behavior
   const handleRouteMapClick = useCallback(
     (lat: number, lng: number) => {
+      const wpId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+
       setActiveDrawingWaypoints((prev) => {
         // Circle tool: max 2 waypoints (center + edge)
         if (routeDrawMode === "circle" && prev.length >= 2) return prev;
 
         const newWp: RouteWaypoint = {
-          id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          id: wpId,
           latitude: lat,
           longitude: lng,
           altitude: 50,
           speed: 10,
         };
         return [...prev, newWp];
+      });
+
+      getElevation(lat, lng).then((elevation) => {
+        setActiveDrawingWaypoints((prev) =>
+          prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
+        );
       });
     },
     [routeDrawMode],
@@ -459,12 +468,26 @@ export default function MissionsPage() {
           updated[index] = { ...updated[index], latitude: lat, longitude: lng };
           return updated;
         });
+
+        getElevation(lat, lng).then((elevation) => {
+          setActiveDrawingWaypoints((prev) => {
+            if (index < 0 || index >= prev.length) return prev;
+            const updated = [...prev];
+            updated[index] = { ...updated[index], elevation };
+            return updated;
+          });
+        });
       } else if (selectedRouteId) {
         const route = routes.find((r) => r.id === selectedRouteId);
         if (route && route.waypoints[index]) {
-          updateWaypointInRoute(selectedRouteId, route.waypoints[index].id, {
+          const wpId = route.waypoints[index].id;
+          updateWaypointInRoute(selectedRouteId, wpId, {
             latitude: lat,
             longitude: lng,
+          });
+
+          getElevation(lat, lng).then((elevation) => {
+            updateWaypointInRoute(selectedRouteId, wpId, { elevation });
           });
         }
       }
@@ -475,8 +498,9 @@ export default function MissionsPage() {
   // Active drawing OR selected route: insert waypoint between two
   const handleWaypointInsert = useCallback(
     (afterIndex: number, lat: number, lng: number) => {
+      const wpId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const newWp: RouteWaypoint = {
-        id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: wpId,
         latitude: lat,
         longitude: lng,
         altitude: 50,
@@ -489,11 +513,21 @@ export default function MissionsPage() {
           updated.splice(afterIndex + 1, 0, newWp);
           return updated;
         });
+
+        getElevation(lat, lng).then((elevation) => {
+          setActiveDrawingWaypoints((prev) =>
+            prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
+          );
+        });
       } else if (selectedRouteId) {
         insertWaypointInRoute(selectedRouteId, afterIndex + 1, newWp);
+
+        getElevation(lat, lng).then((elevation) => {
+          updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+        });
       }
     },
-    [routeDrawMode, selectedRouteId, insertWaypointInRoute],
+    [routeDrawMode, selectedRouteId, insertWaypointInRoute, updateWaypointInRoute],
   );
 
   // Active drawing OR selected route: delete wrong waypoint
@@ -515,7 +549,7 @@ export default function MissionsPage() {
   );
 
   // Save route — transform waypoints based on tool type and store shapeType
-  const handleSaveRoute = useCallback(() => {
+  const handleSaveRoute = useCallback(async () => {
     if (!routeForm.name.trim() || !canFinishDrawing) return;
 
     let waypointsToSave = activeDrawingWaypoints;
@@ -527,6 +561,24 @@ export default function MissionsPage() {
         activeDrawingWaypoints[0],
         activeDrawingWaypoints[1],
         16,
+      );
+    }
+
+    // Batch-fetch elevation for any waypoints missing it
+    const needsElevation = waypointsToSave.filter(
+      (wp) => wp.elevation === undefined,
+    );
+    if (needsElevation.length > 0) {
+      const elevations = await getElevationBatch(
+        needsElevation.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
+      );
+      const elevationMap = new Map(
+        needsElevation.map((wp, i) => [wp.id, elevations[i]]),
+      );
+      waypointsToSave = waypointsToSave.map((wp) =>
+        elevationMap.has(wp.id)
+          ? { ...wp, elevation: elevationMap.get(wp.id)! }
+          : wp,
       );
     }
 
