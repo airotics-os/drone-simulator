@@ -5,8 +5,10 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Station } from "@/context/mapStore";
 import type { Drone } from "@/context/droneStore";
+import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import { mapLibreStyles } from "@/config/basemaps";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
+import { RouteDrawingLayer } from "@/components/map/ui/RouteDrawingLayer";
 
 interface StationMapProps {
   stations: Station[];
@@ -17,6 +19,11 @@ interface StationMapProps {
   onMapClick?: (lat: number, lng: number) => void;
   onStationClick?: (stationId: number) => void;
   onDroneClick?: (droneId: string) => void;
+  routeDrawMode?: "point" | "line" | "circle" | "polygon" | "curve" | null;
+  onRouteMapClick?: (lat: number, lng: number) => void;
+  routes?: FlightRoute[];
+  activeDrawingWaypoints?: RouteWaypoint[];
+  selectedRouteId?: string | null;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -236,6 +243,11 @@ export default function StationMap({
   onMapClick,
   onStationClick,
   onDroneClick,
+  routeDrawMode,
+  onRouteMapClick,
+  routes = [],
+  activeDrawingWaypoints = [],
+  selectedRouteId = null,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -283,7 +295,9 @@ export default function StationMap({
     if (!map) return;
 
     const handler = (e: maplibregl.MapMouseEvent) => {
-      if (drawMode && onMapClick) {
+      if (routeDrawMode && onRouteMapClick) {
+        onRouteMapClick(e.lngLat.lat, e.lngLat.lng);
+      } else if (drawMode && onMapClick) {
         onMapClick(e.lngLat.lat, e.lngLat.lng);
       }
     };
@@ -292,18 +306,18 @@ export default function StationMap({
     return () => {
       map.off("click", handler);
     };
-  }, [drawMode, onMapClick]);
+  }, [drawMode, onMapClick, routeDrawMode, onRouteMapClick]);
 
   // Update cursor for draw mode
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const canvas = map.getCanvasContainer();
-    canvas.style.cursor = drawMode ? "crosshair" : "";
+    canvas.style.cursor = drawMode || routeDrawMode ? "crosshair" : "";
     return () => {
       canvas.style.cursor = "";
     };
-  }, [drawMode]);
+  }, [drawMode, routeDrawMode]);
 
   // Sync markers with stations
   useEffect(() => {
@@ -451,9 +465,21 @@ export default function StationMap({
         onBasemapChange={handleBasemapChange}
         position="bottom-right"
       />
+      <RouteDrawingLayer
+        mapRef={mapRef}
+        routes={routes}
+        activeDrawingWaypoints={activeDrawingWaypoints}
+        selectedRouteId={selectedRouteId}
+        activeDrawingTool={routeDrawMode}
+      />
       {drawMode && (
         <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           Click on the map to place a station
+        </div>
+      )}
+      {routeDrawMode && (
+        <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
+          Click on the map to place waypoints
         </div>
       )}
     </div>

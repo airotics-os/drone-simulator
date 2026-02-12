@@ -1,0 +1,128 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export type CameraAction = "none" | "on" | "off";
+
+export interface RouteWaypoint {
+  id: string;
+  name?: string;
+  latitude: number;
+  longitude: number;
+  altitude: number;
+  elevation?: number;
+  relAltitude?: number;
+  aglAltitude?: number;
+  mslAltitude?: number;
+  speed?: number;
+  speedEnabled?: boolean;
+  holdTime?: number;
+  camera?: CameraAction;
+  cameraEnabled?: boolean;
+}
+
+export type RouteShapeType = "point" | "line" | "circle" | "polygon" | "curve";
+
+export interface FlightRoute {
+  id: string;
+  name: string;
+  description?: string;
+  color: string;
+  shapeType?: RouteShapeType;
+  waypoints: RouteWaypoint[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface RouteStore {
+  routes: FlightRoute[];
+  addRoute: (route: Omit<FlightRoute, "id" | "createdAt" | "updatedAt">) => void;
+  updateRoute: (id: string, update: Partial<FlightRoute>) => void;
+  deleteRoute: (id: string) => void;
+  addWaypointToRoute: (routeId: string, wp: RouteWaypoint) => void;
+  updateWaypointInRoute: (routeId: string, wpId: string, update: Partial<RouteWaypoint>) => void;
+  deleteWaypointFromRoute: (routeId: string, wpId: string) => void;
+  reorderWaypoints: (routeId: string, waypoints: RouteWaypoint[]) => void;
+}
+
+export const useRouteStore = create<RouteStore>()(
+  persist(
+    (set) => ({
+      routes: [],
+
+      addRoute: (route) =>
+        set((state) => ({
+          routes: [
+            ...state.routes,
+            {
+              ...route,
+              id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            },
+          ],
+        })),
+
+      updateRoute: (id, update) =>
+        set((state) => ({
+          routes: state.routes.map((r) =>
+            r.id === id ? { ...r, ...update, updatedAt: Date.now() } : r
+          ),
+        })),
+
+      deleteRoute: (id) =>
+        set((state) => ({
+          routes: state.routes.filter((r) => r.id !== id),
+        })),
+
+      addWaypointToRoute: (routeId, wp) =>
+        set((state) => ({
+          routes: state.routes.map((r) =>
+            r.id === routeId
+              ? { ...r, waypoints: [...r.waypoints, wp], updatedAt: Date.now() }
+              : r
+          ),
+        })),
+
+      updateWaypointInRoute: (routeId, wpId, update) =>
+        set((state) => ({
+          routes: state.routes.map((r) =>
+            r.id === routeId
+              ? {
+                  ...r,
+                  waypoints: r.waypoints.map((wp) =>
+                    wp.id === wpId ? { ...wp, ...update } : wp
+                  ),
+                  updatedAt: Date.now(),
+                }
+              : r
+          ),
+        })),
+
+      deleteWaypointFromRoute: (routeId, wpId) =>
+        set((state) => ({
+          routes: state.routes.map((r) =>
+            r.id === routeId
+              ? {
+                  ...r,
+                  waypoints: r.waypoints.filter((wp) => wp.id !== wpId),
+                  updatedAt: Date.now(),
+                }
+              : r
+          ),
+        })),
+
+      reorderWaypoints: (routeId, waypoints) =>
+        set((state) => ({
+          routes: state.routes.map((r) =>
+            r.id === routeId
+              ? { ...r, waypoints, updatedAt: Date.now() }
+              : r
+          ),
+        })),
+    }),
+    {
+      name: "route-store",
+      partialize: (state) => ({ routes: state.routes }),
+    }
+  )
+);

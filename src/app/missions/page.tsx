@@ -17,9 +17,19 @@ import {
   Signal,
   Navigation,
   GripHorizontal,
+  Route,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  Mountain,
+  Gauge,
+  Camera,
+  Timer,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
+import { useRouteStore, type RouteWaypoint, type FlightRoute, type CameraAction } from "@/context/routeStore";
+import { DrawingToolbar, type DrawingTool } from "@/components/map/ui/DrawingToolbar";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -30,8 +40,8 @@ const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ),
 });
 
-type ModalMode = "create" | "edit" | "simulate" | "addDrone" | "editDrone" | null;
-type SidebarTab = "stations" | "drones";
+type ModalMode = "create" | "edit" | "simulate" | "addDrone" | "editDrone" | "saveRoute" | null;
+type SidebarTab = "stations" | "drones" | "routes";
 
 interface StationForm {
   name: string;
@@ -49,6 +59,12 @@ interface DroneForm {
   altitude: string;
 }
 
+interface RouteForm {
+  name: string;
+  description: string;
+  color: string;
+}
+
 const emptyForm: StationForm = { name: "", latitude: "", longitude: "", height: "0" };
 const emptyDroneForm: DroneForm = {
   name: "",
@@ -58,6 +74,65 @@ const emptyDroneForm: DroneForm = {
   longitude: "55.2708",
   altitude: "0",
 };
+const emptyRouteForm: RouteForm = { name: "", description: "", color: "#3b82f6" };
+
+const ROUTE_COLORS = [
+  "#3b82f6", "#ef4444", "#22c55e", "#f97316", "#a855f7",
+  "#06b6d4", "#eab308", "#ec4899", "#14b8a6", "#f43f5e",
+];
+
+// 3D waypoint card style constants
+const INPUT_3D =
+  "w-full bg-black/20 border border-white/[0.06] rounded-lg px-2.5 py-1.5 text-xs text-foreground shadow-[inset_0_2px_4px_rgba(0,0,0,0.2),0_1px_0_rgba(255,255,255,0.04)] focus:outline-none focus:border-primary/50 focus:shadow-[inset_0_1px_3px_rgba(0,0,0,0.15),0_0_0_2px_rgba(59,130,246,0.15)] transition-all";
+const INPUT_3D_DISABLED = `${INPUT_3D} disabled:opacity-30 disabled:cursor-not-allowed`;
+const INPUT_3D_READONLY =
+  "w-full bg-black/10 border border-white/[0.03] rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground shadow-[inset_0_2px_4px_rgba(0,0,0,0.1)] cursor-not-allowed";
+const SECTION_CARD =
+  "rounded-lg bg-gradient-to-b from-white/[0.04] to-transparent p-2.5 shadow-[inset_0_1px_3px_rgba(0,0,0,0.12),0_1px_0_rgba(255,255,255,0.03)] space-y-2";
+
+function generateCircleWaypointsFromCenterEdge(
+  center: RouteWaypoint,
+  edge: RouteWaypoint,
+  numPoints: number = 12
+): RouteWaypoint[] {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const dLat = toRad(edge.latitude - center.latitude);
+  const dLng = toRad(edge.longitude - center.longitude);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(center.latitude)) *
+      Math.cos(toRad(edge.latitude)) *
+      Math.sin(dLng / 2) ** 2;
+  const radiusM = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  const waypoints: RouteWaypoint[] = [];
+  for (let i = 0; i < numPoints; i++) {
+    const angle = (2 * Math.PI * i) / numPoints;
+    const latRad = toRad(center.latitude);
+    const lngRad = toRad(center.longitude);
+    const d = radiusM / R;
+    const newLat = Math.asin(
+      Math.sin(latRad) * Math.cos(d) +
+        Math.cos(latRad) * Math.sin(d) * Math.cos(angle)
+    );
+    const newLng =
+      lngRad +
+      Math.atan2(
+        Math.sin(angle) * Math.sin(d) * Math.cos(latRad),
+        Math.cos(d) - Math.sin(latRad) * Math.sin(newLat)
+      );
+    waypoints.push({
+      id: `wp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+      latitude: toDeg(newLat),
+      longitude: toDeg(newLng),
+      altitude: center.altitude,
+      speed: center.speed,
+    });
+  }
+  return waypoints;
+}
 
 const getStatusColor = (status: string) => {
   switch (status) {
@@ -141,6 +216,14 @@ export default function MissionsPage() {
   const storeSelectedDroneId = useDroneStore((s) => s.selectedDroneId);
   const selectDroneInStore = useDroneStore((s) => s.selectDrone);
 
+  // Route store
+  const routes = useRouteStore((s) => s.routes);
+  const addRoute = useRouteStore((s) => s.addRoute);
+  const updateRoute = useRouteStore((s) => s.updateRoute);
+  const deleteRoute = useRouteStore((s) => s.deleteRoute);
+  const updateWaypointInRoute = useRouteStore((s) => s.updateWaypointInRoute);
+  const deleteWaypointFromRoute = useRouteStore((s) => s.deleteWaypointFromRoute);
+
   const [selectedStationId, setSelectedStationId] = useState<number | null>(null);
   const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
 
@@ -169,12 +252,39 @@ export default function MissionsPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>("stations");
 
+  // Route drawing state
+  const [routeDrawMode, setRouteDrawMode] = useState<DrawingTool>(null);
+  const [activeDrawingWaypoints, setActiveDrawingWaypoints] = useState<RouteWaypoint[]>([]);
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [expandedWaypointId, setExpandedWaypointId] = useState<string | null>(null);
+  const [routeForm, setRouteForm] = useState<RouteForm>(emptyRouteForm);
+  const [deleteRouteConfirmId, setDeleteRouteConfirmId] = useState<string | null>(null);
+
   const stationDrag = useDraggable();
   const droneDrag = useDraggable();
 
   const activeSims = drones.filter((d) => d.status === "flying").length;
   const selectedStation = stations.find((s) => s.id === selectedStationId);
   const selectedDrone = drones.find((d) => d.id === selectedDroneId);
+  const selectedRoute = routes.find((r) => r.id === selectedRouteId);
+
+  const drawingPhase = useMemo(() => {
+    if (!routeDrawMode) return undefined;
+    if (routeDrawMode === "circle") {
+      if (activeDrawingWaypoints.length === 0) return "Click to place center point";
+      if (activeDrawingWaypoints.length === 1) return "Click to set radius";
+      return "Circle defined — click Done";
+    }
+    if (routeDrawMode === "polygon") {
+      if (activeDrawingWaypoints.length < 3) return "Click to add vertices (min 3)";
+      return `${activeDrawingWaypoints.length} vertices — click Done to close`;
+    }
+    if (routeDrawMode === "curve") {
+      if (activeDrawingWaypoints.length < 2) return "Click to add control points";
+      return `${activeDrawingWaypoints.length} control points placed`;
+    }
+    return undefined;
+  }, [routeDrawMode, activeDrawingWaypoints.length]);
 
   const handleMapClick = useCallback((lat: number, lng: number) => {
     setForm({
@@ -201,6 +311,111 @@ export default function MissionsPage() {
     setSidebarTab("drones");
     setSidebarCollapsed(false);
   }, []);
+
+  // Route map click handler — tool-specific behavior
+  const handleRouteMapClick = useCallback((lat: number, lng: number) => {
+    setActiveDrawingWaypoints((prev) => {
+      // Circle tool: max 2 waypoints (center + edge)
+      if (routeDrawMode === "circle" && prev.length >= 2) return prev;
+
+      const newWp: RouteWaypoint = {
+        id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        latitude: lat,
+        longitude: lng,
+        altitude: 50,
+        speed: 10,
+      };
+      return [...prev, newWp];
+    });
+  }, [routeDrawMode]);
+
+  // Handle tool change from toolbar — clear waypoints when switching
+  const handleToolChange = useCallback((tool: DrawingTool) => {
+    if (tool === null) {
+      // Deselecting current tool → cancel drawing
+      setRouteDrawMode(null);
+      setActiveDrawingWaypoints([]);
+      return;
+    }
+    if (tool !== routeDrawMode) {
+      setActiveDrawingWaypoints([]);
+    }
+    setRouteDrawMode(tool);
+  }, [routeDrawMode]);
+
+  // Start drawing a route
+  const startDrawingRoute = useCallback(() => {
+    setRouteDrawMode("point");
+    setActiveDrawingWaypoints([]);
+    setDrawMode(false);
+    setSelectedStationId(null);
+    setSelectedDroneId(null);
+    setSelectedRouteId(null);
+  }, []);
+
+  // Minimum waypoints required per tool
+  const canFinishDrawing = useMemo(() => {
+    if (!routeDrawMode) return false;
+    const count = activeDrawingWaypoints.length;
+    switch (routeDrawMode) {
+      case "point": return count >= 1;
+      case "line": return count >= 2;
+      case "circle": return count === 2;
+      case "polygon": return count >= 3;
+      case "curve": return count >= 2;
+      default: return count >= 2;
+    }
+  }, [routeDrawMode, activeDrawingWaypoints.length]);
+
+  // Finish drawing → open save modal
+  const handleFinishDrawing = useCallback(() => {
+    if (!canFinishDrawing) return;
+    setRouteForm(emptyRouteForm);
+    setModalMode("saveRoute");
+  }, [canFinishDrawing]);
+
+  // Cancel drawing
+  const handleCancelDrawing = useCallback(() => {
+    setRouteDrawMode(null);
+    setActiveDrawingWaypoints([]);
+  }, []);
+
+  // Save route — transform waypoints based on tool type and store shapeType
+  const handleSaveRoute = useCallback(() => {
+    if (!routeForm.name.trim() || !canFinishDrawing) return;
+
+    let waypointsToSave = activeDrawingWaypoints;
+    const shapeType = routeDrawMode || "line";
+
+    // Circle: generate perimeter waypoints from center + edge
+    if (shapeType === "circle" && activeDrawingWaypoints.length === 2) {
+      waypointsToSave = generateCircleWaypointsFromCenterEdge(
+        activeDrawingWaypoints[0],
+        activeDrawingWaypoints[1],
+        16
+      );
+    }
+
+    addRoute({
+      name: routeForm.name.trim(),
+      description: routeForm.description.trim() || undefined,
+      color: routeForm.color,
+      shapeType: shapeType as FlightRoute["shapeType"],
+      waypoints: waypointsToSave,
+    });
+    setModalMode(null);
+    setRouteDrawMode(null);
+    setActiveDrawingWaypoints([]);
+    setSidebarTab("routes");
+    setSidebarCollapsed(false);
+  }, [routeForm, activeDrawingWaypoints, routeDrawMode, canFinishDrawing, addRoute]);
+
+  // Delete route
+  const handleDeleteRoute = useCallback((id: string) => {
+    deleteRoute(id);
+    setDeleteRouteConfirmId(null);
+    if (selectedRouteId === id) setSelectedRouteId(null);
+  }, [deleteRoute, selectedRouteId]);
 
   const openCreate = () => {
     setForm(emptyForm);
@@ -436,7 +651,25 @@ export default function MissionsPage() {
         onMapClick={handleMapClick}
         onStationClick={handleStationClickOnMap}
         onDroneClick={handleDroneClickOnMap}
+        routeDrawMode={routeDrawMode}
+        onRouteMapClick={handleRouteMapClick}
+        routes={routes}
+        activeDrawingWaypoints={activeDrawingWaypoints}
+        selectedRouteId={selectedRouteId}
       />
+
+      {/* Drawing toolbar */}
+      {routeDrawMode !== null && (
+        <DrawingToolbar
+          activeTool={routeDrawMode}
+          onToolChange={handleToolChange}
+          onFinishDrawing={handleFinishDrawing}
+          onCancelDrawing={handleCancelDrawing}
+          waypointCount={activeDrawingWaypoints.length}
+          drawingPhase={drawingPhase}
+          canFinish={canFinishDrawing}
+        />
+      )}
 
       {/* Left sidebar */}
       <div
@@ -470,9 +703,9 @@ export default function MissionsPage() {
               </div>
               <div className="h-4 w-px bg-border" />
               <div className="flex items-center gap-1.5 text-xs">
-                <Activity className="w-3.5 h-3.5 text-orange-500" />
-                <span className="font-semibold text-foreground">{activeSims}</span>
-                <span className="text-muted-foreground">Active</span>
+                <Route className="w-3.5 h-3.5 text-purple-500" />
+                <span className="font-semibold text-foreground">{routes.length}</span>
+                <span className="text-muted-foreground">Routes</span>
               </div>
             </div>
           </div>
@@ -482,25 +715,36 @@ export default function MissionsPage() {
             <div className="flex">
               <button
                 onClick={() => setSidebarTab("stations")}
-                className={`flex-1 px-4 py-3 text-sm font-semibold transition-colors ${
+                className={`flex-1 px-3 py-3 text-sm font-semibold transition-colors ${
                   sidebarTab === "stations"
                     ? "text-primary border-b-2 border-primary"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Building2 className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+                <Building2 className="w-4 h-4 inline mr-1 -mt-0.5" />
                 Stations
               </button>
               <button
                 onClick={() => setSidebarTab("drones")}
-                className={`flex-1 px-4 py-3 text-sm font-semibold transition-colors ${
+                className={`flex-1 px-3 py-3 text-sm font-semibold transition-colors ${
                   sidebarTab === "drones"
                     ? "text-primary border-b-2 border-primary"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Plane className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+                <Plane className="w-4 h-4 inline mr-1 -mt-0.5" />
                 Drones
+              </button>
+              <button
+                onClick={() => setSidebarTab("routes")}
+                className={`flex-1 px-3 py-3 text-sm font-semibold transition-colors ${
+                  sidebarTab === "routes"
+                    ? "text-primary border-b-2 border-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Route className="w-4 h-4 inline mr-1 -mt-0.5" />
+                Routes
               </button>
             </div>
           </div>
@@ -655,6 +899,360 @@ export default function MissionsPage() {
               </div>
             </>
           )}
+
+          {/* --- Routes tab --- */}
+          {sidebarTab === "routes" && (
+            <>
+              <div className="flex-shrink-0 px-4 py-3 border-b border-border flex items-center justify-between">
+                <p className="text-xs text-muted-foreground">
+                  {routes.length} route{routes.length !== 1 ? "s" : ""}
+                </p>
+                <button
+                  onClick={startDrawingRoute}
+                  className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
+                  title="Add Route"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                {routes.length === 0 ? (
+                  <div className="text-center py-10">
+                    <Route className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">No routes yet</p>
+                    <button
+                      onClick={startDrawingRoute}
+                      className="mt-3 text-xs font-semibold text-primary hover:underline"
+                    >
+                      Draw your first route
+                    </button>
+                  </div>
+                ) : (
+                  routes.map((route) => {
+                    const isRouteSelected = selectedRouteId === route.id;
+                    return (<div key={route.id}>
+                      {/* ═══ PARENT ROUTE CARD ═══ */}
+                      <div
+                        className={`relative rounded-xl overflow-hidden transition-all duration-300 ${
+                          isRouteSelected
+                            ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-white/[0.08]"
+                            : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
+                        }`}
+                      >
+                        {/* Left accent bar */}
+                        <div
+                          className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
+                          style={{ backgroundColor: route.color }}
+                        />
+
+                        {/* ── Parent Header ── */}
+                        <div
+                          onClick={() =>
+                            setSelectedRouteId(isRouteSelected ? null : route.id)
+                          }
+                          className="flex items-center gap-3 pl-4 pr-3 py-3 cursor-pointer select-none"
+                        >
+                          {/* Route color orb */}
+                          <div
+                            className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                            style={{
+                              background: `linear-gradient(135deg, ${route.color}, ${route.color}aa)`,
+                              boxShadow: `0 3px 10px ${route.color}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                            }}
+                          >
+                            <Route className="w-4 h-4 text-white" />
+                          </div>
+
+                          {/* Route info */}
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[13px] font-bold text-foreground truncate">
+                              {route.name}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              <span
+                                className="px-1.5 py-px rounded text-[9px] font-semibold"
+                                style={{
+                                  backgroundColor: route.color + "18",
+                                  color: route.color,
+                                }}
+                              >
+                                {route.waypoints.length} wp{route.waypoints.length !== 1 ? "s" : ""}
+                              </span>
+                              {route.shapeType && route.shapeType !== "line" && (
+                                <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
+                                  {route.shapeType}
+                                </span>
+                              )}
+                              {route.description && (
+                                <span className="text-[9px] text-muted-foreground/60 truncate">
+                                  {route.description}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Delete */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteRouteConfirmId(route.id);
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-destructive/15 text-muted-foreground/50 hover:text-destructive transition-colors flex-shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Animated chevron */}
+                          <div
+                            className={`transition-transform duration-300 flex-shrink-0 ${
+                              isRouteSelected ? "rotate-180" : ""
+                            }`}
+                          >
+                            <ChevronDown className="w-4 h-4 text-muted-foreground/40" />
+                          </div>
+                        </div>
+
+                        {/* ── CHILDREN: Nested Waypoint Cards ── */}
+                        {isRouteSelected && route.waypoints.length > 0 && (
+                          <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                            <div className="relative pl-5 pr-2.5 pt-2.5 pb-2">
+                              {/* Vertical trunk line */}
+                              {route.waypoints.length > 1 && (
+                                <div
+                                  className="absolute left-[26px] top-3 bottom-5 w-[2px] rounded-full"
+                                  style={{ backgroundColor: route.color + "25" }}
+                                />
+                              )}
+
+                              <div className="space-y-1.5">
+                                {route.waypoints.map((wp, idx) => (
+                                  <div key={wp.id} className="relative flex">
+                                    {/* Horizontal branch from trunk */}
+                                    {route.waypoints.length > 1 && (
+                                      <div
+                                        className="absolute left-[7px] top-[15px] w-[10px] h-[2px] rounded-full"
+                                        style={{ backgroundColor: route.color + "30" }}
+                                      />
+                                    )}
+
+                                    {/* ─── Child Waypoint Card ─── */}
+                                    <div className="ml-5 flex-1">
+                                      <div
+                                        className={`relative rounded-lg overflow-hidden transition-all duration-200 ${
+                                          expandedWaypointId === wp.id
+                                            ? "bg-gradient-to-br from-white/[0.06] to-white/[0.02] shadow-[0_2px_12px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] border border-white/[0.08]"
+                                            : "bg-white/[0.03] shadow-[0_1px_4px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.03)] border border-white/[0.04] hover:border-white/[0.08] hover:bg-white/[0.05]"
+                                        }`}
+                                      >
+                                        {/* Child header */}
+                                        <div
+                                          onClick={() =>
+                                            setExpandedWaypointId(
+                                              expandedWaypointId === wp.id ? null : wp.id
+                                            )
+                                          }
+                                          className="flex items-center gap-2 pl-2.5 pr-2 py-2 cursor-pointer select-none"
+                                        >
+                                          {/* Numbered badge */}
+                                          <div
+                                            className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black text-white flex-shrink-0"
+                                            style={{
+                                              background: `linear-gradient(135deg, ${route.color}, ${route.color}bb)`,
+                                              boxShadow: `0 1px 4px ${route.color}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                                            }}
+                                          >
+                                            {idx + 1}
+                                          </div>
+
+                                          {/* Info */}
+                                          <div className="flex-1 min-w-0">
+                                            <div className="text-[10px] font-semibold text-foreground/90 truncate">
+                                              {wp.name || `Waypoint ${idx + 1}`}
+                                            </div>
+                                            <div className="text-[8px] text-muted-foreground/60 font-mono">
+                                              {wp.latitude.toFixed(5)}, {wp.longitude.toFixed(5)}
+                                            </div>
+                                          </div>
+
+                                          {/* Altitude pill */}
+                                          <div
+                                            className="px-1.5 py-px rounded text-[9px] font-bold flex-shrink-0"
+                                            style={{
+                                              backgroundColor: route.color + "15",
+                                              color: route.color,
+                                            }}
+                                          >
+                                            {wp.altitude}m
+                                          </div>
+
+                                          <div
+                                            className={`transition-transform duration-200 ${
+                                              expandedWaypointId === wp.id ? "rotate-180" : ""
+                                            }`}
+                                          >
+                                            <ChevronDown className="w-3 h-3 text-muted-foreground/40" />
+                                          </div>
+                                        </div>
+
+                                        {/* ─── Expanded Control Panel ─── */}
+                                        {expandedWaypointId === wp.id && (
+                                          <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                                            <div className="max-h-72 overflow-y-auto p-2.5 space-y-2">
+                                              {/* Identity */}
+                                              <div className={SECTION_CARD}>
+                                                <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                  <MapPin className="w-3 h-3" /> Identity
+                                                </div>
+                                                <input
+                                                  type="text"
+                                                  value={wp.name || ""}
+                                                  onChange={(e) =>
+                                                    updateWaypointInRoute(route.id, wp.id, {
+                                                      name: e.target.value || undefined,
+                                                    })
+                                                  }
+                                                  placeholder={`Waypoint ${idx + 1}`}
+                                                  className={INPUT_3D}
+                                                />
+                                              </div>
+
+                                              {/* Position */}
+                                              <div className={SECTION_CARD}>
+                                                <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                  <Navigation className="w-3 h-3" /> Position
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                  <div>
+                                                    <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">Lat</label>
+                                                    <input type="number" step="any" value={wp.latitude}
+                                                      onChange={(e) => updateWaypointInRoute(route.id, wp.id, { latitude: parseFloat(e.target.value) || 0 })}
+                                                      className={INPUT_3D} />
+                                                  </div>
+                                                  <div>
+                                                    <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">Lng</label>
+                                                    <input type="number" step="any" value={wp.longitude}
+                                                      onChange={(e) => updateWaypointInRoute(route.id, wp.id, { longitude: parseFloat(e.target.value) || 0 })}
+                                                      className={INPUT_3D} />
+                                                  </div>
+                                                </div>
+                                              </div>
+
+                                              {/* Altitude */}
+                                              <div className={SECTION_CARD}>
+                                                <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                  <Mountain className="w-3 h-3" /> Altitude
+                                                </div>
+                                                <div>
+                                                  <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">Elevation (terrain)</label>
+                                                  <input type="number" value={wp.elevation ?? 0} readOnly className={INPUT_3D_READONLY} />
+                                                </div>
+                                                <div className="grid grid-cols-3 gap-1">
+                                                  <div>
+                                                    <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">Rel</label>
+                                                    <input type="number" step="any" value={wp.relAltitude ?? wp.altitude}
+                                                      onChange={(e) => updateWaypointInRoute(route.id, wp.id, { relAltitude: parseFloat(e.target.value) || 0 })}
+                                                      className={INPUT_3D} />
+                                                  </div>
+                                                  <div>
+                                                    <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">AGL</label>
+                                                    <input type="number" step="any" value={wp.aglAltitude ?? wp.altitude}
+                                                      onChange={(e) => updateWaypointInRoute(route.id, wp.id, { aglAltitude: parseFloat(e.target.value) || 0 })}
+                                                      className={INPUT_3D} />
+                                                  </div>
+                                                  <div>
+                                                    <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">MSL</label>
+                                                    <input type="number" step="any" value={wp.mslAltitude ?? wp.altitude}
+                                                      onChange={(e) => updateWaypointInRoute(route.id, wp.id, { mslAltitude: parseFloat(e.target.value) || 0 })}
+                                                      className={INPUT_3D} />
+                                                  </div>
+                                                </div>
+                                              </div>
+
+                                              {/* Controls */}
+                                              <div className={SECTION_CARD}>
+                                                <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                  <Gauge className="w-3 h-3" /> Controls
+                                                </div>
+                                                {/* Speed toggle */}
+                                                <div className="flex items-center gap-2">
+                                                  <button type="button"
+                                                    onClick={() => updateWaypointInRoute(route.id, wp.id, { speedEnabled: !(wp.speedEnabled ?? false) })}
+                                                    className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
+                                                      wp.speedEnabled
+                                                        ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
+                                                        : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                                                    }`}>
+                                                    <div className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                      wp.speedEnabled ? "left-[16px]" : "left-[2px]"
+                                                    }`} />
+                                                  </button>
+                                                  <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">Speed</label>
+                                                  <input type="number" step="any" value={wp.speed ?? ""}
+                                                    disabled={!(wp.speedEnabled ?? false)}
+                                                    onChange={(e) => updateWaypointInRoute(route.id, wp.id, { speed: parseFloat(e.target.value) || undefined })}
+                                                    className={INPUT_3D_DISABLED} />
+                                                  <span className="text-[8px] text-muted-foreground/40 flex-shrink-0">m/s</span>
+                                                </div>
+                                                {/* Camera toggle */}
+                                                <div className="flex items-center gap-2">
+                                                  <button type="button"
+                                                    onClick={() => updateWaypointInRoute(route.id, wp.id, { cameraEnabled: !(wp.cameraEnabled ?? false) })}
+                                                    className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
+                                                      wp.cameraEnabled
+                                                        ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
+                                                        : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                                                    }`}>
+                                                    <div className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                      wp.cameraEnabled ? "left-[16px]" : "left-[2px]"
+                                                    }`} />
+                                                  </button>
+                                                  <Camera className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
+                                                  <select value={wp.camera || "none"}
+                                                    disabled={!(wp.cameraEnabled ?? false)}
+                                                    onChange={(e) => updateWaypointInRoute(route.id, wp.id, { camera: e.target.value as CameraAction })}
+                                                    className={INPUT_3D_DISABLED}>
+                                                    <option value="none">None</option>
+                                                    <option value="on">On</option>
+                                                    <option value="off">Off</option>
+                                                  </select>
+                                                </div>
+                                                {/* Hold Time */}
+                                                <div className="flex items-center gap-2">
+                                                  <Timer className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0 ml-0.5" />
+                                                  <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">Hold</label>
+                                                  <input type="number" step="any" value={wp.holdTime ?? ""}
+                                                    onChange={(e) => updateWaypointInRoute(route.id, wp.id, { holdTime: parseFloat(e.target.value) || undefined })}
+                                                    className={INPUT_3D} />
+                                                  <span className="text-[8px] text-muted-foreground/40 flex-shrink-0">sec</span>
+                                                </div>
+                                              </div>
+
+                                              {/* Delete */}
+                                              <button
+                                                onClick={() => deleteWaypointFromRoute(route.id, wp.id)}
+                                                className="w-full flex items-center justify-center gap-1.5 text-[10px] font-semibold text-destructive/70 hover:text-destructive bg-destructive/[0.04] hover:bg-destructive/[0.1] rounded-lg py-1.5 transition-all"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                                Remove
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>);
+                  })
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -677,7 +1275,7 @@ export default function MissionsPage() {
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20">
         <div className="flex items-center gap-2 px-4 py-2 bg-card/95 backdrop-blur-md border border-border rounded-full shadow-lg">
           <button
-            onClick={() => setDrawMode((d) => !d)}
+            onClick={() => { setDrawMode((d) => !d); setRouteDrawMode(null); setActiveDrawingWaypoints([]); }}
             className={`flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-full transition-all ${
               drawMode
                 ? "bg-orange-500 text-white"
@@ -693,6 +1291,18 @@ export default function MissionsPage() {
           >
             <Plus className="w-3.5 h-3.5" />
             Add Station
+          </button>
+          <div className="h-4 w-px bg-border" />
+          <button
+            onClick={() => { startDrawingRoute(); setDrawMode(false); }}
+            className={`flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-full transition-all ${
+              routeDrawMode
+                ? "bg-orange-500 text-white"
+                : "bg-purple-500/20 text-purple-400 hover:bg-purple-500/30"
+            }`}
+          >
+            <Route className="w-3.5 h-3.5" />
+            {routeDrawMode ? "Drawing Route..." : "Draw Route"}
           </button>
         </div>
       </div>
@@ -1074,6 +1684,83 @@ export default function MissionsPage() {
         </div>
       )}
 
+      {/* Save Route Modal */}
+      {modalMode === "saveRoute" && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
+          <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
+            <div className="p-6 border-b border-border flex items-center justify-between">
+              <h2 className="text-xl font-bold text-foreground">Save Route</h2>
+              <button
+                onClick={() => { setModalMode(null); }}
+                className="p-1 rounded hover:bg-accent text-muted-foreground"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="text-sm font-medium text-foreground block mb-1">Name</label>
+                <input
+                  type="text"
+                  value={routeForm.name}
+                  onChange={(e) => setRouteForm({ ...routeForm, name: e.target.value })}
+                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="Route name"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-foreground block mb-1">
+                  Description (optional)
+                </label>
+                <input
+                  type="text"
+                  value={routeForm.description}
+                  onChange={(e) => setRouteForm({ ...routeForm, description: e.target.value })}
+                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="Brief description"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-foreground block mb-1">Color</label>
+                <div className="flex gap-2 flex-wrap">
+                  {ROUTE_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setRouteForm({ ...routeForm, color: c })}
+                      className={`w-8 h-8 rounded-full transition-all ${
+                        routeForm.color === c
+                          ? "ring-2 ring-primary ring-offset-2 ring-offset-card scale-110"
+                          : "hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {activeDrawingWaypoints.length} waypoints drawn · {routeDrawMode} shape
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setModalMode(null)}
+                  className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveRoute}
+                  disabled={!routeForm.name.trim()}
+                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Save Route
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Simulate Flight Modal */}
       {modalMode === "simulate" && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
@@ -1195,6 +1882,32 @@ export default function MissionsPage() {
               </button>
               <button
                 onClick={() => handleDeleteDrone(deleteDroneConfirmId)}
+                className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Route Confirm */}
+      {deleteRouteConfirmId !== null && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
+          <div className="bg-card rounded-xl border border-border w-full max-w-sm mx-4 shadow-2xl p-6">
+            <h3 className="text-lg font-bold text-foreground mb-2">Delete Route</h3>
+            <p className="text-sm text-muted-foreground mb-6">
+              Are you sure you want to delete this route? This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setDeleteRouteConfirmId(null)}
+                className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDeleteRoute(deleteRouteConfirmId)}
                 className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
                 Delete
