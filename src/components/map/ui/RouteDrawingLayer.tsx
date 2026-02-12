@@ -64,8 +64,6 @@ function createWaypointMarkerEl(
 }
 
 function addDeleteButton(el: HTMLDivElement, onDelete: () => void): void {
-  // Note: el will get position:absolute from MapLibre's .maplibregl-marker class,
-  // which serves as the containing block for the absolute-positioned delete button.
   const btn = document.createElement("div");
   btn.style.cssText = `
     position:absolute;top:-4px;right:-4px;width:16px;height:16px;border-radius:50%;
@@ -85,25 +83,6 @@ function addDeleteButton(el: HTMLDivElement, onDelete: () => void): void {
     e.preventDefault();
     onDelete();
   });
-}
-
-function createMidpointMarkerEl(color: string): HTMLDivElement {
-  const el = document.createElement("div");
-  el.style.cssText = `
-    width:14px;height:14px;border-radius:50%;
-    background:${color}66;border:1.5px solid ${color};
-    display:flex;align-items:center;justify-content:center;
-    cursor:pointer;transition:transform 0.15s ease, opacity 0.15s ease;
-    opacity:0.6;
-  `;
-  const plus = document.createElement("span");
-  plus.textContent = "+";
-  plus.style.cssText = `color:#fff;font-size:11px;font-weight:700;line-height:1;margin-top:-1px;`;
-  el.appendChild(plus);
-  el.addEventListener("mouseenter", () => { el.style.transform = "scale(1.4)"; el.style.opacity = "1"; });
-  el.addEventListener("mouseleave", () => { el.style.transform = "scale(1)"; el.style.opacity = "0.6"; });
-  el.addEventListener("mousedown", (e) => { e.stopPropagation(); });
-  return el;
 }
 
 /** Generate points along a circle given center and edge point */
@@ -181,6 +160,88 @@ function interpolateCurve(
   return result;
 }
 
+/** Compute line coordinates based on shape type */
+function computeLineCoords(
+  rawCoords: [number, number][],
+  shape?: string | null
+): [number, number][] {
+  if (rawCoords.length < 2) return rawCoords;
+  if (shape === "circle" && rawCoords.length === 2) {
+    return generateCircleCoords(rawCoords[0][0], rawCoords[0][1], rawCoords[1][0], rawCoords[1][1], 48);
+  } else if (shape === "polygon") {
+    return [...rawCoords, rawCoords[0]];
+  } else if (shape === "curve") {
+    return interpolateCurve(rawCoords, 20);
+  }
+  return rawCoords;
+}
+
+/** Update GeoJSON line (and optional fill) sources during drag for real-time preview */
+function updateDragPreview(
+  map: maplibregl.Map,
+  coords: [number, number][],
+  shape: string | undefined | null,
+  lineSourceId: string,
+  fillSourceId?: string
+) {
+  if (coords.length < 2) return;
+  const lineCoords = computeLineCoords(coords, shape);
+  const lineSrc = map.getSource(lineSourceId) as maplibregl.GeoJSONSource;
+  if (lineSrc) {
+    lineSrc.setData({
+      type: "Feature",
+      properties: {},
+      geometry: { type: "LineString", coordinates: lineCoords },
+    });
+  }
+  if (fillSourceId) {
+    const fillSrc = map.getSource(fillSourceId) as maplibregl.GeoJSONSource;
+    if (fillSrc) {
+      const closed = (shape === "circle" && coords.length === 2)
+        ? generateCircleCoords(coords[0][0], coords[0][1], coords[1][0], coords[1][1], 48)
+        : [...coords, coords[0]];
+      fillSrc.setData({
+        type: "Feature",
+        properties: {},
+        geometry: { type: "Polygon", coordinates: [closed] },
+      });
+    }
+  }
+}
+
+/** Find the closest line segment index to a given point */
+function findClosestSegment(
+  lng: number,
+  lat: number,
+  waypoints: { longitude: number; latitude: number }[]
+): number {
+  let minDist = Infinity;
+  let closestIdx = 0;
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const ax = waypoints[i].longitude;
+    const ay = waypoints[i].latitude;
+    const bx = waypoints[i + 1].longitude;
+    const by = waypoints[i + 1].latitude;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let dist: number;
+    if (lenSq === 0) {
+      dist = Math.sqrt((lng - ax) ** 2 + (lat - ay) ** 2);
+    } else {
+      const t = Math.max(0, Math.min(1, ((lng - ax) * dx + (lat - ay) * dy) / lenSq));
+      const px = ax + t * dx;
+      const py = ay + t * dy;
+      dist = Math.sqrt((lng - px) ** 2 + (lat - py) ** 2);
+    }
+    if (dist < minDist) {
+      minDist = dist;
+      closestIdx = i;
+    }
+  }
+  return closestIdx;
+}
+
 // Inject keyframes once
 if (
   typeof document !== "undefined" &&
@@ -218,6 +279,10 @@ export function RouteDrawingLayer({
   const drawingMarkersRef = useRef<maplibregl.Marker[]>([]);
   const drawingLayerIdsRef = useRef<string[]>([]);
   const drawingSourceIdsRef = useRef<string[]>([]);
+
+  // Drag cleanup refs — for removing global event listeners if component unmounts mid-drag
+  const savedDragCleanupRef = useRef<(() => void) | null>(null);
+  const drawingDragCleanupRef = useRef<(() => void) | null>(null);
 
   const cleanupSaved = useCallback(() => {
     const map = mapRef.current;
@@ -260,6 +325,8 @@ export function RouteDrawingLayer({
 
     const tryRender = () => {
       cleanupSaved();
+      savedDragCleanupRef.current?.();
+      savedDragCleanupRef.current = null;
 
       const layerIds: string[] = [];
       const sourceIds: string[] = [];
@@ -276,31 +343,28 @@ export function RouteDrawingLayer({
           wp.latitude,
         ]);
 
-        // Build shape-specific line coordinates (point also renders as connected line)
+        // Build shape-specific line coordinates
         const needsLine = rawCoords.length >= 2;
+        const lineSourceId = `flt-route-src-${route.id}`;
+        const fillSourceId = `flt-route-fill-${route.id}`;
 
         if (needsLine) {
-          const sourceId = `flt-route-src-${route.id}`;
           const lineLayerId = `flt-route-line-${route.id}`;
           const glowLayerId = `flt-route-glow-${route.id}`;
 
           let lineCoords: [number, number][];
 
           if (shape === "polygon") {
-            // Close the polygon
             lineCoords = [...rawCoords, rawCoords[0]];
           } else if (shape === "circle") {
-            // Close the circle
             lineCoords = [...rawCoords, rawCoords[0]];
           } else if (shape === "curve") {
-            // Smooth curve through control points
             lineCoords = interpolateCurve(rawCoords, 20);
           } else {
-            // "line" — straight segments
             lineCoords = rawCoords;
           }
 
-          map.addSource(sourceId, {
+          map.addSource(lineSourceId, {
             type: "geojson",
             data: {
               type: "Feature",
@@ -308,13 +372,13 @@ export function RouteDrawingLayer({
               geometry: { type: "LineString", coordinates: lineCoords },
             },
           });
-          sourceIds.push(sourceId);
+          sourceIds.push(lineSourceId);
 
           if (isSelected) {
             map.addLayer({
               id: glowLayerId,
               type: "line",
-              source: sourceId,
+              source: lineSourceId,
               layout: { "line-cap": "round", "line-join": "round" },
               paint: {
                 "line-color": route.color,
@@ -329,7 +393,7 @@ export function RouteDrawingLayer({
           map.addLayer({
             id: lineLayerId,
             type: "line",
-            source: sourceId,
+            source: lineSourceId,
             layout: { "line-cap": "round", "line-join": "round" },
             paint: {
               "line-color": route.color,
@@ -341,7 +405,6 @@ export function RouteDrawingLayer({
 
           // Fill for closed shapes (polygon / circle)
           if (shape === "polygon" || shape === "circle") {
-            const fillSourceId = `flt-route-fill-${route.id}`;
             const fillLayerId = `flt-route-fill-layer-${route.id}`;
             const closedCoords = [...rawCoords, rawCoords[0]];
 
@@ -366,9 +429,104 @@ export function RouteDrawingLayer({
             });
             layerIds.push(fillLayerId);
           }
+
+          // Draggable hit line for selected route
+          if (isSelected) {
+            const hitLayerId = `flt-route-hit-${route.id}`;
+            map.addLayer({
+              id: hitLayerId,
+              type: "line",
+              source: lineSourceId,
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": route.color,
+                "line-width": 20,
+                "line-opacity": 0.001,
+              },
+            });
+            layerIds.push(hitLayerId);
+
+            const hasFill = shape === "polygon" || shape === "circle";
+            let isDragging = false;
+            let dragMarker: maplibregl.Marker | null = null;
+            let dragSegmentIdx = -1;
+            let moveHandler: ((e: PointerEvent) => void) | null = null;
+            let upHandler: ((e: PointerEvent) => void) | null = null;
+
+            map.on("mouseenter", hitLayerId, () => {
+              if (!isDragging) map.getCanvas().style.cursor = "grab";
+            });
+            map.on("mouseleave", hitLayerId, () => {
+              if (!isDragging) map.getCanvas().style.cursor = "";
+            });
+
+            map.on("mousedown", hitLayerId, (e: maplibregl.MapMouseEvent) => {
+              e.preventDefault();
+              const segIdx = findClosestSegment(e.lngLat.lng, e.lngLat.lat, route.waypoints);
+              isDragging = true;
+              dragSegmentIdx = segIdx;
+              map.getCanvas().style.cursor = "grabbing";
+              map.dragPan.disable();
+
+              const tempEl = document.createElement("div");
+              tempEl.style.cssText = `width:12px;height:12px;border-radius:50%;background:${route.color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);`;
+              dragMarker = new maplibregl.Marker({ element: tempEl, anchor: "center" })
+                .setLngLat(e.lngLat)
+                .addTo(map);
+
+              const coords: [number, number][] = route.waypoints.map((w) => [w.longitude, w.latitude]);
+              coords.splice(dragSegmentIdx + 1, 0, [e.lngLat.lng, e.lngLat.lat]);
+              updateDragPreview(map, coords, shape, lineSourceId, hasFill ? fillSourceId : undefined);
+
+              const onPointerMove = (pe: PointerEvent) => {
+                if (!isDragging || !dragMarker) return;
+                const rect = map.getCanvas().getBoundingClientRect();
+                const lngLat = map.unproject([pe.clientX - rect.left, pe.clientY - rect.top]);
+                dragMarker.setLngLat(lngLat);
+                const c: [number, number][] = route.waypoints.map((w) => [w.longitude, w.latitude]);
+                c.splice(dragSegmentIdx + 1, 0, [lngLat.lng, lngLat.lat]);
+                updateDragPreview(map, c, shape, lineSourceId, hasFill ? fillSourceId : undefined);
+              };
+
+              const onPointerUp = (pe: PointerEvent) => {
+                if (!isDragging) return;
+                isDragging = false;
+                map.getCanvas().style.cursor = "";
+                map.dragPan.enable();
+                document.removeEventListener("pointermove", onPointerMove);
+                document.removeEventListener("pointerup", onPointerUp);
+                moveHandler = null;
+                upHandler = null;
+
+                const rect = map.getCanvas().getBoundingClientRect();
+                const lngLat = map.unproject([pe.clientX - rect.left, pe.clientY - rect.top]);
+                if (dragMarker) { dragMarker.remove(); dragMarker = null; }
+                onSavedWaypointInsert?.(route.id, dragSegmentIdx, lngLat.lat, lngLat.lng);
+                dragSegmentIdx = -1;
+
+                // Suppress the next click so onRouteMapClick does not add an extra waypoint
+                const suppress = (ce: Event) => { ce.stopImmediatePropagation(); };
+                map.getCanvasContainer().addEventListener("click", suppress, { capture: true, once: true });
+                setTimeout(() => map.getCanvasContainer().removeEventListener("click", suppress, true), 300);
+              };
+
+              document.addEventListener("pointermove", onPointerMove);
+              document.addEventListener("pointerup", onPointerUp);
+              moveHandler = onPointerMove;
+              upHandler = onPointerUp;
+            });
+
+            savedDragCleanupRef.current = () => {
+              if (moveHandler) document.removeEventListener("pointermove", moveHandler);
+              if (upHandler) document.removeEventListener("pointerup", upHandler);
+              if (dragMarker) { dragMarker.remove(); dragMarker = null; }
+              if (isDragging) { map.dragPan.enable(); isDragging = false; }
+              map.getCanvas().style.cursor = "";
+            };
+          }
         }
 
-        // Waypoint markers — editable when selected
+        // Waypoint markers — editable when selected, with real-time line drag
         route.waypoints.forEach((wp, i) => {
           const el = createWaypointMarkerEl(i, route.color, isSelected);
           if (isSelected) {
@@ -378,6 +536,14 @@ export function RouteDrawingLayer({
               .setLngLat([wp.longitude, wp.latitude])
               .addTo(map);
             marker.on("dragstart", () => { el.style.cursor = "grabbing"; });
+            marker.on("drag", () => {
+              const lngLat = marker.getLngLat();
+              const coords: [number, number][] = route.waypoints.map((w, j) =>
+                j === i ? [lngLat.lng, lngLat.lat] : [w.longitude, w.latitude]
+              );
+              const hasFill = shape === "polygon" || shape === "circle";
+              updateDragPreview(map, coords, shape, lineSourceId, hasFill ? fillSourceId : undefined);
+            });
             marker.on("dragend", () => {
               el.style.cursor = "grab";
               const lngLat = marker.getLngLat();
@@ -391,26 +557,6 @@ export function RouteDrawingLayer({
             markers.push(marker);
           }
         });
-
-        // Midpoint insert markers for selected route
-        if (isSelected && route.waypoints.length >= 2) {
-          for (let i = 0; i < route.waypoints.length - 1; i++) {
-            const wp1 = route.waypoints[i];
-            const wp2 = route.waypoints[i + 1];
-            const midLat = (wp1.latitude + wp2.latitude) / 2;
-            const midLng = (wp1.longitude + wp2.longitude) / 2;
-            const midEl = createMidpointMarkerEl(route.color);
-            const afterIdx = i;
-            midEl.addEventListener("click", (e) => {
-              e.stopPropagation();
-              onSavedWaypointInsert?.(route.id, afterIdx, midLat, midLng);
-            });
-            const midMarker = new maplibregl.Marker({ element: midEl, anchor: "center" })
-              .setLngLat([midLng, midLat])
-              .addTo(map);
-            markers.push(midMarker);
-          }
-        }
       });
 
       savedLayerIdsRef.current = layerIds;
@@ -424,7 +570,11 @@ export function RouteDrawingLayer({
       map.once("styledata", tryRender);
     }
 
-    return cleanupSaved;
+    return () => {
+      cleanupSaved();
+      savedDragCleanupRef.current?.();
+      savedDragCleanupRef.current = null;
+    };
   }, [mapRef, routes, selectedRouteId, cleanupSaved, onSavedWaypointMove, onSavedWaypointInsert, onSavedWaypointDelete]);
 
   // Render active drawing
@@ -434,6 +584,8 @@ export function RouteDrawingLayer({
 
     const tryRender = () => {
       cleanupDrawing();
+      drawingDragCleanupRef.current?.();
+      drawingDragCleanupRef.current = null;
 
       if (activeDrawingWaypoints.length === 0) return;
 
@@ -441,7 +593,13 @@ export function RouteDrawingLayer({
       const layerIds: string[] = [];
       const sourceIds: string[] = [];
 
-      // Waypoint markers (draggable with delete)
+      const lineSourceId = "active-drawing-src";
+      const polyFillSourceId = "active-drawing-fill-src";
+      const circleFillSourceId = "active-drawing-cfill-src";
+      const hasFill = activeDrawingTool === "polygon" || activeDrawingTool === "circle";
+      const activeFillSourceId = activeDrawingTool === "polygon" ? polyFillSourceId : circleFillSourceId;
+
+      // Waypoint markers (draggable with delete + real-time line update)
       activeDrawingWaypoints.forEach((wp, i) => {
         const el = createWaypointMarkerEl(i, "#f97316", true);
         el.style.cursor = "grab";
@@ -450,6 +608,13 @@ export function RouteDrawingLayer({
           .setLngLat([wp.longitude, wp.latitude])
           .addTo(map);
         marker.on("dragstart", () => { el.style.cursor = "grabbing"; });
+        marker.on("drag", () => {
+          const lngLat = marker.getLngLat();
+          const coords: [number, number][] = activeDrawingWaypoints.map((w, j) =>
+            j === i ? [lngLat.lng, lngLat.lat] : [w.longitude, w.latitude]
+          );
+          updateDragPreview(map, coords, activeDrawingTool, lineSourceId, hasFill ? activeFillSourceId : undefined);
+        });
         marker.on("dragend", () => {
           el.style.cursor = "grab";
           const lngLat = marker.getLngLat();
@@ -457,26 +622,6 @@ export function RouteDrawingLayer({
         });
         markers.push(marker);
       });
-
-      // Midpoint ghost markers for inserting between consecutive waypoints
-      if (activeDrawingWaypoints.length >= 2) {
-        for (let i = 0; i < activeDrawingWaypoints.length - 1; i++) {
-          const wp1 = activeDrawingWaypoints[i];
-          const wp2 = activeDrawingWaypoints[i + 1];
-          const midLat = (wp1.latitude + wp2.latitude) / 2;
-          const midLng = (wp1.longitude + wp2.longitude) / 2;
-          const midEl = createMidpointMarkerEl("#f97316");
-          const afterIdx = i;
-          midEl.addEventListener("click", (e) => {
-            e.stopPropagation();
-            onWaypointInsert?.(afterIdx, midLat, midLng);
-          });
-          const midMarker = new maplibregl.Marker({ element: midEl, anchor: "center" })
-            .setLngLat([midLng, midLat])
-            .addTo(map);
-          markers.push(midMarker);
-        }
-      }
 
       if (activeDrawingWaypoints.length >= 2) {
         const rawCoords: [number, number][] = activeDrawingWaypoints.map((wp) => [
@@ -488,15 +633,13 @@ export function RouteDrawingLayer({
         let dashArray: number[] = [2, 2];
 
         if (activeDrawingTool === "circle" && activeDrawingWaypoints.length === 2) {
-          // Circle: center + edge -> generate circle coords
           lineCoords = generateCircleCoords(
             rawCoords[0][0], rawCoords[0][1],
             rawCoords[1][0], rawCoords[1][1],
             48
           );
-          dashArray = [1, 0]; // solid line for circle preview
+          dashArray = [1, 0];
         } else if (activeDrawingTool === "polygon") {
-          // Close the polygon
           lineCoords = [...rawCoords, rawCoords[0]];
         } else if (activeDrawingTool === "curve") {
           lineCoords = interpolateCurve(rawCoords, 20);
@@ -504,10 +647,7 @@ export function RouteDrawingLayer({
           lineCoords = rawCoords;
         }
 
-        const sourceId = "active-drawing-src";
-        const layerId = "active-drawing-line";
-
-        map.addSource(sourceId, {
+        map.addSource(lineSourceId, {
           type: "geojson",
           data: {
             type: "Feature",
@@ -515,12 +655,12 @@ export function RouteDrawingLayer({
             geometry: { type: "LineString", coordinates: lineCoords },
           },
         });
-        sourceIds.push(sourceId);
+        sourceIds.push(lineSourceId);
 
         map.addLayer({
-          id: layerId,
+          id: "active-drawing-line",
           type: "line",
-          source: sourceId,
+          source: lineSourceId,
           layout: { "line-cap": "round", "line-join": "round" },
           paint: {
             "line-color": "#f97316",
@@ -529,15 +669,27 @@ export function RouteDrawingLayer({
             "line-opacity": 0.8,
           },
         });
-        layerIds.push(layerId);
+        layerIds.push("active-drawing-line");
 
-        // For polygon, also draw a semi-transparent fill
+        // Hit line for drag interaction
+        const hitLayerId = "active-drawing-hit";
+        map.addLayer({
+          id: hitLayerId,
+          type: "line",
+          source: lineSourceId,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#f97316",
+            "line-width": 20,
+            "line-opacity": 0.001,
+          },
+        });
+        layerIds.push(hitLayerId);
+
+        // Polygon fill
         if (activeDrawingTool === "polygon" && activeDrawingWaypoints.length >= 3) {
-          const fillSourceId = "active-drawing-fill-src";
-          const fillLayerId = "active-drawing-fill";
           const polygonCoords = [...rawCoords, rawCoords[0]];
-
-          map.addSource(fillSourceId, {
+          map.addSource(polyFillSourceId, {
             type: "geojson",
             data: {
               type: "Feature",
@@ -545,31 +697,24 @@ export function RouteDrawingLayer({
               geometry: { type: "Polygon", coordinates: [polygonCoords] },
             },
           });
-          sourceIds.push(fillSourceId);
-
+          sourceIds.push(polyFillSourceId);
           map.addLayer({
-            id: fillLayerId,
+            id: "active-drawing-fill",
             type: "fill",
-            source: fillSourceId,
-            paint: {
-              "fill-color": "#f97316",
-              "fill-opacity": 0.1,
-            },
+            source: polyFillSourceId,
+            paint: { "fill-color": "#f97316", "fill-opacity": 0.1 },
           });
-          layerIds.push(fillLayerId);
+          layerIds.push("active-drawing-fill");
         }
 
-        // For circle, also draw fill
+        // Circle fill
         if (activeDrawingTool === "circle" && activeDrawingWaypoints.length === 2) {
-          const fillSourceId = "active-drawing-cfill-src";
-          const fillLayerId = "active-drawing-cfill";
           const circleCoords = generateCircleCoords(
             rawCoords[0][0], rawCoords[0][1],
             rawCoords[1][0], rawCoords[1][1],
             48
           );
-
-          map.addSource(fillSourceId, {
+          map.addSource(circleFillSourceId, {
             type: "geojson",
             data: {
               type: "Feature",
@@ -577,19 +722,93 @@ export function RouteDrawingLayer({
               geometry: { type: "Polygon", coordinates: [circleCoords] },
             },
           });
-          sourceIds.push(fillSourceId);
-
+          sourceIds.push(circleFillSourceId);
           map.addLayer({
-            id: fillLayerId,
+            id: "active-drawing-cfill",
             type: "fill",
-            source: fillSourceId,
-            paint: {
-              "fill-color": "#f97316",
-              "fill-opacity": 0.1,
-            },
+            source: circleFillSourceId,
+            paint: { "fill-color": "#f97316", "fill-opacity": 0.1 },
           });
-          layerIds.push(fillLayerId);
+          layerIds.push("active-drawing-cfill");
         }
+
+        // Drag interaction on the hit line
+        let isDragging = false;
+        let dragMarker: maplibregl.Marker | null = null;
+        let dragSegmentIdx = -1;
+        let moveHandler: ((e: PointerEvent) => void) | null = null;
+        let upHandler: ((e: PointerEvent) => void) | null = null;
+
+        map.on("mouseenter", hitLayerId, () => {
+          if (!isDragging) map.getCanvas().style.cursor = "grab";
+        });
+        map.on("mouseleave", hitLayerId, () => {
+          if (!isDragging) map.getCanvas().style.cursor = "";
+        });
+
+        map.on("mousedown", hitLayerId, (e: maplibregl.MapMouseEvent) => {
+          e.preventDefault();
+          const segIdx = findClosestSegment(e.lngLat.lng, e.lngLat.lat, activeDrawingWaypoints);
+          isDragging = true;
+          dragSegmentIdx = segIdx;
+          map.getCanvas().style.cursor = "grabbing";
+          map.dragPan.disable();
+
+          const tempEl = document.createElement("div");
+          tempEl.style.cssText = `width:12px;height:12px;border-radius:50%;background:#f97316;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);`;
+          dragMarker = new maplibregl.Marker({ element: tempEl, anchor: "center" })
+            .setLngLat(e.lngLat)
+            .addTo(map);
+
+          const coords: [number, number][] = activeDrawingWaypoints.map((w) => [w.longitude, w.latitude]);
+          coords.splice(dragSegmentIdx + 1, 0, [e.lngLat.lng, e.lngLat.lat]);
+          updateDragPreview(map, coords, activeDrawingTool, lineSourceId, hasFill ? activeFillSourceId : undefined);
+
+          const onPointerMove = (pe: PointerEvent) => {
+            if (!isDragging || !dragMarker) return;
+            const rect = map.getCanvas().getBoundingClientRect();
+            const lngLat = map.unproject([pe.clientX - rect.left, pe.clientY - rect.top]);
+            dragMarker.setLngLat(lngLat);
+            const c: [number, number][] = activeDrawingWaypoints.map((w) => [w.longitude, w.latitude]);
+            c.splice(dragSegmentIdx + 1, 0, [lngLat.lng, lngLat.lat]);
+            updateDragPreview(map, c, activeDrawingTool, lineSourceId, hasFill ? activeFillSourceId : undefined);
+          };
+
+          const onPointerUp = (pe: PointerEvent) => {
+            if (!isDragging) return;
+            isDragging = false;
+            map.getCanvas().style.cursor = "";
+            map.dragPan.enable();
+            document.removeEventListener("pointermove", onPointerMove);
+            document.removeEventListener("pointerup", onPointerUp);
+            moveHandler = null;
+            upHandler = null;
+
+            const rect = map.getCanvas().getBoundingClientRect();
+            const lngLat = map.unproject([pe.clientX - rect.left, pe.clientY - rect.top]);
+            if (dragMarker) { dragMarker.remove(); dragMarker = null; }
+            onWaypointInsert?.(dragSegmentIdx, lngLat.lat, lngLat.lng);
+            dragSegmentIdx = -1;
+
+            // Suppress the next click so onRouteMapClick does not add an extra waypoint
+            const suppress = (ce: Event) => { ce.stopImmediatePropagation(); };
+            map.getCanvasContainer().addEventListener("click", suppress, { capture: true, once: true });
+            setTimeout(() => map.getCanvasContainer().removeEventListener("click", suppress, true), 300);
+          };
+
+          document.addEventListener("pointermove", onPointerMove);
+          document.addEventListener("pointerup", onPointerUp);
+          moveHandler = onPointerMove;
+          upHandler = onPointerUp;
+        });
+
+        drawingDragCleanupRef.current = () => {
+          if (moveHandler) document.removeEventListener("pointermove", moveHandler);
+          if (upHandler) document.removeEventListener("pointerup", upHandler);
+          if (dragMarker) { dragMarker.remove(); dragMarker = null; }
+          if (isDragging) { map.dragPan.enable(); isDragging = false; }
+          map.getCanvas().style.cursor = "";
+        };
       }
 
       drawingMarkersRef.current = markers;
@@ -603,7 +822,11 @@ export function RouteDrawingLayer({
       map.once("styledata", tryRender);
     }
 
-    return cleanupDrawing;
+    return () => {
+      cleanupDrawing();
+      drawingDragCleanupRef.current?.();
+      drawingDragCleanupRef.current = null;
+    };
   }, [mapRef, activeDrawingWaypoints, activeDrawingTool, cleanupDrawing, onWaypointMove, onWaypointInsert, onWaypointDelete]);
 
   return null;
