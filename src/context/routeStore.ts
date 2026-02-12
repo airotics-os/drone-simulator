@@ -35,11 +35,22 @@ export interface FlightRoute {
 
 interface RouteStore {
   routes: FlightRoute[];
-  addRoute: (route: Omit<FlightRoute, "id" | "createdAt" | "updatedAt">) => void;
+  addRoute: (
+    route: Omit<FlightRoute, "id" | "createdAt" | "updatedAt">,
+  ) => void;
   updateRoute: (id: string, update: Partial<FlightRoute>) => void;
   deleteRoute: (id: string) => void;
   addWaypointToRoute: (routeId: string, wp: RouteWaypoint) => void;
-  updateWaypointInRoute: (routeId: string, wpId: string, update: Partial<RouteWaypoint>) => void;
+  insertWaypointInRoute: (
+    routeId: string,
+    index: number,
+    wp: RouteWaypoint,
+  ) => void;
+  updateWaypointInRoute: (
+    routeId: string,
+    wpId: string,
+    update: Partial<RouteWaypoint>,
+  ) => void;
   deleteWaypointFromRoute: (routeId: string, wpId: string) => void;
   reorderWaypoints: (routeId: string, waypoints: RouteWaypoint[]) => void;
 }
@@ -65,7 +76,7 @@ export const useRouteStore = create<RouteStore>()(
       updateRoute: (id, update) =>
         set((state) => ({
           routes: state.routes.map((r) =>
-            r.id === id ? { ...r, ...update, updatedAt: Date.now() } : r
+            r.id === id ? { ...r, ...update, updatedAt: Date.now() } : r,
           ),
         })),
 
@@ -79,8 +90,22 @@ export const useRouteStore = create<RouteStore>()(
           routes: state.routes.map((r) =>
             r.id === routeId
               ? { ...r, waypoints: [...r.waypoints, wp], updatedAt: Date.now() }
-              : r
+              : r,
           ),
+        })),
+
+      insertWaypointInRoute: (routeId, index, wp) =>
+        set((state) => ({
+          routes: state.routes.map((r) => {
+            if (r.id !== routeId) return r;
+            const newWaypoints = [...r.waypoints];
+            newWaypoints.splice(index, 0, wp);
+            return {
+              ...r,
+              waypoints: newWaypoints,
+              updatedAt: Date.now(),
+            };
+          }),
         })),
 
       updateWaypointInRoute: (routeId, wpId, update) =>
@@ -90,11 +115,11 @@ export const useRouteStore = create<RouteStore>()(
               ? {
                   ...r,
                   waypoints: r.waypoints.map((wp) =>
-                    wp.id === wpId ? { ...wp, ...update } : wp
+                    wp.id === wpId ? { ...wp, ...update } : wp,
                   ),
                   updatedAt: Date.now(),
                 }
-              : r
+              : r,
           ),
         })),
 
@@ -107,22 +132,20 @@ export const useRouteStore = create<RouteStore>()(
                   waypoints: r.waypoints.filter((wp) => wp.id !== wpId),
                   updatedAt: Date.now(),
                 }
-              : r
+              : r,
           ),
         })),
 
       reorderWaypoints: (routeId, waypoints) =>
         set((state) => ({
           routes: state.routes.map((r) =>
-            r.id === routeId
-              ? { ...r, waypoints, updatedAt: Date.now() }
-              : r
+            r.id === routeId ? { ...r, waypoints, updatedAt: Date.now() } : r,
           ),
         })),
     }),
     {
       name: "route-store",
       partialize: (state) => ({ routes: state.routes }),
-    }
-  )
+    },
+  ),
 );
