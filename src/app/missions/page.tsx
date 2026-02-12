@@ -1152,6 +1152,18 @@ export default function MissionsPage() {
                                             {wp.altitude}m
                                           </div>
 
+                                          {/* Delete icon */}
+                                          <button
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              deleteWaypointFromRoute(route.id, wp.id);
+                                            }}
+                                            className="p-1 rounded-md text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-all flex-shrink-0"
+                                            title="Delete waypoint"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+
                                           <div
                                             className={`transition-transform duration-200 ${
                                               expandedWaypointId === wp.id ? "rotate-180" : ""
@@ -1294,14 +1306,6 @@ export default function MissionsPage() {
                                                 </div>
                                               </div>
 
-                                              {/* Delete */}
-                                              <button
-                                                onClick={() => deleteWaypointFromRoute(route.id, wp.id)}
-                                                className="w-full flex items-center justify-center gap-1.5 text-[10px] font-semibold text-destructive/70 hover:text-destructive bg-destructive/[0.04] hover:bg-destructive/[0.1] rounded-lg py-1.5 transition-all"
-                                              >
-                                                <Trash2 className="w-3 h-3" />
-                                                Remove
-                                              </button>
                                             </div>
                                           </div>
                                         )}

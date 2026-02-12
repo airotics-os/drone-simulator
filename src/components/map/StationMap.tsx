@@ -21,6 +21,7 @@ interface StationMapProps {
   onDroneClick?: (droneId: string) => void;
   routeDrawMode?: "point" | "line" | "circle" | "polygon" | "curve" | null;
   onRouteMapClick?: (lat: number, lng: number) => void;
+  onFinishDrawing?: () => void;
   routes?: FlightRoute[];
   activeDrawingWaypoints?: RouteWaypoint[];
   selectedRouteId?: string | null;
@@ -251,6 +252,7 @@ export default function StationMap({
   onDroneClick,
   routeDrawMode,
   onRouteMapClick,
+  onFinishDrawing,
   routes = [],
   activeDrawingWaypoints = [],
   selectedRouteId = null,
@@ -301,33 +303,55 @@ export default function StationMap({
     };
   }, []);
 
-  // Handle map click for drawing
+  // Handle map click for drawing (debounced to support dblclick-to-finish)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
+    let clickTimer: ReturnType<typeof setTimeout> | null = null;
+
     const handler = (e: maplibregl.MapMouseEvent) => {
       if (routeDrawMode && onRouteMapClick) {
-        onRouteMapClick(e.lngLat.lat, e.lngLat.lng);
+        // Delay single-click so dblclick can cancel it
+        if (clickTimer) clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => {
+          onRouteMapClick(e.lngLat.lat, e.lngLat.lng);
+          clickTimer = null;
+        }, 250);
       } else if (drawMode && onMapClick) {
         onMapClick(e.lngLat.lat, e.lngLat.lng);
       }
     };
 
+    const dblHandler = () => {
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+      if (routeDrawMode && onFinishDrawing) onFinishDrawing();
+    };
+
     map.on("click", handler);
+    map.on("dblclick", dblHandler);
     return () => {
       map.off("click", handler);
+      map.off("dblclick", dblHandler);
+      if (clickTimer) clearTimeout(clickTimer);
     };
-  }, [drawMode, onMapClick, routeDrawMode, onRouteMapClick]);
+  }, [drawMode, onMapClick, routeDrawMode, onRouteMapClick, onFinishDrawing]);
 
-  // Update cursor for draw mode
+  // Update cursor for draw mode & disable doubleClickZoom during drawing
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const canvas = map.getCanvasContainer();
-    canvas.style.cursor = drawMode || routeDrawMode ? "crosshair" : "";
+    if (drawMode || routeDrawMode) {
+      canvas.style.cursor = "crosshair";
+      map.doubleClickZoom.disable();
+    } else {
+      canvas.style.cursor = "";
+      map.doubleClickZoom.enable();
+    }
     return () => {
       canvas.style.cursor = "";
+      map.doubleClickZoom.enable();
     };
   }, [drawMode, routeDrawMode]);
 
@@ -497,7 +521,7 @@ export default function StationMap({
       )}
       {routeDrawMode && (
         <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
-          Click on the map to place waypoints
+          Click to place waypoints · Double-click to finish
         </div>
       )}
     </div>
