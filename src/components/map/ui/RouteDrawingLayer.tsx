@@ -11,6 +11,12 @@ interface RouteDrawingLayerProps {
   activeDrawingWaypoints: RouteWaypoint[];
   selectedRouteId: string | null;
   activeDrawingTool?: DrawingTool;
+  onWaypointMove?: (index: number, lat: number, lng: number) => void;
+  onWaypointInsert?: (afterIndex: number, lat: number, lng: number) => void;
+  onWaypointDelete?: (index: number) => void;
+  onSavedWaypointMove?: (routeId: string, waypointId: string, lat: number, lng: number) => void;
+  onSavedWaypointInsert?: (routeId: string, afterIndex: number, lat: number, lng: number) => void;
+  onSavedWaypointDelete?: (routeId: string, waypointId: string) => void;
 }
 
 function createWaypointMarkerEl(
@@ -55,6 +61,49 @@ function createWaypointMarkerEl(
 
   wrapper.appendChild(svg);
   return wrapper;
+}
+
+function addDeleteButton(el: HTMLDivElement, onDelete: () => void): void {
+  // Note: el will get position:absolute from MapLibre's .maplibregl-marker class,
+  // which serves as the containing block for the absolute-positioned delete button.
+  const btn = document.createElement("div");
+  btn.style.cssText = `
+    position:absolute;top:-4px;right:-4px;width:16px;height:16px;border-radius:50%;
+    background:#ef4444;border:1.5px solid #fff;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;opacity:0;transition:opacity 0.15s ease;pointer-events:auto;z-index:10;
+  `;
+  const x = document.createElement("span");
+  x.textContent = "\u00d7";
+  x.style.cssText = `color:#fff;font-size:12px;font-weight:700;line-height:1;margin-top:-1px;`;
+  btn.appendChild(x);
+  el.appendChild(btn);
+  el.addEventListener("mouseenter", () => { btn.style.opacity = "1"; });
+  el.addEventListener("mouseleave", () => { btn.style.opacity = "0"; });
+  btn.addEventListener("mousedown", (e) => { e.stopPropagation(); });
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    onDelete();
+  });
+}
+
+function createMidpointMarkerEl(color: string): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.cssText = `
+    width:14px;height:14px;border-radius:50%;
+    background:${color}66;border:1.5px solid ${color};
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:transform 0.15s ease, opacity 0.15s ease;
+    opacity:0.6;
+  `;
+  const plus = document.createElement("span");
+  plus.textContent = "+";
+  plus.style.cssText = `color:#fff;font-size:11px;font-weight:700;line-height:1;margin-top:-1px;`;
+  el.appendChild(plus);
+  el.addEventListener("mouseenter", () => { el.style.transform = "scale(1.4)"; el.style.opacity = "1"; });
+  el.addEventListener("mouseleave", () => { el.style.transform = "scale(1)"; el.style.opacity = "0.6"; });
+  el.addEventListener("mousedown", (e) => { e.stopPropagation(); });
+  return el;
 }
 
 /** Generate points along a circle given center and edge point */
@@ -155,6 +204,12 @@ export function RouteDrawingLayer({
   activeDrawingWaypoints,
   selectedRouteId,
   activeDrawingTool,
+  onWaypointMove,
+  onWaypointInsert,
+  onWaypointDelete,
+  onSavedWaypointMove,
+  onSavedWaypointInsert,
+  onSavedWaypointDelete,
 }: RouteDrawingLayerProps) {
   const savedMarkersRef = useRef<maplibregl.Marker[]>([]);
   const savedLayerIdsRef = useRef<string[]>([]);
@@ -313,14 +368,49 @@ export function RouteDrawingLayer({
           }
         }
 
-        // Waypoint markers
+        // Waypoint markers — editable when selected
         route.waypoints.forEach((wp, i) => {
-          const el = createWaypointMarkerEl(i, route.color, false);
-          const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
-            .setLngLat([wp.longitude, wp.latitude])
-            .addTo(map);
-          markers.push(marker);
+          const el = createWaypointMarkerEl(i, route.color, isSelected);
+          if (isSelected) {
+            el.style.cursor = "grab";
+            addDeleteButton(el, () => { onSavedWaypointDelete?.(route.id, wp.id); });
+            const marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true })
+              .setLngLat([wp.longitude, wp.latitude])
+              .addTo(map);
+            marker.on("dragstart", () => { el.style.cursor = "grabbing"; });
+            marker.on("dragend", () => {
+              el.style.cursor = "grab";
+              const lngLat = marker.getLngLat();
+              onSavedWaypointMove?.(route.id, wp.id, lngLat.lat, lngLat.lng);
+            });
+            markers.push(marker);
+          } else {
+            const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+              .setLngLat([wp.longitude, wp.latitude])
+              .addTo(map);
+            markers.push(marker);
+          }
         });
+
+        // Midpoint insert markers for selected route
+        if (isSelected && route.waypoints.length >= 2) {
+          for (let i = 0; i < route.waypoints.length - 1; i++) {
+            const wp1 = route.waypoints[i];
+            const wp2 = route.waypoints[i + 1];
+            const midLat = (wp1.latitude + wp2.latitude) / 2;
+            const midLng = (wp1.longitude + wp2.longitude) / 2;
+            const midEl = createMidpointMarkerEl(route.color);
+            const afterIdx = i;
+            midEl.addEventListener("click", (e) => {
+              e.stopPropagation();
+              onSavedWaypointInsert?.(route.id, afterIdx, midLat, midLng);
+            });
+            const midMarker = new maplibregl.Marker({ element: midEl, anchor: "center" })
+              .setLngLat([midLng, midLat])
+              .addTo(map);
+            markers.push(midMarker);
+          }
+        }
       });
 
       savedLayerIdsRef.current = layerIds;
@@ -335,7 +425,7 @@ export function RouteDrawingLayer({
     }
 
     return cleanupSaved;
-  }, [mapRef, routes, selectedRouteId, cleanupSaved]);
+  }, [mapRef, routes, selectedRouteId, cleanupSaved, onSavedWaypointMove, onSavedWaypointInsert, onSavedWaypointDelete]);
 
   // Render active drawing
   useEffect(() => {
@@ -351,14 +441,42 @@ export function RouteDrawingLayer({
       const layerIds: string[] = [];
       const sourceIds: string[] = [];
 
-      // Waypoint markers
+      // Waypoint markers (draggable with delete)
       activeDrawingWaypoints.forEach((wp, i) => {
         const el = createWaypointMarkerEl(i, "#f97316", true);
-        const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+        el.style.cursor = "grab";
+        addDeleteButton(el, () => { onWaypointDelete?.(i); });
+        const marker = new maplibregl.Marker({ element: el, anchor: "bottom", draggable: true })
           .setLngLat([wp.longitude, wp.latitude])
           .addTo(map);
+        marker.on("dragstart", () => { el.style.cursor = "grabbing"; });
+        marker.on("dragend", () => {
+          el.style.cursor = "grab";
+          const lngLat = marker.getLngLat();
+          onWaypointMove?.(i, lngLat.lat, lngLat.lng);
+        });
         markers.push(marker);
       });
+
+      // Midpoint ghost markers for inserting between consecutive waypoints
+      if (activeDrawingWaypoints.length >= 2) {
+        for (let i = 0; i < activeDrawingWaypoints.length - 1; i++) {
+          const wp1 = activeDrawingWaypoints[i];
+          const wp2 = activeDrawingWaypoints[i + 1];
+          const midLat = (wp1.latitude + wp2.latitude) / 2;
+          const midLng = (wp1.longitude + wp2.longitude) / 2;
+          const midEl = createMidpointMarkerEl("#f97316");
+          const afterIdx = i;
+          midEl.addEventListener("click", (e) => {
+            e.stopPropagation();
+            onWaypointInsert?.(afterIdx, midLat, midLng);
+          });
+          const midMarker = new maplibregl.Marker({ element: midEl, anchor: "center" })
+            .setLngLat([midLng, midLat])
+            .addTo(map);
+          markers.push(midMarker);
+        }
+      }
 
       if (activeDrawingWaypoints.length >= 2) {
         const rawCoords: [number, number][] = activeDrawingWaypoints.map((wp) => [
@@ -370,7 +488,7 @@ export function RouteDrawingLayer({
         let dashArray: number[] = [2, 2];
 
         if (activeDrawingTool === "circle" && activeDrawingWaypoints.length === 2) {
-          // Circle: center + edge → generate circle coords
+          // Circle: center + edge -> generate circle coords
           lineCoords = generateCircleCoords(
             rawCoords[0][0], rawCoords[0][1],
             rawCoords[1][0], rawCoords[1][1],
@@ -486,7 +604,7 @@ export function RouteDrawingLayer({
     }
 
     return cleanupDrawing;
-  }, [mapRef, activeDrawingWaypoints, activeDrawingTool, cleanupDrawing]);
+  }, [mapRef, activeDrawingWaypoints, activeDrawingTool, cleanupDrawing, onWaypointMove, onWaypointInsert, onWaypointDelete]);
 
   return null;
 }

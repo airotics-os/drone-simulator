@@ -223,6 +223,7 @@ export default function MissionsPage() {
   const deleteRoute = useRouteStore((s) => s.deleteRoute);
   const updateWaypointInRoute = useRouteStore((s) => s.updateWaypointInRoute);
   const deleteWaypointFromRoute = useRouteStore((s) => s.deleteWaypointFromRoute);
+  const reorderWaypoints = useRouteStore((s) => s.reorderWaypoints);
 
   const [selectedStationId, setSelectedStationId] = useState<number | null>(null);
   const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
@@ -379,6 +380,66 @@ export default function MissionsPage() {
     setRouteDrawMode(null);
     setActiveDrawingWaypoints([]);
   }, []);
+
+  // Active drawing: move waypoint by drag
+  const handleWaypointMove = useCallback((index: number, lat: number, lng: number) => {
+    setActiveDrawingWaypoints((prev) => {
+      if (index < 0 || index >= prev.length) return prev;
+      const updated = [...prev];
+      updated[index] = { ...updated[index], latitude: lat, longitude: lng };
+      return updated;
+    });
+  }, []);
+
+  // Active drawing: insert waypoint between two
+  const handleWaypointInsert = useCallback((afterIndex: number, lat: number, lng: number) => {
+    setActiveDrawingWaypoints((prev) => {
+      const newWp: RouteWaypoint = {
+        id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        latitude: lat,
+        longitude: lng,
+        altitude: 50,
+        speed: 10,
+      };
+      const updated = [...prev];
+      updated.splice(afterIndex + 1, 0, newWp);
+      return updated;
+    });
+  }, []);
+
+  // Active drawing: delete wrong waypoint
+  const handleWaypointDelete = useCallback((index: number) => {
+    setActiveDrawingWaypoints((prev) => {
+      if (index < 0 || index >= prev.length) return prev;
+      return prev.filter((_, i) => i !== index);
+    });
+  }, []);
+
+  // Saved route: move waypoint by drag
+  const handleSavedWaypointMove = useCallback((routeId: string, waypointId: string, lat: number, lng: number) => {
+    updateWaypointInRoute(routeId, waypointId, { latitude: lat, longitude: lng });
+  }, [updateWaypointInRoute]);
+
+  // Saved route: insert waypoint between two
+  const handleSavedWaypointInsert = useCallback((routeId: string, afterIndex: number, lat: number, lng: number) => {
+    const route = routes.find((r) => r.id === routeId);
+    if (!route) return;
+    const newWp: RouteWaypoint = {
+      id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      latitude: lat,
+      longitude: lng,
+      altitude: 50,
+      speed: 10,
+    };
+    const updated = [...route.waypoints];
+    updated.splice(afterIndex + 1, 0, newWp);
+    reorderWaypoints(routeId, updated);
+  }, [routes, reorderWaypoints]);
+
+  // Saved route: delete waypoint
+  const handleSavedWaypointDelete = useCallback((routeId: string, waypointId: string) => {
+    deleteWaypointFromRoute(routeId, waypointId);
+  }, [deleteWaypointFromRoute]);
 
   // Save route — transform waypoints based on tool type and store shapeType
   const handleSaveRoute = useCallback(() => {
@@ -656,6 +717,12 @@ export default function MissionsPage() {
         routes={routes}
         activeDrawingWaypoints={activeDrawingWaypoints}
         selectedRouteId={selectedRouteId}
+        onWaypointMove={handleWaypointMove}
+        onWaypointInsert={handleWaypointInsert}
+        onWaypointDelete={handleWaypointDelete}
+        onSavedWaypointMove={handleSavedWaypointMove}
+        onSavedWaypointInsert={handleSavedWaypointInsert}
+        onSavedWaypointDelete={handleSavedWaypointDelete}
       />
 
       {/* Drawing toolbar */}
