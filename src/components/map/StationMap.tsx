@@ -28,9 +28,6 @@ interface StationMapProps {
   onWaypointMove?: (index: number, lat: number, lng: number) => void;
   onWaypointInsert?: (afterIndex: number, lat: number, lng: number) => void;
   onWaypointDelete?: (index: number) => void;
-  onSavedWaypointMove?: (routeId: string, waypointId: string, lat: number, lng: number) => void;
-  onSavedWaypointInsert?: (routeId: string, afterIndex: number, lat: number, lng: number) => void;
-  onSavedWaypointDelete?: (routeId: string, waypointId: string) => void;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -259,9 +256,6 @@ export default function StationMap({
   onWaypointMove,
   onWaypointInsert,
   onWaypointDelete,
-  onSavedWaypointMove,
-  onSavedWaypointInsert,
-  onSavedWaypointDelete,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -510,9 +504,6 @@ export default function StationMap({
         onWaypointMove={onWaypointMove}
         onWaypointInsert={onWaypointInsert}
         onWaypointDelete={onWaypointDelete}
-        onSavedWaypointMove={onSavedWaypointMove}
-        onSavedWaypointInsert={onSavedWaypointInsert}
-        onSavedWaypointDelete={onSavedWaypointDelete}
       />
       {drawMode && (
         <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
