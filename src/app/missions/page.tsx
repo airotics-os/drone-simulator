@@ -25,6 +25,7 @@ import {
   Gauge,
   Camera,
   Timer,
+  AreaChart,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -39,6 +40,7 @@ import {
   type DrawingTool,
 } from "@/components/map/ui/DrawingToolbar";
 import { getElevation, getElevationBatch } from "@/lib/elevation";
+import { ElevationProfileChart } from "@/components/map/ui/ElevationProfileChart";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -312,6 +314,9 @@ export default function MissionsPage() {
   );
   const [routeForm, setRouteForm] = useState<RouteForm>(emptyRouteForm);
   const [deleteRouteConfirmId, setDeleteRouteConfirmId] = useState<
+    string | null
+  >(null);
+  const [elevationChartRouteId, setElevationChartRouteId] = useState<
     string | null
   >(null);
 
@@ -1234,6 +1239,26 @@ export default function MissionsPage() {
                                 )}
                               </div>
                             </div>
+
+                            {/* Elevation chart */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setElevationChartRouteId(
+                                  elevationChartRouteId === route.id
+                                    ? null
+                                    : route.id,
+                                );
+                              }}
+                              className={`p-1.5 rounded-lg transition-all flex-shrink-0 ${
+                                elevationChartRouteId === route.id
+                                  ? "bg-blue-500/25 text-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]"
+                                  : "bg-white/[0.06] hover:bg-blue-500/20 text-blue-400/60 hover:text-blue-400 hover:shadow-[0_0_6px_rgba(59,130,246,0.2)]"
+                              }`}
+                              title="Elevation Profile"
+                            >
+                              <AreaChart className="w-4 h-4" />
+                            </button>
 
                             {/* Delete */}
                             <button
@@ -2531,6 +2556,21 @@ export default function MissionsPage() {
           </div>
         </div>
       )}
+
+      {/* Elevation Profile Chart */}
+      {elevationChartRouteId &&
+        (() => {
+          const chartRoute = routes.find(
+            (r) => r.id === elevationChartRouteId,
+          );
+          return chartRoute ? (
+            <ElevationProfileChart
+              route={chartRoute}
+              onClose={() => setElevationChartRouteId(null)}
+              onUpdateWaypoint={updateWaypointInRoute}
+            />
+          ) : null;
+        })()}
     </div>
   );
 }
