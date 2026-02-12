@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import * as d3 from "d3";
-import { X, GripHorizontal } from "lucide-react";
+import { X, GripHorizontal, AlertTriangle } from "lucide-react";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { getElevationBatch } from "@/lib/elevation";
@@ -26,10 +26,26 @@ interface DataPoint {
   name: string;
 }
 
-/* Interpolate extra terrain samples between waypoints for spiky look */
 interface TerrainPoint {
   distance: number;
   elevation: number;
+}
+
+/* ── Helpers ── */
+
+/** Linearly interpolate MSL altitude at a given distance using waypoint data */
+function interpolateMsl(dist: number, data: DataPoint[], mslValues: number[]): number {
+  if (data.length === 0) return 0;
+  if (dist <= data[0].distance) return mslValues[0];
+  if (dist >= data[data.length - 1].distance) return mslValues[data.length - 1];
+  for (let i = 0; i < data.length - 1; i++) {
+    if (dist >= data[i].distance && dist <= data[i + 1].distance) {
+      const segLen = data[i + 1].distance - data[i].distance;
+      const t = segLen > 0 ? (dist - data[i].distance) / segLen : 0;
+      return mslValues[i] + (mslValues[i + 1] - mslValues[i]) * t;
+    }
+  }
+  return mslValues[mslValues.length - 1];
 }
 
 /* ── Chart constants ── */
@@ -49,30 +65,31 @@ export function ElevationProfileChart({
   const [terrainSamples, setTerrainSamples] = useState<TerrainPoint[] | null>(
     null,
   );
+  const [collisionCount, setCollisionCount] = useState(0);
 
   /* ── Panel drag ── */
-  const dragging = useRef(false);
-  const offset = useRef({ x: 0, y: 0 });
+  const panelDragging = useRef(false);
+  const panelOffset = useRef({ x: 0, y: 0 });
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   const onGripMouseDown = useCallback((e: React.MouseEvent) => {
     if (!panelRef.current) return;
-    dragging.current = true;
+    panelDragging.current = true;
     const rect = panelRef.current.getBoundingClientRect();
-    offset.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    panelOffset.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     e.preventDefault();
   }, []);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      if (!dragging.current) return;
+      if (!panelDragging.current) return;
       setPos({
-        x: e.clientX - offset.current.x,
-        y: e.clientY - offset.current.y,
+        x: e.clientX - panelOffset.current.x,
+        y: e.clientY - panelOffset.current.y,
       });
     };
     const onUp = () => {
-      dragging.current = false;
+      panelDragging.current = false;
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
@@ -121,22 +138,21 @@ export function ElevationProfileChart({
     let cancelled = false;
     const wps = route.waypoints;
     const dists = cumulativeDistances(wps);
-    const totalDist = dists[dists.length - 1];
-    // Sample every ~30m along the route, min 3 per segment
     const samplePoints: Array<{ lat: number; lng: number; dist: number }> = [];
     for (let i = 0; i < wps.length - 1; i++) {
       const segLen = dists[i + 1] - dists[i];
       const steps = Math.max(3, Math.ceil(segLen / 30));
       for (let s = 0; s <= steps; s++) {
-        if (i > 0 && s === 0) continue; // avoid duplicate at junction
+        if (i > 0 && s === 0) continue;
         const t = s / steps;
-        const lat = wps[i].latitude + (wps[i + 1].latitude - wps[i].latitude) * t;
-        const lng = wps[i].longitude + (wps[i + 1].longitude - wps[i].longitude) * t;
+        const lat =
+          wps[i].latitude + (wps[i + 1].latitude - wps[i].latitude) * t;
+        const lng =
+          wps[i].longitude + (wps[i + 1].longitude - wps[i].longitude) * t;
         const dist = dists[i] + segLen * t;
         samplePoints.push({ lat, lng, dist });
       }
     }
-    // Cap at 200 samples to avoid API overload
     const capped =
       samplePoints.length > 200
         ? samplePoints.filter(
@@ -151,7 +167,10 @@ export function ElevationProfileChart({
       (elevations) => {
         if (cancelled) return;
         setTerrainSamples(
-          capped.map((p, i) => ({ distance: p.dist, elevation: elevations[i] })),
+          capped.map((p, i) => ({
+            distance: p.dist,
+            elevation: elevations[i],
+          })),
         );
       },
     );
@@ -199,6 +218,7 @@ export function ElevationProfileChart({
       .attr("width", innerW)
       .attr("height", HEIGHT);
 
+    /* Terrain gradient */
     const grad = defs
       .append("linearGradient")
       .attr("id", "terrain-grad")
@@ -214,6 +234,23 @@ export function ElevationProfileChart({
       .append("stop")
       .attr("offset", "100%")
       .attr("stop-color", "rgba(34,197,94,0.45)");
+
+    /* Collision gradient (red) */
+    const collGrad = defs
+      .append("linearGradient")
+      .attr("id", "collision-grad")
+      .attr("x1", "0")
+      .attr("y1", "0")
+      .attr("x2", "0")
+      .attr("y2", "1");
+    collGrad
+      .append("stop")
+      .attr("offset", "0%")
+      .attr("stop-color", "rgba(239,68,68,0.5)");
+    collGrad
+      .append("stop")
+      .attr("offset", "100%")
+      .attr("stop-color", "rgba(239,68,68,0.15)");
 
     /* Y-axis: subtle grid + labels */
     const yTicks = [0, 50, 100, 150, 200];
@@ -278,6 +315,100 @@ export function ElevationProfileChart({
       .attr("stroke", "rgba(34,197,94,0.6)")
       .attr("stroke-width", 1.2);
 
+    /* ── Collision zone layer (red areas where MSL <= terrain) ── */
+    const collisionG = chartG.append("g").attr("class", "collision-layer");
+
+    /** Build collision zones from terrain samples vs interpolated MSL */
+    const buildCollisionZones = (mslValues: number[]) => {
+      collisionG.selectAll("*").remove();
+      let zones: Array<{ distance: number; elevation: number; msl: number }[]> =
+        [];
+      let currentZone: Array<{
+        distance: number;
+        elevation: number;
+        msl: number;
+      }> = [];
+      let hitCount = 0;
+
+      for (const pt of terrainPts) {
+        const mslAtDist = interpolateMsl(pt.distance, data, mslValues);
+        if (mslAtDist <= pt.elevation) {
+          currentZone.push({
+            distance: pt.distance,
+            elevation: pt.elevation,
+            msl: mslAtDist,
+          });
+          hitCount++;
+        } else {
+          if (currentZone.length > 0) {
+            zones.push(currentZone);
+            currentZone = [];
+          }
+        }
+      }
+      if (currentZone.length > 0) zones.push(currentZone);
+
+      // Also check waypoint dots directly
+      for (let i = 0; i < data.length; i++) {
+        if (mslValues[i] <= data[i].elevation) hitCount++;
+      }
+
+      setCollisionCount(hitCount);
+
+      // Draw red filled areas for each collision zone
+      for (const zone of zones) {
+        // Red filled area between terrain top and MSL (showing terrain above MSL)
+        const collArea = d3
+          .area<{ distance: number; elevation: number; msl: number }>()
+          .x((d) => xScale(d.distance))
+          .y0((d) => yScale(d.msl))
+          .y1((d) => yScale(d.elevation))
+          .curve(d3.curveLinear);
+
+        collisionG
+          .append("path")
+          .datum(zone)
+          .attr("d", collArea)
+          .attr("fill", "url(#collision-grad)");
+
+        // Red stroke on top edge of collision
+        const collLine = d3
+          .line<{ distance: number; elevation: number }>()
+          .x((d) => xScale(d.distance))
+          .y((d) => yScale(d.elevation))
+          .curve(d3.curveLinear);
+
+        collisionG
+          .append("path")
+          .datum(zone)
+          .attr("d", collLine)
+          .attr("fill", "none")
+          .attr("stroke", "rgba(239,68,68,0.8)")
+          .attr("stroke-width", 1.5);
+      }
+
+      // Update dot colors based on collision
+      chartG
+        .selectAll<SVGGElement, DataPoint>(".msl-group")
+        .each(function (d) {
+          const msl = mslValues[d.index];
+          const isCollision = msl <= d.elevation;
+          d3.select(this)
+            .select("circle")
+            .attr(
+              "stroke",
+              isCollision ? "rgb(239,68,68)" : "rgb(96,165,250)",
+            )
+            .attr(
+              "fill",
+              isCollision ? "rgba(127,29,29,0.9)" : "rgba(30,58,95,0.9)",
+            );
+          d3.select(this)
+            .select(".msl-label")
+            .attr("fill", isCollision ? "rgb(252,165,165)" : "rgb(200,220,255)");
+        });
+    };
+
     /* MSL dashed connector */
     const mslLineGen = d3
       .line<DataPoint>()
@@ -311,15 +442,19 @@ export function ElevationProfileChart({
 
     /* ── Update helpers ── */
     const updateMslLine = () => {
+      const mslValues = dragStateRef.current;
       const updated = data.map((d, i) => ({
         ...d,
-        mslAltitude: dragStateRef.current[i],
+        mslAltitude: mslValues[i],
       }));
       mslPath.datum(updated).attr("d", mslLineGen);
       chartG
         .selectAll<SVGLineElement, DataPoint>(".vert-line")
         .data(updated)
         .attr("y2", (d) => yScale(d.mslAltitude));
+
+      // Recompute collision zones
+      buildCollisionZones(mslValues);
     };
 
     /* ── MSL dot groups (circle + altitude text) ── */
@@ -360,7 +495,6 @@ export function ElevationProfileChart({
         d3.select(this)
           .select("circle")
           .attr("stroke-width", 3)
-          .attr("stroke", "rgb(147,197,253)")
           .style("filter", "drop-shadow(0 0 6px rgba(96,165,250,0.5))");
       })
       .on("drag", function (event, d) {
@@ -368,8 +502,9 @@ export function ElevationProfileChart({
           MARGIN.top,
           Math.min(HEIGHT - MARGIN.bottom, event.y),
         );
-        const newAlt = Math.max(d.elevation, yScale.invert(clampedY));
-        const finalY = yScale(newAlt);
+        // Allow dragging below terrain (to show collision)
+        const newAlt = yScale.invert(clampedY);
+        const finalY = yScale(Math.max(0, newAlt));
 
         d3.select(this).attr(
           "transform",
@@ -377,16 +512,15 @@ export function ElevationProfileChart({
         );
         d3.select(this)
           .select(".msl-label")
-          .text(Math.round(newAlt));
+          .text(Math.round(Math.max(0, newAlt)));
 
-        dragStateRef.current[d.index] = newAlt;
+        dragStateRef.current[d.index] = Math.max(0, newAlt);
         updateMslLine();
       })
       .on("end", function (event, d) {
         d3.select(this)
           .select("circle")
           .attr("stroke-width", 2)
-          .attr("stroke", "rgb(96,165,250)")
           .style("filter", null);
 
         const finalAlt = dragStateRef.current[d.index];
@@ -401,6 +535,9 @@ export function ElevationProfileChart({
       });
 
     dotGroups.call(drag);
+
+    /* Initial collision check */
+    buildCollisionZones(dragStateRef.current);
   }, [data, route.id, onUpdateWaypoint, terrainSamples]);
 
   if (route.waypoints.length === 0) return null;
@@ -411,7 +548,13 @@ export function ElevationProfileChart({
       style={{ ...panelStyle, width: CHART_W }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-[rgba(15,23,42,0.9)] backdrop-blur-xl rounded-2xl border border-white/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-hidden">
+      <div
+        className={`backdrop-blur-xl rounded-2xl border shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-hidden transition-colors ${
+          collisionCount > 0
+            ? "bg-[rgba(30,10,10,0.92)] border-red-500/20"
+            : "bg-[rgba(15,23,42,0.9)] border-white/[0.08]"
+        }`}
+      >
         {/* Grip bar */}
         <div
           onMouseDown={onGripMouseDown}
@@ -461,6 +604,12 @@ export function ElevationProfileChart({
               </svg>
               <span className="text-green-400/70 font-medium">Elevation</span>
             </div>
+            {collisionCount > 0 && (
+              <div className="flex items-center gap-1.5 animate-pulse">
+                <AlertTriangle className="w-3 h-3 text-red-400" />
+                <span className="text-red-400 font-semibold">Collision</span>
+              </div>
+            )}
           </div>
 
           <button
