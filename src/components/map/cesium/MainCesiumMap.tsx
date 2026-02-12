@@ -62,7 +62,7 @@ export default function MainCesiumMap() {
     bearing: number;
     pitch: number;
   }>({
-    center: [55.2708, 25.2048], // Dubai
+    center: [127.03407279619852, 37.55601117278012], // Seoul
     zoom: 14,
     bearing: 0,
     pitch: 0,
@@ -147,7 +147,7 @@ export default function MainCesiumMap() {
 
         // Set initial view
         mainViewerRef.current.camera.setView({
-          destination: Cartesian3.fromDegrees(55.2708, 25.2048, 1000), // Dubai, UAE
+          destination: Cartesian3.fromDegrees(127.03407279619852, 37.55601117278012, 1000), // Seoul, South Korea
           orientation: {
             heading: 0,
             pitch: -CesiumMath.PI / 2,

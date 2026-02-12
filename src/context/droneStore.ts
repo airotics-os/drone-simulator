@@ -230,8 +230,8 @@ const initialDrones: Drone[] = [
     status: "flying",
     telemetry: {
       timestamp: Date.now(),
-      latitude: 25.2048,
-      longitude: 55.2708,
+      latitude: 37.55601117278012,
+      longitude: 127.03407279619852,
       altitude: 120,
       altitudeMSL: 125,
       heading: 45,
@@ -536,8 +536,8 @@ const initialMissions: Mission[] = [
       },
       {
         id: "wp-3",
-        latitude: 25.2048,
-        longitude: 55.2708,
+        latitude: 37.55601117278012,
+        longitude: 127.03407279619852,
         altitude: 120,
         action: "hover",
         holdTime: 30,

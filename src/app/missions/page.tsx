@@ -90,8 +90,8 @@ const emptyDroneForm: DroneForm = {
   name: "",
   model: "",
   serialNumber: "",
-  latitude: "25.2048",
-  longitude: "55.2708",
+  latitude: "37.55601117278012",
+  longitude: "127.03407279619852",
   altitude: "0",
 };
 const emptyRouteForm: RouteForm = {

@@ -20,7 +20,7 @@ export default function MainMapLibreMap() {
     bearing: number;
     pitch: number;
   }>({
-    center: [55.2708, 25.2048],
+    center: [127.03407279619852, 37.55601117278012],
     zoom: 13,
     bearing: 0,
     pitch: 60,
@@ -33,7 +33,7 @@ export default function MainMapLibreMap() {
     const map = new maplibregl.Map({
       container: mapContainer.current,
       style: initialStyle?.styleUrl || mapLibreStyles[0].styleUrl,
-      center: [55.2708, 25.2048], // Dubai, UAE (matching Cesium)
+      center: [127.03407279619852, 37.55601117278012], // Seoul, South Korea
       zoom: 13,
       pitch: 60,
       bearing: 0,

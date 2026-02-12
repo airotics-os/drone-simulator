@@ -297,7 +297,7 @@ export default function StationMap({
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-      center: [55.2708, 25.2048],
+      center: [127.03407279619852, 37.55601117278012],
       zoom: 13,
       pitch: 0,
     });

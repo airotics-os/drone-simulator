@@ -23,7 +23,7 @@ interface MiniOverviewMapProps {
 }
 
 export function MiniOverviewMap({
-  center = [55.2708, 25.2048], // Dubai default
+  center = [127.03407279619852, 37.55601117278012], // Seoul default
   zoom = 14,
   bearing = 0,
   pitch = 0,
