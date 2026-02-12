@@ -304,6 +304,7 @@ export function RouteDrawingLayer({
 
   // Drag cleanup ref — for removing global event listeners if component unmounts mid-drag
   const drawingDragCleanupRef = useRef<(() => void) | null>(null);
+  const savedDragCleanupRef = useRef<(() => void) | null>(null);
 
   const cleanupSaved = useCallback(() => {
     const map = mapRef.current;
@@ -359,14 +360,21 @@ export function RouteDrawingLayer({
     const tryRender = () => {
       cleanupSaved();
       // Cleanup any previous drag listeners from saved route editing
-      drawingDragCleanupRef.current?.();
-      drawingDragCleanupRef.current = null;
+      savedDragCleanupRef.current?.();
+      savedDragCleanupRef.current = null;
 
       const layerIds: string[] = [];
       const sourceIds: string[] = [];
       const markers: maplibregl.Marker[] = [];
 
-      routes.forEach((route) => {
+      // Sort routes so selected route is rendered last (on top)
+      const sortedRoutes = [...routes].sort((a, b) => {
+        if (a.id === selectedRouteId) return 1;
+        if (b.id === selectedRouteId) return -1;
+        return 0;
+      });
+
+      sortedRoutes.forEach((route) => {
         if (route.waypoints.length === 0) return;
 
         const isSelected = route.id === selectedRouteId;
@@ -474,8 +482,8 @@ export function RouteDrawingLayer({
               layout: { "line-cap": "round", "line-join": "round" },
               paint: {
                 "line-color": route.color,
-                "line-width": 20,
-                "line-opacity": 0.001, // Invisible but clickable
+                "line-width": 24,
+                "line-opacity": 0.01, // Must be > 0 to be interactive
               },
             });
             layerIds.push(hitLayerId);
@@ -592,12 +600,10 @@ export function RouteDrawingLayer({
                 const suppress = (ce: Event) => {
                   ce.stopImmediatePropagation();
                 };
-                map
-                  .getCanvasContainer()
-                  .addEventListener("click", suppress, {
-                    capture: true,
-                    once: true,
-                  });
+                map.getCanvasContainer().addEventListener("click", suppress, {
+                  capture: true,
+                  once: true,
+                });
                 setTimeout(
                   () =>
                     map
@@ -617,8 +623,8 @@ export function RouteDrawingLayer({
 
             // Register cleanup for this specific route's listeners
             // We append to the global cleanup ref (or chain it)
-            const prevCleanup = drawingDragCleanupRef.current;
-            drawingDragCleanupRef.current = () => {
+            const prevCleanup = savedDragCleanupRef.current;
+            savedDragCleanupRef.current = () => {
               if (prevCleanup) prevCleanup();
               map.off("mouseenter", hitLayerId, onMouseEnter);
               map.off("mouseleave", hitLayerId, onMouseLeave);
@@ -683,12 +689,10 @@ export function RouteDrawingLayer({
               const suppress = (ce: Event) => {
                 ce.stopImmediatePropagation();
               };
-              map
-                .getCanvasContainer()
-                .addEventListener("click", suppress, {
-                  capture: true,
-                  once: true,
-                });
+              map.getCanvasContainer().addEventListener("click", suppress, {
+                capture: true,
+                once: true,
+              });
               setTimeout(
                 () =>
                   map
@@ -716,7 +720,7 @@ export function RouteDrawingLayer({
 
     return () => {
       cleanupSaved();
-      drawingDragCleanupRef.current?.();
+      savedDragCleanupRef.current?.();
     };
   }, [
     mapRef,
@@ -1022,12 +1026,10 @@ export function RouteDrawingLayer({
             const suppress = (ce: Event) => {
               ce.stopImmediatePropagation();
             };
-            map
-              .getCanvasContainer()
-              .addEventListener("click", suppress, {
-                capture: true,
-                once: true,
-              });
+            map.getCanvasContainer().addEventListener("click", suppress, {
+              capture: true,
+              once: true,
+            });
             setTimeout(
               () =>
                 map
