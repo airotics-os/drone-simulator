@@ -172,6 +172,7 @@ export default function NavigationSidebar() {
               <Link
                 key={item.href}
                 href={item.href}
+                title={`${item.name} — ${item.description}`}
                 onClick={() => setIsMobileOpen(false)}
                 className={`relative flex items-center gap-3 px-3 py-3 rounded-sm transition-all group overflow-hidden ${
                   isActive
@@ -180,13 +181,13 @@ export default function NavigationSidebar() {
                 }`}
               >
                 <Icon className={`w-5 h-5 shrink-0 transition-all ${isActive ? "text-primary drop-shadow-[0_0_5px_rgba(6,182,212,0.5)]" : "group-hover:text-white"}`} />
-                
+
                 {!isCollapsed && (
                   <div className="flex-1">
                     <div className={`text-sm font-medium tracking-wide ${isActive ? "text-foreground" : ""}`}>{item.name}</div>
                   </div>
                 )}
-                
+
                 {/* Active Indicator Line (Right) */}
                 {isActive && !isCollapsed && (
                    <div className="w-1 h-1 bg-primary rounded-full shadow-[0_0_5px_currentColor]"></div>
@@ -194,9 +195,12 @@ export default function NavigationSidebar() {
 
                 {/* Collapsed Tooltip */}
                 {isCollapsed && (
-                  <div className="absolute left-[3.8rem] bg-popover border border-border px-3 py-2 rounded-sm opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-1 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl">
+                  <div className="absolute left-[3.8rem] bg-popover border border-border px-3 py-2.5 rounded-sm opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-1 group-hover:translate-x-0 z-50 whitespace-nowrap shadow-xl">
                     <div className="text-xs font-bold text-foreground font-mono uppercase tracking-wider">
                       {item.name}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5">
+                      {item.description}
                     </div>
                   </div>
                 )}
