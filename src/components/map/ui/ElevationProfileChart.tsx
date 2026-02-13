@@ -3,19 +3,14 @@
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import * as d3 from "d3";
 import { X, GripHorizontal, AlertTriangle } from "lucide-react";
-import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
+import { useRouteStore } from "@/context/routeStore";
+import { useUIStore } from "@/context/uiStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { getElevationBatch } from "@/lib/elevation";
 import { useElevationStore } from "@/context/elevationStore";
 
 interface ElevationProfileChartProps {
-  route: FlightRoute;
-  onClose: () => void;
-  onUpdateWaypoint: (
-    routeId: string,
-    wpId: string,
-    update: Partial<RouteWaypoint>,
-  ) => void;
+  routeId: string;
 }
 
 interface DataPoint {
@@ -52,14 +47,15 @@ function interpolateMsl(dist: number, data: DataPoint[], mslValues: number[]): n
 /* ── Chart constants ── */
 const CHART_W = 720;
 const HEIGHT = 200;
-const MARGIN = { top: 38, right: 16, bottom: 12, left: 38 };
+const MARGIN = { top: 38, right: 16, bottom: 12, left: 42 };
 const DOT_R = 14;
+const MIN_Y_MAX = 200;
 
 export function ElevationProfileChart({
-  route,
-  onClose,
-  onUpdateWaypoint,
+  routeId,
 }: ElevationProfileChartProps) {
+  const route = useRouteStore((s) => s.routes.find((r) => r.id === routeId));
+
   const panelRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const dragStateRef = useRef<number[]>([]);
@@ -111,9 +107,10 @@ export function ElevationProfileChart({
       };
 
   /* ── Prepare chart data ── */
-  const isPolygon = route.shapeType === "polygon";
+  const isPolygon = route?.shapeType === "polygon";
 
   const data = useMemo<DataPoint[]>(() => {
+    if (!route) return [];
     const rawWps = route.waypoints;
     if (rawWps.length === 0) return [];
 
@@ -140,29 +137,32 @@ export function ElevationProfileChart({
             : wp.name || `WP${i + 1}`,
       };
     });
-  }, [route.waypoints, isPolygon]);
+  }, [route, isPolygon]);
 
   // Fingerprint waypoint positions to detect changes and invalidate cache
   const wpFingerprint = useMemo(
     () =>
-      route.waypoints
-        .map((wp) => `${wp.latitude.toFixed(5)},${wp.longitude.toFixed(5)}`)
-        .join("|"),
-    [route.waypoints],
+      route
+        ? route.waypoints
+            .map((wp) => `${wp.latitude.toFixed(5)},${wp.longitude.toFixed(5)}`)
+            .join("|")
+        : "",
+    [route],
   );
 
   // Clear cached terrain profile when waypoints change position
   const prevFingerprintRef = useRef(wpFingerprint);
   useEffect(() => {
+    if (!route) return;
     if (prevFingerprintRef.current !== wpFingerprint) {
       prevFingerprintRef.current = wpFingerprint;
       useElevationStore.getState().clearTerrainProfile(route.id);
     }
-  }, [wpFingerprint, route.id]);
+  }, [wpFingerprint, route]);
 
   /* ── Fetch dense terrain samples for spiky profile (cached per route) ── */
   useEffect(() => {
-    if (route.waypoints.length < 2) {
+    if (!route || route.waypoints.length < 2) {
       setTerrainSamples(null);
       return;
     }
@@ -224,7 +224,7 @@ export function ElevationProfileChart({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.id, wpFingerprint, isPolygon]);
+  }, [route?.id, wpFingerprint, isPolygon]);
 
   /* ── D3 rendering ── */
   useEffect(() => {
@@ -246,9 +246,20 @@ export function ElevationProfileChart({
       .domain([-padX, maxDist + padX])
       .range([MARGIN.left, WIDTH - MARGIN.right]);
 
+    /* Compute dynamic Y domain from all data */
+    const terrainElevs =
+      terrainSamples && terrainSamples.length > 0
+        ? terrainSamples.map((t) => t.elevation)
+        : data.map((d) => d.elevation);
+    const mslAlts = data.map((d) => d.mslAltitude);
+    const allYValues = [...terrainElevs, ...mslAlts];
+    const rawMax = Math.max(...allYValues);
+    const padY = Math.max(rawMax, MIN_Y_MAX) * 0.1;
+    const yMax = Math.max(MIN_Y_MAX, Math.ceil(rawMax + padY));
+
     const yScale = d3
       .scaleLinear()
-      .domain([0, 200])
+      .domain([0, yMax])
       .range([HEIGHT - MARGIN.bottom, MARGIN.top]);
 
     /* Init drag state */
@@ -299,8 +310,8 @@ export function ElevationProfileChart({
       .attr("offset", "100%")
       .attr("stop-color", "rgba(239,68,68,0.15)");
 
-    /* Y-axis: subtle grid + labels */
-    const yTicks = [0, 50, 100, 150, 200];
+    /* Y-axis: dynamic grid + labels */
+    const yTicks = d3.ticks(0, yMax, 5);
     svg
       .append("g")
       .selectAll("line")
@@ -573,7 +584,7 @@ export function ElevationProfileChart({
         const finalAlt = dragStateRef.current[d.index];
         if (Math.abs(finalAlt - d.mslAltitude) > 0.01) {
           const relAlt = finalAlt - d.elevation;
-          onUpdateWaypoint(route.id, d.wpId, {
+          useRouteStore.getState().updateWaypointInRoute(routeId, d.wpId, {
             mslAltitude: Math.round(finalAlt * 10) / 10,
             relAltitude: Math.round(relAlt * 10) / 10,
             aglAltitude: Math.round(relAlt * 10) / 10,
@@ -585,9 +596,13 @@ export function ElevationProfileChart({
 
     /* Initial collision check */
     buildCollisionZones(dragStateRef.current);
-  }, [data, route.id, onUpdateWaypoint, terrainSamples]);
+  }, [data, routeId, terrainSamples]);
 
-  if (route.waypoints.length === 0) return null;
+  if (!route || route.waypoints.length === 0) return null;
+
+  const handleClose = () => {
+    useUIStore.getState().setElevationChartRouteId(null);
+  };
 
   return (
     <div
@@ -660,7 +675,7 @@ export function ElevationProfileChart({
           </div>
 
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1 rounded-lg hover:bg-white/10 text-slate-500 hover:text-white transition-colors ml-3"
           >
             <X className="w-3.5 h-3.5" />

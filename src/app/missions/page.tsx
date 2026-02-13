@@ -2688,19 +2688,9 @@ export default function MissionsPage() {
       )}
 
       {/* Elevation Profile Chart */}
-      {elevationChartRouteId &&
-        (() => {
-          const chartRoute = routes.find(
-            (r) => r.id === elevationChartRouteId,
-          );
-          return chartRoute ? (
-            <ElevationProfileChart
-              route={chartRoute}
-              onClose={() => setElevationChartRouteId(null)}
-              onUpdateWaypoint={updateWaypointInRoute}
-            />
-          ) : null;
-        })()}
+      {elevationChartRouteId && (
+        <ElevationProfileChart routeId={elevationChartRouteId} />
+      )}
     </div>
   );
 }
