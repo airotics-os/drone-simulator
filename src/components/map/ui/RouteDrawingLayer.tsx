@@ -22,6 +22,7 @@ interface RouteDrawingLayerProps {
   onWaypointInsert?: (afterIndex: number, lat: number, lng: number) => void;
   onWaypointDelete?: (index: number) => void;
   onRouteClick?: (routeId: string) => void;
+  pathDragEnabled?: boolean;
 }
 
 function createWaypointMarkerEl(
@@ -443,6 +444,7 @@ export function RouteDrawingLayer({
   onWaypointInsert,
   onWaypointDelete,
   onRouteClick,
+  pathDragEnabled,
 }: RouteDrawingLayerProps) {
   const savedMarkersRef = useRef<maplibregl.Marker[]>([]);
   const savedLayerIdsRef = useRef<string[]>([]);

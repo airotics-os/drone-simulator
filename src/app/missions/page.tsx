@@ -39,6 +39,17 @@ import {
   type CameraAction,
 } from "@/context/routeStore";
 import {
+  useUIStore,
+  emptyStationForm,
+  emptyDroneForm,
+  emptyRouteForm,
+  type ModalMode,
+  type SidebarTab,
+  type StationForm,
+  type DroneForm,
+  type RouteForm,
+} from "@/context/uiStore";
+import {
   DrawingToolbar,
   type DrawingTool,
 } from "@/components/map/ui/DrawingToolbar";
@@ -54,57 +65,7 @@ const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ),
 });
 
-type ModalMode =
-  | "create"
-  | "edit"
-  | "simulate"
-  | "addDrone"
-  | "editDrone"
-  | "saveRoute"
-  | null;
-type SidebarTab = "stations" | "drones" | "routes";
-
-interface StationForm {
-  name: string;
-  latitude: string;
-  longitude: string;
-  height: string;
-}
-
-interface DroneForm {
-  name: string;
-  model: string;
-  serialNumber: string;
-  latitude: string;
-  longitude: string;
-  altitude: string;
-}
-
-interface RouteForm {
-  name: string;
-  description: string;
-  color: string;
-}
-
-const emptyForm: StationForm = {
-  name: "",
-  latitude: "",
-  longitude: "",
-  height: "0",
-};
-const emptyDroneForm: DroneForm = {
-  name: "",
-  model: "",
-  serialNumber: "",
-  latitude: "37.55601117278012",
-  longitude: "127.03407279619852",
-  altitude: "0",
-};
-const emptyRouteForm: RouteForm = {
-  name: "",
-  description: "",
-  color: "#3b82f6",
-};
+const emptyForm = emptyStationForm;
 
 const ROUTE_COLORS = [
   "#3b82f6",
@@ -274,10 +235,54 @@ export default function MissionsPage() {
   const insertWaypointInRoute = useRouteStore((s) => s.insertWaypointInRoute);
   const reorderWaypoints = useRouteStore((s) => s.reorderWaypoints);
 
-  const [selectedStationId, setSelectedStationId] = useState<number | null>(
-    null,
-  );
-  const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
+  // UI store — all UI state
+  const selectedStationId = useUIStore((s) => s.selectedStationId);
+  const setSelectedStationId = useUIStore((s) => s.setSelectedStationId);
+  const selectedDroneId = useUIStore((s) => s.selectedDroneId);
+  const setSelectedDroneId = useUIStore((s) => s.setSelectedDroneId);
+  const selectedRouteId = useUIStore((s) => s.selectedRouteId);
+  const setSelectedRouteId = useUIStore((s) => s.setSelectedRouteId);
+  const modalMode = useUIStore((s) => s.modalMode);
+  const setModalMode = useUIStore((s) => s.setModalMode);
+  const editingStationId = useUIStore((s) => s.editingStationId);
+  const setEditingStationId = useUIStore((s) => s.setEditingStationId);
+  const editingDroneId = useUIStore((s) => s.editingDroneId);
+  const setEditingDroneId = useUIStore((s) => s.setEditingDroneId);
+  const form = useUIStore((s) => s.stationForm);
+  const setForm = useUIStore((s) => s.setStationForm);
+  const droneForm = useUIStore((s) => s.droneForm);
+  const setDroneForm = useUIStore((s) => s.setDroneForm);
+  const routeForm = useUIStore((s) => s.routeForm);
+  const setRouteForm = useUIStore((s) => s.setRouteForm);
+  const deleteConfirmId = useUIStore((s) => s.deleteConfirmId);
+  const setDeleteConfirmId = useUIStore((s) => s.setDeleteConfirmId);
+  const deleteDroneConfirmId = useUIStore((s) => s.deleteDroneConfirmId);
+  const setDeleteDroneConfirmId = useUIStore((s) => s.setDeleteDroneConfirmId);
+  const deleteRouteConfirmId = useUIStore((s) => s.deleteRouteConfirmId);
+  const setDeleteRouteConfirmId = useUIStore((s) => s.setDeleteRouteConfirmId);
+  const sourceStationId = useUIStore((s) => s.sourceStationId);
+  const setSourceStationId = useUIStore((s) => s.setSourceStationId);
+  const destStationId = useUIStore((s) => s.destStationId);
+  const setDestStationId = useUIStore((s) => s.setDestStationId);
+  const simDroneId = useUIStore((s) => s.simDroneId);
+  const setSimDroneId = useUIStore((s) => s.setSimDroneId);
+  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
+  const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed);
+  const sidebarTab = useUIStore((s) => s.sidebarTab);
+  const setSidebarTab = useUIStore((s) => s.setSidebarTab);
+  const drawMode = useUIStore((s) => s.drawMode);
+  const setDrawMode = useUIStore((s) => s.setDrawMode);
+  const routeDrawMode = useUIStore((s) => s.routeDrawMode);
+  const setRouteDrawMode = useUIStore((s) => s.setRouteDrawMode);
+  const activeDrawingWaypoints = useUIStore((s) => s.activeDrawingWaypoints);
+  const setActiveDrawingWaypoints = useUIStore((s) => s.setActiveDrawingWaypoints);
+  const pathDragEnabled = useUIStore((s) => s.pathDragEnabled);
+  const setPathDragEnabled = useUIStore((s) => s.setPathDragEnabled);
+  const expandedWaypointId = useUIStore((s) => s.expandedWaypointId);
+  const setExpandedWaypointId = useUIStore((s) => s.setExpandedWaypointId);
+  const elevationChartRouteId = useUIStore((s) => s.elevationChartRouteId);
+  const setElevationChartRouteId = useUIStore((s) => s.setElevationChartRouteId);
+  const cancelDrawing = useUIStore((s) => s.cancelDrawing);
 
   // Pick up drone selected from another page (e.g. fleet "View on Map")
   useEffect(() => {
@@ -287,41 +292,7 @@ export default function MissionsPage() {
       setSidebarCollapsed(false);
       selectDroneInStore(null);
     }
-  }, [storeSelectedDroneId, selectDroneInStore]);
-  const [modalMode, setModalMode] = useState<ModalMode>(null);
-  const [editingStationId, setEditingStationId] = useState<number | null>(null);
-  const [editingDroneId, setEditingDroneId] = useState<string | null>(null);
-  const [form, setForm] = useState<StationForm>(emptyForm);
-  const [droneForm, setDroneForm] = useState<DroneForm>(emptyDroneForm);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
-  const [deleteDroneConfirmId, setDeleteDroneConfirmId] = useState<
-    string | null
-  >(null);
-
-  const [sourceStationId, setSourceStationId] = useState<string>("");
-  const [destStationId, setDestStationId] = useState<string>("");
-  const [simDroneId, setSimDroneId] = useState<string>("");
-
-  const [drawMode, setDrawMode] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("routes");
-
-  // Route drawing state
-  const [routeDrawMode, setRouteDrawMode] = useState<DrawingTool>(null);
-  const [activeDrawingWaypoints, setActiveDrawingWaypoints] = useState<
-    RouteWaypoint[]
-  >([]);
-  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
-  const [expandedWaypointId, setExpandedWaypointId] = useState<string | null>(
-    null,
-  );
-  const [routeForm, setRouteForm] = useState<RouteForm>(emptyRouteForm);
-  const [deleteRouteConfirmId, setDeleteRouteConfirmId] = useState<
-    string | null
-  >(null);
-  const [elevationChartRouteId, setElevationChartRouteId] = useState<
-    string | null
-  >(null);
+  }, [storeSelectedDroneId, selectDroneInStore, setSelectedDroneId, setSidebarTab, setSidebarCollapsed]);
 
   const stationDrag = useDraggable();
   const droneDrag = useDraggable();
@@ -411,12 +382,12 @@ export default function MissionsPage() {
     (tool: DrawingTool) => {
       if (tool === null) {
         // Deselecting current tool → cancel drawing
-        setRouteDrawMode(null);
-        setActiveDrawingWaypoints([]);
+        cancelDrawing();
         return;
       }
       if (tool !== routeDrawMode) {
         setActiveDrawingWaypoints([]);
+        setPathDragEnabled(false);
       }
       setRouteDrawMode(tool);
     },
@@ -425,13 +396,13 @@ export default function MissionsPage() {
 
   // Start drawing a route
   const startDrawingRoute = useCallback(() => {
+    cancelDrawing();
     setRouteDrawMode("point");
-    setActiveDrawingWaypoints([]);
     setDrawMode(false);
     setSelectedStationId(null);
     setSelectedDroneId(null);
     setSelectedRouteId(null);
-  }, []);
+  }, [cancelDrawing]);
 
   // Minimum waypoints required per tool
   const canFinishDrawing = useMemo(() => {
@@ -462,9 +433,8 @@ export default function MissionsPage() {
 
   // Cancel drawing
   const handleCancelDrawing = useCallback(() => {
-    setRouteDrawMode(null);
-    setActiveDrawingWaypoints([]);
-  }, []);
+    cancelDrawing();
+  }, [cancelDrawing]);
 
   // Active drawing OR selected route: move waypoint by drag
   const handleWaypointMove = useCallback(
@@ -598,8 +568,7 @@ export default function MissionsPage() {
       waypoints: waypointsToSave,
     });
     setModalMode(null);
-    setRouteDrawMode(null);
-    setActiveDrawingWaypoints([]);
+    cancelDrawing();
     setSidebarTab("routes");
     setSidebarCollapsed(false);
   }, [
@@ -608,6 +577,7 @@ export default function MissionsPage() {
     routeDrawMode,
     canFinishDrawing,
     addRoute,
+    cancelDrawing,
   ]);
 
   // Delete route
@@ -880,6 +850,7 @@ export default function MissionsPage() {
         onWaypointMove={handleWaypointMove}
         onWaypointInsert={handleWaypointInsert}
         onWaypointDelete={handleWaypointDelete}
+        pathDragEnabled={pathDragEnabled}
         onRouteClick={(routeId) => {
           if (routeDrawMode) return; // Don't select while drawing
           setSelectedRouteId(routeId);
@@ -901,6 +872,8 @@ export default function MissionsPage() {
           waypointCount={activeDrawingWaypoints.length}
           drawingPhase={drawingPhase}
           canFinish={canFinishDrawing}
+          pathDragEnabled={pathDragEnabled}
+          onTogglePathDrag={() => setPathDragEnabled((prev) => !prev)}
         />
       )}
 
@@ -1926,7 +1899,7 @@ export default function MissionsPage() {
 
       {/* Sidebar collapse/expand toggle */}
       <button
-        onClick={() => setSidebarCollapsed((c) => !c)}
+        onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
         className={`absolute top-1/2 -translate-y-1/2 z-30 bg-card/90 backdrop-blur-md border border-border rounded-r-lg p-1.5 hover:bg-accent transition-all duration-300 ${
           sidebarCollapsed ? "left-0" : "left-80"
         }`}
@@ -1944,8 +1917,7 @@ export default function MissionsPage() {
           <button
             onClick={() => {
               setDrawMode((d) => !d);
-              setRouteDrawMode(null);
-              setActiveDrawingWaypoints([]);
+              cancelDrawing();
             }}
             className={`flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-full transition-all ${
               drawMode

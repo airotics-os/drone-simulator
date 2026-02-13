@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { devtools, persist } from "zustand/middleware";
 
 // Ensure stores work properly in SSR environment
 const isClient = typeof window !== "undefined";
@@ -77,6 +77,7 @@ interface MapStore {
 }
 
 export const useMapStore = create<MapStore>()(
+  devtools(
   persist(
     (set) => ({
   station: [],
@@ -301,6 +302,8 @@ export const useMapStore = create<MapStore>()(
       name: "map-store",
       partialize: (state) => ({ station: state.station }),
     },
+  ),
+  { name: "MapStore" },
   ),
 );
 

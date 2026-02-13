@@ -6,6 +6,7 @@ import { X, GripHorizontal, AlertTriangle } from "lucide-react";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { getElevationBatch } from "@/lib/elevation";
+import { useElevationStore } from "@/context/elevationStore";
 
 interface ElevationProfileChartProps {
   route: FlightRoute;
@@ -141,12 +142,39 @@ export function ElevationProfileChart({
     });
   }, [route.waypoints, isPolygon]);
 
-  /* ── Fetch dense terrain samples for spiky profile ── */
+  // Fingerprint waypoint positions to detect changes and invalidate cache
+  const wpFingerprint = useMemo(
+    () =>
+      route.waypoints
+        .map((wp) => `${wp.latitude.toFixed(5)},${wp.longitude.toFixed(5)}`)
+        .join("|"),
+    [route.waypoints],
+  );
+
+  // Clear cached terrain profile when waypoints change position
+  const prevFingerprintRef = useRef(wpFingerprint);
+  useEffect(() => {
+    if (prevFingerprintRef.current !== wpFingerprint) {
+      prevFingerprintRef.current = wpFingerprint;
+      useElevationStore.getState().clearTerrainProfile(route.id);
+    }
+  }, [wpFingerprint, route.id]);
+
+  /* ── Fetch dense terrain samples for spiky profile (cached per route) ── */
   useEffect(() => {
     if (route.waypoints.length < 2) {
       setTerrainSamples(null);
       return;
     }
+
+    // Check elevation store cache first
+    const elevStore = useElevationStore.getState();
+    const cached = elevStore.getTerrainProfile(route.id);
+    if (cached) {
+      setTerrainSamples(cached);
+      return;
+    }
+
     let cancelled = false;
     const rawWps = route.waypoints;
     // Close the loop for polygon routes
@@ -183,18 +211,20 @@ export function ElevationProfileChart({
     getElevationBatch(capped.map((p) => ({ lat: p.lat, lng: p.lng }))).then(
       (elevations) => {
         if (cancelled) return;
-        setTerrainSamples(
-          capped.map((p, i) => ({
-            distance: p.dist,
-            elevation: elevations[i],
-          })),
-        );
+        const profile = capped.map((p, i) => ({
+          distance: p.dist,
+          elevation: elevations[i],
+        }));
+        setTerrainSamples(profile);
+        // Cache the terrain profile for this route
+        useElevationStore.getState().setTerrainProfile(route.id, profile);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [route.waypoints, isPolygon]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.id, wpFingerprint, isPolygon]);
 
   /* ── D3 rendering ── */
   useEffect(() => {

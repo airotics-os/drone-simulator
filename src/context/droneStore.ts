@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist, subscribeWithSelector } from "zustand/middleware";
+import { devtools, persist, subscribeWithSelector } from "zustand/middleware";
 import { useMemo } from "react";
 
 // Drone status types matching M1 UCS system
@@ -636,6 +636,7 @@ const initialAlerts: Alert[] = [
 ];
 
 export const useDroneStore = create<DroneStore>()(
+  devtools(
   subscribeWithSelector(
   persist((set, get) => ({
     // Initial state
@@ -943,6 +944,8 @@ export const useDroneStore = create<DroneStore>()(
     }),
   },
   )),
+  { name: "DroneStore" },
+  ),
 );
 
 // Selector hooks for performance

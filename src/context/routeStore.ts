@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { devtools, persist } from "zustand/middleware";
 
 export type CameraAction = "none" | "on" | "off";
 
@@ -56,6 +56,7 @@ interface RouteStore {
 }
 
 export const useRouteStore = create<RouteStore>()(
+  devtools(
   persist(
     (set) => ({
       routes: [],
@@ -147,5 +148,7 @@ export const useRouteStore = create<RouteStore>()(
       name: "route-store",
       partialize: (state) => ({ routes: state.routes }),
     },
+  ),
+  { name: "RouteStore" },
   ),
 );

@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, Minus, Check, X, Circle, Pentagon, Spline } from "lucide-react";
+import { MapPin, Minus, Check, X, Circle, Pentagon, Spline, GripVertical } from "lucide-react";
 
 export type DrawingTool = "point" | "line" | "circle" | "polygon" | "curve" | null;
 
@@ -12,6 +12,8 @@ interface DrawingToolbarProps {
   waypointCount: number;
   drawingPhase?: string;
   canFinish?: boolean;
+  pathDragEnabled?: boolean;
+  onTogglePathDrag?: () => void;
 }
 
 const tools: { id: Exclude<DrawingTool, null>; label: string; icon: typeof MapPin; hint: string }[] = [
@@ -30,6 +32,8 @@ export function DrawingToolbar({
   waypointCount,
   drawingPhase,
   canFinish,
+  pathDragEnabled,
+  onTogglePathDrag,
 }: DrawingToolbarProps) {
   const activeInfo = tools.find((t) => t.id === activeTool);
 
@@ -63,6 +67,23 @@ export function DrawingToolbar({
             );
           })}
         </div>
+
+        {/* Path drag toggle */}
+        {onTogglePathDrag && (
+          <div className="px-2 pt-1 pb-0">
+            <button
+              onClick={onTogglePathDrag}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                pathDragEnabled
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              <GripVertical className="w-4 h-4" />
+              Path Drag
+            </button>
+          </div>
+        )}
 
         {/* Info & hint */}
         <div className="px-3 py-2 border-t border-border space-y-1">
