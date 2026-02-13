@@ -110,9 +110,18 @@ export function ElevationProfileChart({
       };
 
   /* ── Prepare chart data ── */
+  const isPolygon = route.shapeType === "polygon";
+
   const data = useMemo<DataPoint[]>(() => {
-    const wps = route.waypoints;
-    if (wps.length === 0) return [];
+    const rawWps = route.waypoints;
+    if (rawWps.length === 0) return [];
+
+    // For polygon routes, close the loop by appending WP1 at the end
+    const wps =
+      isPolygon && rawWps.length >= 3
+        ? [...rawWps, { ...rawWps[0] }]
+        : rawWps;
+
     const dists = cumulativeDistances(wps);
     return wps.map((wp, i) => {
       const elev = wp.elevation ?? 0;
@@ -124,10 +133,13 @@ export function ElevationProfileChart({
         elevation: elev,
         mslAltitude: msl,
         wpId: wp.id,
-        name: wp.name || `WP${i + 1}`,
+        name:
+          isPolygon && i === wps.length - 1
+            ? wp.name || "WP1"
+            : wp.name || `WP${i + 1}`,
       };
     });
-  }, [route.waypoints]);
+  }, [route.waypoints, isPolygon]);
 
   /* ── Fetch dense terrain samples for spiky profile ── */
   useEffect(() => {
@@ -136,7 +148,12 @@ export function ElevationProfileChart({
       return;
     }
     let cancelled = false;
-    const wps = route.waypoints;
+    const rawWps = route.waypoints;
+    // Close the loop for polygon routes
+    const wps =
+      isPolygon && rawWps.length >= 3
+        ? [...rawWps, { ...rawWps[0] }]
+        : rawWps;
     const dists = cumulativeDistances(wps);
     const samplePoints: Array<{ lat: number; lng: number; dist: number }> = [];
     for (let i = 0; i < wps.length - 1; i++) {
@@ -177,7 +194,7 @@ export function ElevationProfileChart({
     return () => {
       cancelled = true;
     };
-  }, [route.waypoints]);
+  }, [route.waypoints, isPolygon]);
 
   /* ── D3 rendering ── */
   useEffect(() => {

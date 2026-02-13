@@ -4,6 +4,13 @@ import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import type { DrawingTool } from "@/components/map/ui/DrawingToolbar";
+import {
+  generateSurveyLines,
+  generateLawnmowerPath,
+  samplePointsAlongLines,
+  computeSurveySpacing,
+} from "@/lib/survey";
+import { getElevationBatch } from "@/lib/elevation";
 
 interface RouteDrawingLayerProps {
   mapRef: React.RefObject<maplibregl.Map | null>;
@@ -14,6 +21,7 @@ interface RouteDrawingLayerProps {
   onWaypointMove?: (index: number, lat: number, lng: number) => void;
   onWaypointInsert?: (afterIndex: number, lat: number, lng: number) => void;
   onWaypointDelete?: (index: number) => void;
+  onRouteClick?: (routeId: string) => void;
 }
 
 function createWaypointMarkerEl(
@@ -284,6 +292,147 @@ if (
   document.head.appendChild(style);
 }
 
+/** Add survey scan line layers for a polygon route */
+function addSurveyLayers(
+  map: maplibregl.Map,
+  routeId: string,
+  rawCoords: [number, number][],
+  layerIds: string[],
+  sourceIds: string[],
+) {
+  if (rawCoords.length < 3) return;
+
+  const spacing = computeSurveySpacing(rawCoords);
+  const surveyLines = generateSurveyLines(rawCoords, spacing);
+  if (surveyLines.length === 0) return;
+
+  // --- Survey scan lines (individual parallel lines) ---
+  const scanLineFeatures = surveyLines.map((seg) => ({
+    type: "Feature" as const,
+    properties: {},
+    geometry: {
+      type: "LineString" as const,
+      coordinates: [seg.start, seg.end],
+    },
+  }));
+
+  const scanSrcId = `flt-survey-scan-src-${routeId}`;
+  const scanLayerId = `flt-survey-scan-${routeId}`;
+  map.addSource(scanSrcId, {
+    type: "geojson",
+    data: { type: "FeatureCollection", features: scanLineFeatures },
+  });
+  sourceIds.push(scanSrcId);
+
+  map.addLayer({
+    id: scanLayerId,
+    type: "line",
+    source: scanSrcId,
+    layout: { "line-cap": "butt", "line-join": "round" },
+    paint: {
+      "line-color": "#3b82f6",
+      "line-width": 1.5,
+      "line-opacity": 0.5,
+      "line-dasharray": [4, 3],
+    },
+  });
+  layerIds.push(scanLayerId);
+
+  // --- Lawnmower zigzag path (connected) ---
+  const zigzagCoords = generateLawnmowerPath(surveyLines);
+  if (zigzagCoords.length >= 2) {
+    const pathSrcId = `flt-survey-path-src-${routeId}`;
+    const pathLayerId = `flt-survey-path-${routeId}`;
+    map.addSource(pathSrcId, {
+      type: "geojson",
+      data: {
+        type: "Feature",
+        properties: {},
+        geometry: { type: "LineString", coordinates: zigzagCoords },
+      },
+    });
+    sourceIds.push(pathSrcId);
+
+    map.addLayer({
+      id: pathLayerId,
+      type: "line",
+      source: pathSrcId,
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#3b82f6",
+        "line-width": 2,
+        "line-opacity": 0.7,
+      },
+    });
+    layerIds.push(pathLayerId);
+  }
+
+  // --- Elevation labels (async) ---
+  const samplePoints = samplePointsAlongLines(surveyLines, 50);
+  if (samplePoints.length > 0) {
+    // Limit to reasonable number of labels
+    const maxLabels = 200;
+    const step =
+      samplePoints.length > maxLabels
+        ? Math.ceil(samplePoints.length / maxLabels)
+        : 1;
+    const sampledPoints = samplePoints.filter((_, i) => i % step === 0);
+
+    // Add source with empty data first, then populate async
+    const labelSrcId = `flt-survey-label-src-${routeId}`;
+    const labelLayerId = `flt-survey-label-${routeId}`;
+    map.addSource(labelSrcId, {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    sourceIds.push(labelSrcId);
+
+    map.addLayer({
+      id: labelLayerId,
+      type: "symbol",
+      source: labelSrcId,
+      layout: {
+        "text-field": ["get", "label"],
+        "text-size": 10,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+        "text-padding": 4,
+        "text-offset": [0, 0],
+        "text-anchor": "center",
+      },
+      paint: {
+        "text-color": "#1e40af",
+        "text-halo-color": "rgba(255,255,255,0.85)",
+        "text-halo-width": 1.5,
+        "text-opacity": 0.8,
+      },
+    });
+    layerIds.push(labelLayerId);
+
+    // Fetch elevations asynchronously
+    getElevationBatch(sampledPoints).then((elevations) => {
+      // Check source still exists (route may have been cleaned up)
+      if (!map.getSource(labelSrcId)) return;
+
+      const labelFeatures = sampledPoints.map((pt, i) => ({
+        type: "Feature" as const,
+        properties: {
+          label: `${elevations[i].toFixed(1)}m`,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [pt.lng, pt.lat],
+        },
+      }));
+
+      const src = map.getSource(labelSrcId) as maplibregl.GeoJSONSource;
+      if (src) {
+        src.setData({ type: "FeatureCollection", features: labelFeatures });
+      }
+    });
+  }
+}
+
 export function RouteDrawingLayer({
   mapRef,
   routes,
@@ -293,6 +442,7 @@ export function RouteDrawingLayer({
   onWaypointMove,
   onWaypointInsert,
   onWaypointDelete,
+  onRouteClick,
 }: RouteDrawingLayerProps) {
   const savedMarkersRef = useRef<maplibregl.Marker[]>([]);
   const savedLayerIdsRef = useRef<string[]>([]);
@@ -489,6 +639,11 @@ export function RouteDrawingLayer({
               },
             });
             layerIds.push(fillLayerId);
+          }
+
+          // Survey scan lines for polygon routes
+          if (shape === "polygon" && rawCoords.length >= 3) {
+            addSurveyLayers(map, route.id, rawCoords, layerIds, sourceIds);
           }
 
           // --- Interactive Hit Layer for ALL routes ---

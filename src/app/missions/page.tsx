@@ -1351,7 +1351,7 @@ export default function MissionsPage() {
                                               </div>
                                             </div>
 
-                                            {/* Altitude pill */}
+                                            {/* MSL Altitude pill */}
                                             <div
                                               className="px-1.5 py-px rounded text-[9px] font-bold flex-shrink-0"
                                               style={{
@@ -1359,8 +1359,16 @@ export default function MissionsPage() {
                                                   route.color + "15",
                                                 color: route.color,
                                               }}
+                                              title="MSL Altitude"
                                             >
-                                              {wp.altitude}m
+                                              {Math.round(
+                                                wp.mslAltitude ??
+                                                  (wp.elevation ?? 0) +
+                                                    (wp.relAltitude ??
+                                                      wp.altitude ??
+                                                      0),
+                                              )}
+                                              m MSL
                                             </div>
 
                                             {/* Delete icon */}
