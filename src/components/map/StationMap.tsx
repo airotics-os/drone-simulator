@@ -9,6 +9,7 @@ import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import { mapLibreStyles } from "@/config/basemaps";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { RouteDrawingLayer } from "@/components/map/ui/RouteDrawingLayer";
+import { MapInfoBar } from "@/components/map/ui/MapInfoBar";
 
 interface StationMapProps {
   stations: Station[];
@@ -516,6 +517,7 @@ export default function StationMap({
   return (
     <div className="relative w-full h-full overflow-hidden">
       <div ref={containerRef} className="w-full h-full" />
+      <MapInfoBar mapRef={mapRef} />
       <BasemapSwitcher
         basemaps={mapLibreStyles.map((s) => ({
           id: s.id,
@@ -538,12 +540,12 @@ export default function StationMap({
         onRouteClick={onRouteClick}
       />
       {drawMode && (
-        <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
+        <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           Click on the map to place a station
         </div>
       )}
       {routeDrawMode && (
-        <div className="absolute top-3 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
+        <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           Click to place waypoints · Double-click to finish
         </div>
       )}

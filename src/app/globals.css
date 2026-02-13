@@ -259,6 +259,11 @@ body::after {
     display: none !important;
 }
 
+/* Push MapLibre top-right controls (zoom +/-) below the info bar */
+.maplibregl-ctrl-top-right {
+    top: 36px !important;
+}
+
 /* Clean up the scene mode picker */
 .cesium-sceneModePicker-wrapper {
   background: hsl(var(--card)) !important;
