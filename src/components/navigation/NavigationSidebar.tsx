@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   LayoutDashboard,
-  Plane,
+  Drone,
   Package,
   BarChart3,
   Settings,
@@ -47,7 +47,7 @@ export default function NavigationSidebar() {
     {
       name: "Fleet Status",
       href: "/fleet",
-      icon: Plane,
+      icon: Drone,
       description: "Drone Units",
     },
     {
@@ -114,7 +114,7 @@ export default function NavigationSidebar() {
               <div className="relative">
                 <div className="absolute inset-0 bg-primary/20 blur-md rounded-full animate-pulse"></div>
                 <div className="relative border border-primary/50 bg-primary/10 w-10 h-10 flex items-center justify-center rounded-sm">
-                  <Plane className="w-6 h-6 text-primary" />
+                  <Drone className="w-6 h-6 text-primary" />
                 </div>
               </div>
               <div>
@@ -130,7 +130,7 @@ export default function NavigationSidebar() {
           {isCollapsed && (
             <div className="w-full flex justify-center">
                <div className="relative border border-primary/50 bg-primary/10 w-10 h-10 flex items-center justify-center rounded-sm hover:bg-primary/20 transition-colors cursor-default">
-                  <Plane className="w-5 h-5 text-primary" />
+                  <Drone className="w-5 h-5 text-primary" />
                </div>
             </div>
           )}

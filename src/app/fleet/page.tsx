@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Plane,
+  Drone as DroneIcon,
   Battery,
   Wrench,
   MapPin,
@@ -219,7 +219,7 @@ export default function FleetPage() {
         <div className="lg:col-span-2 space-y-4">
           {filteredDrones.length === 0 ? (
             <div className="bg-card rounded-xl border border-border p-12 text-center">
-              <Plane className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
+              <DroneIcon className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
               <p className="text-muted-foreground">No drones found</p>
             </div>
           ) : (
@@ -239,7 +239,7 @@ export default function FleetPage() {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-4">
                         <div className="bg-primary/10 p-3 rounded-lg">
-                          <Plane className="w-6 h-6 text-primary" />
+                          <DroneIcon className="w-6 h-6 text-primary" />
                         </div>
                         <div>
                           <h3 className="text-xl font-bold text-foreground">
@@ -513,7 +513,7 @@ export default function FleetPage() {
             </div>
           ) : (
             <div className="bg-card rounded-xl border border-border p-12 text-center shadow-sm">
-              <Plane className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
+              <DroneIcon className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
               <p className="text-muted-foreground">
                 Select a drone to view details
               </p>

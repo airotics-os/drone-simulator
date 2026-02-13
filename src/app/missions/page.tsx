@@ -8,7 +8,6 @@ import {
   Trash2,
   X,
   Building2,
-  Plane,
   Activity,
   Crosshair,
   ChevronLeft,
@@ -29,7 +28,7 @@ import {
   Wifi,
   Cpu,
   Radar,
-  Drone,
+  Drone as DroneIcon,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -935,7 +934,7 @@ export default function MissionsPage() {
               </div>
               <div className="h-4 w-px bg-border" />
               <div className="flex items-center gap-1.5 text-xs">
-                <Plane className="w-3.5 h-3.5 text-green-500" />
+                <DroneIcon className="w-3.5 h-3.5 text-green-500" />
                 <span className="font-semibold text-foreground">
                   {drones.length}
                 </span>
@@ -974,7 +973,7 @@ export default function MissionsPage() {
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Drone className="w-4 h-4 inline mr-1 -mt-0.5" />
+                <DroneIcon className="w-4 h-4 inline mr-1 -mt-0.5" />
                 Drones
               </button>
               <button
@@ -1139,7 +1138,7 @@ export default function MissionsPage() {
                 {drones.length === 0 ? (
                   <div className="text-center py-10">
                     <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-500/20 to-sky-600/10 flex items-center justify-center mx-auto mb-3">
-                      <Drone className="w-7 h-7 text-sky-400/60" />
+                      <DroneIcon className="w-7 h-7 text-sky-400/60" />
                     </div>
                     <p className="text-sm font-medium text-muted-foreground">
                       No drones registered
@@ -1203,7 +1202,7 @@ export default function MissionsPage() {
                                   : "bg-sky-500/10"
                               }`}
                             >
-                              <Drone
+                              <DroneIcon
                                 className={`w-4 h-4 ${
                                   isActive
                                     ? "text-green-400"
