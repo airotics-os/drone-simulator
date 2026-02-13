@@ -26,6 +26,10 @@ import {
   Camera,
   Timer,
   AreaChart,
+  Wifi,
+  Cpu,
+  Radar,
+  Drone,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -970,7 +974,7 @@ export default function MissionsPage() {
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Plane className="w-4 h-4 inline mr-1 -mt-0.5" />
+                <Drone className="w-4 h-4 inline mr-1 -mt-0.5" />
                 Drones
               </button>
               <button
@@ -995,62 +999,117 @@ export default function MissionsPage() {
                   {stations.length} station{stations.length !== 1 ? "s" : ""}
                 </p>
               </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+              <div className="flex-1 overflow-y-auto p-2 space-y-2">
                 {stations.length === 0 ? (
                   <div className="text-center py-10">
-                    <Building2 className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 flex items-center justify-center mx-auto mb-3">
+                      <Building2 className="w-7 h-7 text-emerald-400/60" />
+                    </div>
+                    <p className="text-sm font-medium text-muted-foreground">
                       No stations yet
+                    </p>
+                    <p className="text-[11px] text-muted-foreground/50 mt-1">
+                      Click the map to place a station
                     </p>
                   </div>
                 ) : (
-                  stations.map((station) => (
-                    <div
-                      key={station.id}
-                      onClick={() =>
-                        setSelectedStationId(
-                          selectedStationId === station.id ? null : station.id,
-                        )
-                      }
-                      className={`rounded-lg p-3 cursor-pointer transition-all ${
-                        selectedStationId === station.id
-                          ? "bg-primary/15 border border-primary/40"
-                          : "hover:bg-accent/50 border border-transparent"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold text-foreground truncate">
-                            {station.name}
+                  stations.map((station) => {
+                    const isStationSelected = selectedStationId === station.id;
+                    const wpCount = station.waypointsGroup.reduce(
+                      (sum, g) => sum + g.waypoint.length,
+                      0,
+                    );
+                    return (
+                      <div
+                        key={station.id}
+                        onClick={() =>
+                          setSelectedStationId(
+                            isStationSelected ? null : station.id,
+                          )
+                        }
+                        className={`relative rounded-xl overflow-hidden cursor-pointer transition-all duration-300 ${
+                          isStationSelected
+                            ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-emerald-500/30"
+                            : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
+                        }`}
+                      >
+                        {/* Left accent bar */}
+                        <div
+                          className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${
+                            isStationSelected
+                              ? "bg-emerald-500"
+                              : "bg-emerald-500/40"
+                          }`}
+                        />
+
+                        <div className="pl-4 pr-3 py-3">
+                          {/* Header row */}
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                                isStationSelected
+                                  ? "bg-emerald-500/20"
+                                  : "bg-emerald-500/10"
+                              }`}
+                            >
+                              <Building2
+                                className={`w-4 h-4 ${
+                                  isStationSelected
+                                    ? "text-emerald-400"
+                                    : "text-emerald-500/60"
+                                }`}
+                              />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[13px] font-semibold text-foreground truncate">
+                                {station.name}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground/60 font-mono mt-0.5">
+                                {station.location.latitude.toFixed(5)},{" "}
+                                {station.location.longitude.toFixed(5)}
+                              </div>
+                            </div>
+                            <div className="flex gap-0.5 flex-shrink-0">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEdit(station);
+                                }}
+                                className="p-1.5 rounded-lg hover:bg-white/10 text-muted-foreground/40 hover:text-foreground transition-colors"
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteConfirmId(station.id);
+                                }}
+                                className="p-1.5 rounded-lg hover:bg-destructive/20 text-muted-foreground/40 hover:text-destructive transition-colors"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
-                          <div className="text-xs text-muted-foreground mt-0.5">
-                            {station.location.latitude.toFixed(4)},{" "}
-                            {station.location.longitude.toFixed(4)}
+
+                          {/* Stats row */}
+                          <div className="flex items-center gap-3 mt-2.5 pl-[42px]">
+                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
+                              <MapPin className="w-3 h-3 text-emerald-500/50" />
+                              <span>{wpCount} waypoint{wpCount !== 1 ? "s" : ""}</span>
+                            </div>
+                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
+                              <Mountain className="w-3 h-3 text-emerald-500/50" />
+                              <span>{station.location.height.toFixed(0)}m</span>
+                            </div>
+                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
+                              <Route className="w-3 h-3 text-emerald-500/50" />
+                              <span>{station.waypointsGroup.length} group{station.waypointsGroup.length !== 1 ? "s" : ""}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="flex gap-1 flex-shrink-0 ml-2">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEdit(station);
-                            }}
-                            className="p-1.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setDeleteConfirmId(station.id);
-                            }}
-                            className="p-1.5 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </>
@@ -1076,11 +1135,13 @@ export default function MissionsPage() {
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+              <div className="flex-1 overflow-y-auto p-2 space-y-2">
                 {drones.length === 0 ? (
                   <div className="text-center py-10">
-                    <Plane className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-500/20 to-sky-600/10 flex items-center justify-center mx-auto mb-3">
+                      <Drone className="w-7 h-7 text-sky-400/60" />
+                    </div>
+                    <p className="text-sm font-medium text-muted-foreground">
                       No drones registered
                     </p>
                     <button
@@ -1095,48 +1156,138 @@ export default function MissionsPage() {
                     </button>
                   </div>
                 ) : (
-                  drones.map((drone) => (
-                    <div
-                      key={drone.id}
-                      onClick={() =>
-                        setSelectedDroneId(
-                          selectedDroneId === drone.id ? null : drone.id,
-                        )
-                      }
-                      className={`rounded-lg p-3 cursor-pointer transition-all ${
-                        selectedDroneId === drone.id
-                          ? "bg-primary/15 border border-primary/40"
-                          : "hover:bg-accent/50 border border-transparent"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="text-sm font-semibold text-foreground truncate">
-                          {drone.name}
+                  drones.map((drone) => {
+                    const isDroneSelected = selectedDroneId === drone.id;
+                    const isActive = [
+                      "flying",
+                      "hovering",
+                      "takeoff",
+                      "landing",
+                      "returning",
+                    ].includes(drone.status);
+                    const battPct = drone.telemetry.batteryPercent;
+                    return (
+                      <div
+                        key={drone.id}
+                        onClick={() =>
+                          setSelectedDroneId(
+                            isDroneSelected ? null : drone.id,
+                          )
+                        }
+                        className={`relative rounded-xl overflow-hidden cursor-pointer transition-all duration-300 ${
+                          isDroneSelected
+                            ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-sky-500/30"
+                            : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
+                        }`}
+                      >
+                        {/* Left accent bar */}
+                        <div
+                          className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${
+                            isActive
+                              ? "bg-green-500"
+                              : drone.status === "emergency"
+                                ? "bg-red-500"
+                                : drone.status === "charging"
+                                  ? "bg-cyan-500"
+                                  : "bg-sky-500/40"
+                          }`}
+                        />
+
+                        <div className="pl-4 pr-3 py-3">
+                          {/* Header row */}
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                                isActive
+                                  ? "bg-green-500/15"
+                                  : "bg-sky-500/10"
+                              }`}
+                            >
+                              <Drone
+                                className={`w-4 h-4 ${
+                                  isActive
+                                    ? "text-green-400"
+                                    : "text-sky-500/60"
+                                }`}
+                              />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[13px] font-semibold text-foreground truncate">
+                                  {drone.name}
+                                </span>
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-px rounded-full border uppercase tracking-wide ${getStatusColor(drone.status)}`}
+                                >
+                                  {drone.status}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-muted-foreground/50 mt-0.5">
+                                {drone.model} &middot; {drone.serialNumber}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Telemetry row */}
+                          <div className="grid grid-cols-3 gap-2 mt-2.5 pl-[42px]">
+                            <div className="flex items-center gap-1">
+                              <Battery
+                                className={`w-3 h-3 flex-shrink-0 ${getBatteryColor(battPct)}`}
+                              />
+                              <span className={`text-[10px] font-semibold ${getBatteryColor(battPct)}`}>
+                                {battPct.toFixed(0)}%
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Wifi className="w-3 h-3 flex-shrink-0 text-muted-foreground/50" />
+                              <span className="text-[10px] text-muted-foreground/70">
+                                {drone.telemetry.signalStrength.toFixed(0)}%
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Navigation className="w-3 h-3 flex-shrink-0 text-muted-foreground/50" />
+                              <span className="text-[10px] text-muted-foreground/70">
+                                {drone.telemetry.altitude.toFixed(0)}m
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Health & Speed bar */}
+                          <div className="flex items-center gap-3 mt-2 pl-[42px]">
+                            <div className="flex items-center gap-1">
+                              <Cpu className="w-3 h-3 text-muted-foreground/40" />
+                              <div className="w-12 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    drone.health.overall > 70
+                                      ? "bg-green-500/60"
+                                      : drone.health.overall > 40
+                                        ? "bg-orange-500/60"
+                                        : "bg-red-500/60"
+                                  }`}
+                                  style={{ width: `${drone.health.overall}%` }}
+                                />
+                              </div>
+                            </div>
+                            {isActive && (
+                              <div className="flex items-center gap-1">
+                                <Gauge className="w-3 h-3 text-muted-foreground/40" />
+                                <span className="text-[10px] text-muted-foreground/70">
+                                  {drone.telemetry.groundSpeed.toFixed(1)} m/s
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <Radar className="w-3 h-3 text-muted-foreground/40" />
+                              <span className="text-[10px] text-muted-foreground/70">
+                                {drone.telemetry.gpsSatellites} sats
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusColor(drone.status)}`}
-                        >
-                          {drone.status}
-                        </span>
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Battery
-                            className={`w-3 h-3 ${getBatteryColor(drone.telemetry.batteryPercent)}`}
-                          />
-                          {drone.telemetry.batteryPercent.toFixed(2)}%
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Signal className="w-3 h-3" />
-                          {drone.telemetry.signalStrength.toFixed(2)}%
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Navigation className="w-3 h-3" />
-                          {drone.telemetry.altitude.toFixed(0)}m
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </>
