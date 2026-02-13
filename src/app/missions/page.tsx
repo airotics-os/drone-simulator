@@ -304,7 +304,7 @@ export default function MissionsPage() {
 
   const [drawMode, setDrawMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("stations");
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>("routes");
 
   // Route drawing state
   const [routeDrawMode, setRouteDrawMode] = useState<DrawingTool>(null);
