@@ -966,10 +966,17 @@ export default function MissionsPage() {
           {/* --- Stations tab --- */}
           {sidebarTab === "stations" && (
             <>
-              <div className="flex-shrink-0 px-4 py-3 border-b border-border">
+              <div className="flex-shrink-0 px-4 py-3 border-b border-border flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">
                   {stations.length} station{stations.length !== 1 ? "s" : ""}
                 </p>
+                <button
+                  onClick={openCreate}
+                  className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
+                  title="Add Station"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-2">
                 {stations.length === 0 ? (
@@ -1931,14 +1938,6 @@ export default function MissionsPage() {
             <Crosshair className="w-3.5 h-3.5" />
             {drawMode ? "Drawing..." : "Draw Station"}
           </button>
-          <button
-            onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-full bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add Station
-          </button>
-          <div className="h-4 w-px bg-border" />
           <button
             onClick={() => {
               startDrawingRoute();
