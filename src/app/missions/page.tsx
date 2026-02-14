@@ -1690,7 +1690,10 @@ export default function MissionsPage() {
                                                         step="any"
                                                         value={
                                                           wp.mslAltitude ??
-                                                          wp.altitude
+                                                          (wp.elevation ?? 0) +
+                                                            (wp.relAltitude ??
+                                                              wp.altitude ??
+                                                              0)
                                                         }
                                                         onChange={(e) =>
                                                           updateWaypointInRoute(
