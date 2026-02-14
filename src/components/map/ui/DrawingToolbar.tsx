@@ -54,6 +54,7 @@ export function DrawingToolbar({
                 ...btnBase,
                 background: isActive ? "hsl(var(--primary))" : undefined,
                 color: isActive ? "#fff" : "#555",
+                borderRadius: 4,
               }}
             >
               <Icon style={{ width: 18, height: 18 }} />
