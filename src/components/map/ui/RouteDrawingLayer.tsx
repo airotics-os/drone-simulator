@@ -100,6 +100,124 @@ function addDeleteButton(el: HTMLDivElement, onDelete: () => void): void {
   });
 }
 
+/** Create a midpoint marker element for inserting waypoints */
+function createMidpointMarkerEl(color: string): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = `display:flex;align-items:center;justify-content:center;cursor:pointer;width:20px;height:20px;`;
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "20");
+  svg.setAttribute("height", "20");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.style.cssText = `filter:drop-shadow(0 1px 3px rgba(0,0,0,0.4));overflow:visible;`;
+
+  const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circle.setAttribute("cx", "10");
+  circle.setAttribute("cy", "10");
+  circle.setAttribute("r", "8");
+  circle.setAttribute("fill", color);
+  circle.setAttribute("fill-opacity", "0.6");
+  circle.setAttribute("stroke", "#fff");
+  circle.setAttribute("stroke-width", "2");
+  svg.appendChild(circle);
+
+  const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  text.setAttribute("x", "10");
+  text.setAttribute("y", "10");
+  text.setAttribute("text-anchor", "middle");
+  text.setAttribute("dominant-baseline", "central");
+  text.setAttribute("fill", "#fff");
+  text.setAttribute("font-size", "14");
+  text.setAttribute("font-weight", "700");
+  text.setAttribute("font-family", "system-ui, sans-serif");
+  text.textContent = "+";
+  svg.appendChild(text);
+
+  wrapper.appendChild(svg);
+
+  // Hover effect
+  wrapper.addEventListener("mouseenter", () => {
+    circle.setAttribute("fill-opacity", "1");
+  });
+  wrapper.addEventListener("mouseleave", () => {
+    circle.setAttribute("fill-opacity", "0.6");
+  });
+
+  return wrapper;
+}
+
+/** Place draggable midpoint markers between waypoints for insertion */
+function addMidpointMarkers(
+  map: maplibregl.Map,
+  waypoints: { longitude: number; latitude: number }[],
+  shape: string | undefined | null,
+  color: string,
+  lineSourceId: string,
+  fillSourceId: string | undefined,
+  markers: maplibregl.Marker[],
+  onInsert: ((afterIndex: number, lat: number, lng: number) => void) | undefined,
+): void {
+  if (!onInsert) return;
+  if (shape === "circle") return;
+  if (waypoints.length < 2) return;
+
+  const segmentCount = shape === "polygon"
+    ? waypoints.length
+    : waypoints.length - 1;
+
+  for (let seg = 0; seg < segmentCount; seg++) {
+    const wpA = waypoints[seg];
+    const wpB = waypoints[(seg + 1) % waypoints.length];
+    const midLng = (wpA.longitude + wpB.longitude) / 2;
+    const midLat = (wpA.latitude + wpB.latitude) / 2;
+
+    const el = createMidpointMarkerEl(color);
+    const marker = new maplibregl.Marker({
+      element: el,
+      anchor: "center",
+      draggable: true,
+    })
+      .setLngLat([midLng, midLat])
+      .addTo(map);
+
+    const segIndex = seg; // capture for closure
+
+    marker.on("dragstart", () => {
+      el.style.cursor = "grabbing";
+      const svgCircle = el.querySelector("circle");
+      if (svgCircle) svgCircle.setAttribute("fill-opacity", "1");
+    });
+
+    marker.on("drag", () => {
+      const lngLat = marker.getLngLat();
+      const coords: [number, number][] = waypoints.map((w) => [w.longitude, w.latitude]);
+      coords.splice(segIndex + 1, 0, [lngLat.lng, lngLat.lat]);
+      updateDragPreview(map, coords, shape, lineSourceId, fillSourceId);
+    });
+
+    marker.on("dragend", () => {
+      el.style.cursor = "pointer";
+      const lngLat = marker.getLngLat();
+      onInsert(segIndex, lngLat.lat, lngLat.lng);
+
+      // Suppress the click that follows dragend
+      const suppress = (ce: Event) => {
+        ce.stopImmediatePropagation();
+      };
+      map.getCanvasContainer().addEventListener("click", suppress, {
+        capture: true,
+        once: true,
+      });
+      setTimeout(
+        () => map.getCanvasContainer().removeEventListener("click", suppress, true),
+        300,
+      );
+    });
+
+    markers.push(marker);
+  }
+}
+
 /** Generate points along a circle given center and edge point */
 function generateCircleCoords(
   centerLng: number,
@@ -763,6 +881,20 @@ export function RouteDrawingLayer({
 
           markers.push(marker);
         });
+
+        // Midpoint insertion markers (only for selected route)
+        if (isSelected) {
+          addMidpointMarkers(
+            map,
+            route.waypoints,
+            shape,
+            route.color,
+            lineSourceId,
+            shape === "polygon" || shape === "circle" ? fillSourceId : undefined,
+            markers,
+            onWaypointInsert,
+          );
+        }
       });
 
       savedLayerIdsRef.current = layerIds;
@@ -978,6 +1110,17 @@ export function RouteDrawingLayer({
           layerIds.push("active-drawing-cfill");
         }
 
+        // Midpoint insertion markers for active drawing
+        addMidpointMarkers(
+          map,
+          activeDrawingWaypoints,
+          activeDrawingTool,
+          "#f97316",
+          lineSourceId,
+          hasFill ? activeFillSourceId : undefined,
+          markers,
+          onWaypointInsert,
+        );
       }
 
       drawingMarkersRef.current = markers;
