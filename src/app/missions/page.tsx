@@ -597,8 +597,6 @@ export default function MissionsPage() {
   };
 
   const openEdit = (station: Station) => {
-    setSelectedStationId(null);
-    stationDrag.reset();
     setForm({
       name: station.name,
       latitude: String(station.location.latitude),
@@ -606,6 +604,7 @@ export default function MissionsPage() {
       height: String(station.location.height),
     });
     setEditingStationId(station.id);
+    setSelectedStationId(station.id);
     setModalMode("edit");
   };
 
@@ -642,6 +641,7 @@ export default function MissionsPage() {
         waypointsGroup: [],
       });
     }
+    setEditingStationId(null);
     setModalMode(null);
   };
 
@@ -851,6 +851,24 @@ export default function MissionsPage() {
         onWaypointInsert={handleWaypointInsert}
         onWaypointDelete={handleWaypointDelete}
         pathDragEnabled={pathDragEnabled}
+        editingStationId={editingStationId}
+        onStationDrag={(stationId, lat, lng) => {
+          updateStation(stationId, {
+            location: {
+              latitude: lat,
+              longitude: lng,
+              height:
+                stations.find((s) => s.id === stationId)?.location.height ?? 0,
+            },
+          });
+          if (stationId === editingStationId) {
+            setForm((prev) => ({
+              ...prev,
+              latitude: lat.toFixed(6),
+              longitude: lng.toFixed(6),
+            }));
+          }
+        }}
         onRouteClick={(routeId) => {
           if (routeDrawMode) return; // Don't select while drawing
           setSelectedRouteId(routeId);
@@ -978,113 +996,275 @@ export default function MissionsPage() {
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-2">
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
                 {stations.length === 0 ? (
                   <div className="text-center py-10">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 flex items-center justify-center mx-auto mb-3">
-                      <Building2 className="w-7 h-7 text-emerald-400/60" />
-                    </div>
-                    <p className="text-sm font-medium text-muted-foreground">
+                    <Building2 className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">
                       No stations yet
                     </p>
-                    <p className="text-[11px] text-muted-foreground/50 mt-1">
-                      Click the map to place a station
-                    </p>
+                    <button
+                      onClick={() => {
+                        setDrawMode(true);
+                        cancelDrawing();
+                      }}
+                      className="mt-3 text-xs font-semibold text-primary hover:underline"
+                    >
+                      Place your first station
+                    </button>
                   </div>
                 ) : (
                   stations.map((station) => {
-                    const isStationSelected = selectedStationId === station.id;
+                    const isStationSelected =
+                      selectedStationId === station.id;
+                    const isEditing =
+                      isStationSelected &&
+                      modalMode === "edit" &&
+                      editingStationId === station.id;
                     const wpCount = station.waypointsGroup.reduce(
                       (sum, g) => sum + g.waypoint.length,
                       0,
                     );
                     return (
-                      <div
-                        key={station.id}
-                        onClick={() =>
-                          setSelectedStationId(
-                            isStationSelected ? null : station.id,
-                          )
-                        }
-                        className={`relative rounded-xl overflow-hidden cursor-pointer transition-all duration-300 ${
-                          isStationSelected
-                            ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-emerald-500/30"
-                            : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
-                        }`}
-                      >
-                        {/* Left accent bar */}
+                      <div key={station.id}>
                         <div
-                          className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${
+                          className={`relative rounded-xl overflow-hidden transition-all duration-300 ${
                             isStationSelected
-                              ? "bg-emerald-500"
-                              : "bg-emerald-500/40"
+                              ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-white/[0.08]"
+                              : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
                           }`}
-                        />
+                        >
+                          {/* Left accent bar */}
+                          <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-emerald-500" />
 
-                        <div className="pl-4 pr-3 py-3">
-                          {/* Header row */}
-                          <div className="flex items-center gap-2.5">
+                          {/* Header */}
+                          <div
+                            onClick={() =>
+                              setSelectedStationId(
+                                isStationSelected ? null : station.id,
+                              )
+                            }
+                            className="flex items-center gap-3 pl-4 pr-3 py-3 cursor-pointer select-none"
+                          >
                             <div
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                                isStationSelected
-                                  ? "bg-emerald-500/20"
-                                  : "bg-emerald-500/10"
-                              }`}
+                              className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                              style={{
+                                background:
+                                  "linear-gradient(135deg, #10b981, #10b981aa)",
+                                boxShadow:
+                                  "0 3px 10px rgba(16,185,129,0.25), inset 0 1px 0 rgba(255,255,255,0.2)",
+                              }}
                             >
-                              <Building2
-                                className={`w-4 h-4 ${
-                                  isStationSelected
-                                    ? "text-emerald-400"
-                                    : "text-emerald-500/60"
-                                }`}
-                              />
+                              <Building2 className="w-4 h-4 text-white" />
                             </div>
+
                             <div className="flex-1 min-w-0">
-                              <div className="text-[13px] font-semibold text-foreground truncate">
+                              <div className="text-[13px] font-bold text-foreground truncate">
                                 {station.name}
                               </div>
-                              <div className="text-[10px] text-muted-foreground/60 font-mono mt-0.5">
-                                {station.location.latitude.toFixed(5)},{" "}
-                                {station.location.longitude.toFixed(5)}
+                              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                <span className="px-1.5 py-px rounded bg-emerald-500/15 text-[9px] font-semibold text-emerald-400">
+                                  {wpCount} wp{wpCount !== 1 ? "s" : ""}
+                                </span>
+                                <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground">
+                                  {station.location.height.toFixed(0)}m
+                                </span>
+                                <span className="text-[9px] text-muted-foreground/60 truncate font-mono">
+                                  {station.location.latitude.toFixed(5)},{" "}
+                                  {station.location.longitude.toFixed(5)}
+                                </span>
                               </div>
                             </div>
-                            <div className="flex gap-0.5 flex-shrink-0">
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openEdit(station);
-                                }}
-                                className="p-1.5 rounded-lg hover:bg-white/10 text-muted-foreground/40 hover:text-foreground transition-colors"
-                              >
-                                <Pencil className="w-3 h-3" />
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDeleteConfirmId(station.id);
-                                }}
-                                className="p-1.5 rounded-lg hover:bg-destructive/20 text-muted-foreground/40 hover:text-destructive transition-colors"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+
+                            {/* Edit */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEdit(station);
+                              }}
+                              className="p-1.5 rounded-lg hover:bg-white/10 text-muted-foreground/40 hover:text-foreground transition-colors flex-shrink-0"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* Delete */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteConfirmId(station.id);
+                              }}
+                              className="p-1.5 rounded-lg hover:bg-destructive/15 text-muted-foreground/50 hover:text-destructive transition-colors flex-shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* Chevron */}
+                            <div
+                              className={`transition-transform duration-300 flex-shrink-0 ${
+                                isStationSelected ? "rotate-180" : ""
+                              }`}
+                            >
+                              <ChevronDown className="w-4 h-4 text-muted-foreground/40" />
                             </div>
                           </div>
 
-                          {/* Stats row */}
-                          <div className="flex items-center gap-3 mt-2.5 pl-[42px]">
-                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
-                              <MapPin className="w-3 h-3 text-emerald-500/50" />
-                              <span>{wpCount} waypoint{wpCount !== 1 ? "s" : ""}</span>
+                          {/* Expanded detail / edit */}
+                          {isStationSelected && (
+                            <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                              {isEditing ? (
+                                /* ── Inline Edit Form ── */
+                                <div className="px-4 py-3 space-y-3">
+                                  <div>
+                                    <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                      Name
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={form.name}
+                                      onChange={(e) =>
+                                        setForm({
+                                          ...form,
+                                          name: e.target.value,
+                                        })
+                                      }
+                                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      placeholder="Station name"
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Latitude
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="any"
+                                        value={form.latitude}
+                                        onChange={(e) =>
+                                          setForm({
+                                            ...form,
+                                            latitude: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Longitude
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="any"
+                                        value={form.longitude}
+                                        onChange={(e) =>
+                                          setForm({
+                                            ...form,
+                                            longitude: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                      Height (m)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      step="any"
+                                      value={form.height}
+                                      onChange={(e) =>
+                                        setForm({
+                                          ...form,
+                                          height: e.target.value,
+                                        })
+                                      }
+                                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      placeholder="0"
+                                    />
+                                  </div>
+                                  <div className="flex gap-2">
+                                    <button
+                                      onClick={() => {
+                                        setModalMode(null);
+                                        setEditingStationId(null);
+                                      }}
+                                      className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        const lat = parseFloat(form.latitude);
+                                        const lon = parseFloat(form.longitude);
+                                        const h = parseFloat(form.height) || 0;
+                                        if (!form.name.trim() || isNaN(lat) || isNaN(lon)) return;
+                                        if (editingStationId !== null) {
+                                          updateStation(editingStationId, {
+                                            name: form.name.trim(),
+                                            location: { latitude: lat, longitude: lon, height: h },
+                                          });
+                                        }
+                                        setEditingStationId(null);
+                                        setModalMode(null);
+                                      }}
+                                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
+                                    >
+                                      Update
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                /* ── Detail View ── */
+                                <div className="px-4 py-3 space-y-2.5">
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Location
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground font-mono">
+                                        {station.location.latitude.toFixed(6)}
+                                        ,{" "}
+                                        {station.location.longitude.toFixed(6)}
+                                      </div>
+                                    </div>
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Height
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {station.location.height}m
+                                      </div>
+                                    </div>
+                                  </div>
+                                  {station.waypointsGroup.length > 0 && (
+                                    <div>
+                                      <div className="text-[9px] text-muted-foreground/60 mb-1">
+                                        Waypoint Groups
+                                      </div>
+                                      <div className="space-y-1">
+                                        {station.waypointsGroup.map((g) => (
+                                          <div
+                                            key={g.id}
+                                            className="bg-muted/30 rounded-lg px-3 py-1.5 flex items-center justify-between"
+                                          >
+                                            <span className="text-[11px] font-semibold text-foreground">
+                                              {g.name}
+                                            </span>
+                                            <span className="text-[9px] text-muted-foreground">
+                                              {g.waypoint.length} wp
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
-                              <Mountain className="w-3 h-3 text-emerald-500/50" />
-                              <span>{station.location.height.toFixed(0)}m</span>
-                            </div>
-                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
-                              <Route className="w-3 h-3 text-emerald-500/50" />
-                              <span>{station.waypointsGroup.length} group{station.waypointsGroup.length !== 1 ? "s" : ""}</span>
-                            </div>
-                          </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -1959,99 +2139,7 @@ export default function MissionsPage() {
         </div>
       </div>
 
-      {/* Station Detail Popup (draggable) */}
-      {selectedStation && !modalMode && deleteConfirmId === null && (
-        <div className="fixed inset-0 z-50" onClick={closeStationPopup}>
-          <div
-            ref={stationDrag.ref}
-            className="bg-card rounded-xl border border-border w-full max-w-md shadow-2xl"
-            style={stationDrag.style}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              onMouseDown={stationDrag.onMouseDown}
-              className="flex items-center justify-center py-1.5 cursor-grab active:cursor-grabbing border-b border-border/50 rounded-t-xl select-none"
-            >
-              <GripHorizontal className="w-5 h-5 text-muted-foreground/40" />
-            </div>
-            <div className="p-6 border-b border-border flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-foreground">
-                  {selectedStation.name}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  Station Details
-                </p>
-              </div>
-              <button
-                onClick={closeStationPopup}
-                className="p-1 rounded hover:bg-accent text-muted-foreground"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Location
-                  </div>
-                  <div className="text-sm font-semibold text-foreground">
-                    {selectedStation.location.latitude.toFixed(6)},{" "}
-                    {selectedStation.location.longitude.toFixed(6)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Altitude
-                  </div>
-                  <div className="text-sm font-semibold text-foreground">
-                    {selectedStation.location.height}m
-                  </div>
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-muted-foreground mb-2">
-                  Waypoint Groups ({selectedStation.waypointsGroup.length})
-                </div>
-                {selectedStation.waypointsGroup.length > 0 ? (
-                  <div className="space-y-2">
-                    {selectedStation.waypointsGroup.map((g) => (
-                      <div key={g.id} className="bg-muted/30 rounded-lg p-3">
-                        <div className="text-sm font-semibold text-foreground">
-                          {g.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {g.waypoint.length} waypoint
-                          {g.waypoint.length !== 1 ? "s" : ""}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No waypoint groups
-                  </p>
-                )}
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  onClick={() => openEdit(selectedStation)}
-                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all"
-                >
-                  Edit Station
-                </button>
-                <button
-                  onClick={() => openStationDelete(selectedStation.id)}
-                  className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Station Detail Popup removed — now inline in sidebar */}
 
       {/* Drone Detail Popup (draggable) */}
       {selectedDrone && !modalMode && deleteDroneConfirmId === null && (
@@ -2197,37 +2285,38 @@ export default function MissionsPage() {
         </div>
       )}
 
-      {/* Create / Edit Station Modal */}
-      {(modalMode === "create" || modalMode === "edit") && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
-          <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
-            <div className="p-6 border-b border-border flex items-center justify-between">
-              <h2 className="text-xl font-bold text-foreground">
-                {modalMode === "edit" ? "Edit Station" : "Add Station"}
+      {/* Create Station Panel (no overlay — map stays interactive for dragging) */}
+      {modalMode === "create" && (
+        <div className="absolute top-4 right-4 z-[60] w-80">
+          <div className="bg-card rounded-xl border border-border shadow-2xl">
+            <div className="p-4 border-b border-border flex items-center justify-between">
+              <h2 className="text-base font-bold text-foreground">
+                Add Station
               </h2>
               <button
                 onClick={() => setModalMode(null)}
                 className="p-1 rounded hover:bg-accent text-muted-foreground"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-4 space-y-3">
               <div>
-                <label className="text-sm font-medium text-foreground block mb-1">
+                <label className="text-xs font-medium text-foreground block mb-1">
                   Name
                 </label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   placeholder="Station name"
+                  autoFocus
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-sm font-medium text-foreground block mb-1">
+                  <label className="text-xs font-medium text-foreground block mb-1">
                     Latitude
                   </label>
                   <input
@@ -2237,12 +2326,11 @@ export default function MissionsPage() {
                     onChange={(e) =>
                       setForm({ ...form, latitude: e.target.value })
                     }
-                    className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    placeholder="e.g. 32.0853"
+                    className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
                 <div>
-                  <label className="text-sm font-medium text-foreground block mb-1">
+                  <label className="text-xs font-medium text-foreground block mb-1">
                     Longitude
                   </label>
                   <input
@@ -2252,13 +2340,12 @@ export default function MissionsPage() {
                     onChange={(e) =>
                       setForm({ ...form, longitude: e.target.value })
                     }
-                    className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    placeholder="e.g. 34.7818"
+                    className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
               </div>
               <div>
-                <label className="text-sm font-medium text-foreground block mb-1">
+                <label className="text-xs font-medium text-foreground block mb-1">
                   Height (m)
                 </label>
                 <input
@@ -2266,22 +2353,33 @@ export default function MissionsPage() {
                   step="any"
                   value={form.height}
                   onChange={(e) => setForm({ ...form, height: e.target.value })}
-                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                   placeholder="0"
                 />
               </div>
-              <div className="flex gap-3 pt-2">
+              <div className="flex gap-3 pt-1">
                 <button
                   onClick={() => setModalMode(null)}
-                  className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
+                  className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2 rounded-lg text-sm transition-all"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleSave}
-                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all"
+                  onClick={() => {
+                    const lat = parseFloat(form.latitude);
+                    const lon = parseFloat(form.longitude);
+                    const h = parseFloat(form.height) || 0;
+                    if (!form.name.trim() || isNaN(lat) || isNaN(lon)) return;
+                    addStation({
+                      name: form.name.trim(),
+                      location: { latitude: lat, longitude: lon, height: h },
+                      waypointsGroup: [],
+                    });
+                    setModalMode(null);
+                  }}
+                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2 rounded-lg text-sm transition-all"
                 >
-                  {modalMode === "edit" ? "Update" : "Create"}
+                  Create
                 </button>
               </div>
             </div>

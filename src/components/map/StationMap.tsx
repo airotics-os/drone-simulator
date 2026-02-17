@@ -31,6 +31,8 @@ interface StationMapProps {
   onWaypointDelete?: (index: number) => void;
   onRouteClick?: (routeId: string) => void;
   pathDragEnabled?: boolean;
+  onStationDrag?: (stationId: number, lat: number, lng: number) => void;
+  editingStationId?: number | null;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -278,6 +280,8 @@ export default function StationMap({
   onWaypointDelete,
   onRouteClick,
   pathDragEnabled,
+  onStationDrag,
+  editingStationId,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -391,6 +395,7 @@ export default function StationMap({
     // Add or update markers
     stations.forEach((station) => {
       const isSelected = station.id === selectedStationId;
+      const isEditing = station.id === editingStationId;
       const color = isSelected ? COLOR_SELECTED : COLOR_DEFAULT;
 
       let marker = markersRef.current.get(station.id);
@@ -399,19 +404,23 @@ export default function StationMap({
           station.location.longitude,
           station.location.latitude,
         ]);
+        marker.setDraggable(isEditing);
         updateMarkerColor(marker.getElement(), color);
       } else {
         const el = createCircleMarkerEl(color, station.name);
 
-        marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+        marker = new maplibregl.Marker({
+          element: el,
+          anchor: "bottom",
+          draggable: isEditing,
+        })
           .setLngLat([station.location.longitude, station.location.latitude])
-          .setPopup(
-            new maplibregl.Popup({ offset: 25, closeButton: false }).setHTML(
-              `<div style="color:#000;font-weight:600;font-size:13px">${station.name}</div>
-               <div style="color:#666;font-size:11px">${station.location.latitude.toFixed(5)}, ${station.location.longitude.toFixed(5)}</div>`,
-            ),
-          )
           .addTo(map);
+
+        marker.on("dragend", () => {
+          const lngLat = marker!.getLngLat();
+          onStationDrag?.(station.id, lngLat.lat, lngLat.lng);
+        });
 
         el.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -421,7 +430,7 @@ export default function StationMap({
         markersRef.current.set(station.id, marker);
       }
     });
-  }, [stations, selectedStationId, onStationClick]);
+  }, [stations, selectedStationId, editingStationId, onStationClick, onStationDrag]);
 
   // Sync drone markers
   useEffect(() => {
