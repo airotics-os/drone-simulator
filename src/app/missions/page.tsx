@@ -1940,8 +1940,12 @@ export default function MissionsPage() {
           </button>
           <button
             onClick={() => {
-              startDrawingRoute();
-              setDrawMode(false);
+              if (routeDrawMode) {
+                cancelDrawing();
+              } else {
+                startDrawingRoute();
+                setDrawMode(false);
+              }
             }}
             className={`flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-full transition-all ${
               routeDrawMode
