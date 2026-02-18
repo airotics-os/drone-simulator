@@ -144,8 +144,9 @@ export function DroneMarkerLayer() {
 
     const color = getDroneColor(drone.status);
     const el = createDroneMarkerEl(color, drone.name, drone.status);
-    markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
+    markerRef.current = new maplibregl.Marker({ element: el, anchor: "center", rotationAlignment: "map" })
       .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
+      .setRotation(drone.telemetry.heading)
       .addTo(map);
     prevDroneIdRef.current = drone.id;
 
@@ -174,6 +175,7 @@ export function DroneMarkerLayer() {
 
       const lngLat: [number, number] = [drone.telemetry.longitude, drone.telemetry.latitude];
       markerRef.current.setLngLat(lngLat);
+      markerRef.current.setRotation(drone.telemetry.heading);
       updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
 
       if (drone.isTracking && map) {

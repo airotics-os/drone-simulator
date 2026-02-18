@@ -96,6 +96,7 @@ export interface Mission {
   estimatedDistance?: number; // meters
   type: "delivery" | "survey" | "inspection" | "patrol" | "custom";
   priority: "low" | "normal" | "high" | "urgent";
+  shapeType?: "point" | "line" | "circle" | "polygon" | "curve";
 }
 
 // Drone structure

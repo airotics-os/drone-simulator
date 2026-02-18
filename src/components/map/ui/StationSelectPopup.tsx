@@ -195,6 +195,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       waypoints,
       type: "custom",
       priority: "normal",
+      shapeType: route.shapeType,
     });
 
     const allMissions = useDroneStore.getState().missions;

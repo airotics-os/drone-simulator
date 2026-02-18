@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { useDroneStore, Drone, DroneStatus } from "./droneStore";
+import { useDroneStore, Drone, DroneStatus, Mission } from "./droneStore";
+import { computeLineCoords } from "@/lib/pathInterpolation";
 
 // Simulation parameters
 const SIMULATION_INTERVAL = 100; // ms
@@ -61,7 +62,7 @@ function calculateHeading(
   return (heading + 360) % 360;
 }
 
-// Calculate distance between two points
+// Calculate distance between two points (haversine)
 function calculateDistance(
   lat1: number,
   lon1: number,
@@ -80,6 +81,128 @@ function calculateDistance(
   return EARTH_RADIUS * c;
 }
 
+// ─── Dense path cache for path-following simulation ───
+
+interface DensePath {
+  coords: [number, number][]; // [lng, lat][]
+  cumDist: number[]; // cumulative distance at each coord index
+  totalLength: number;
+  waypointDistances: number[]; // distance along path for each original waypoint
+  originalWaypoints: { latitude: number; longitude: number; altitude: number }[];
+}
+
+const pathCache = new Map<string, DensePath>();
+const dronePathProgress = new Map<string, number>();
+
+function buildDensePath(mission: Mission): DensePath {
+  const wps = mission.waypoints;
+  const rawCoords: [number, number][] = wps.map((wp) => [wp.longitude, wp.latitude]);
+  const shapeType = mission.shapeType ?? "line";
+
+  // Densify using the same interpolation as the visual route
+  const denseCoords = computeLineCoords(rawCoords, shapeType);
+
+  // Compute cumulative distances along the dense path
+  const cumDist: number[] = [0];
+  for (let i = 1; i < denseCoords.length; i++) {
+    const d = calculateDistance(
+      denseCoords[i - 1][1], denseCoords[i - 1][0],
+      denseCoords[i][1], denseCoords[i][0],
+    );
+    cumDist.push(cumDist[i - 1] + d);
+  }
+  const totalLength = cumDist[cumDist.length - 1];
+
+  // Map each original waypoint to its closest distance on the dense path
+  let waypointDistances: number[];
+
+  if (shapeType === "circle" && wps.length === 2) {
+    // Circle: center (wp0) maps to start, edge (wp1) maps to end
+    waypointDistances = [0, totalLength];
+  } else {
+    waypointDistances = wps.map((wp) => {
+      let bestDist = Infinity;
+      let bestCum = 0;
+      for (let i = 0; i < denseCoords.length; i++) {
+        const d = calculateDistance(wp.latitude, wp.longitude, denseCoords[i][1], denseCoords[i][0]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestCum = cumDist[i];
+        }
+      }
+      return bestCum;
+    });
+  }
+
+  return {
+    coords: denseCoords,
+    cumDist,
+    totalLength,
+    waypointDistances,
+    originalWaypoints: wps.map((wp) => ({ latitude: wp.latitude, longitude: wp.longitude, altitude: wp.altitude })),
+  };
+}
+
+/** Find position on dense path at a given distance along it */
+function positionAtDistance(
+  path: DensePath,
+  dist: number,
+): { lng: number; lat: number; heading: number } {
+  const clampedDist = Math.max(0, Math.min(dist, path.totalLength));
+
+  // Binary search for the segment
+  let lo = 0;
+  let hi = path.cumDist.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (path.cumDist[mid] <= clampedDist) lo = mid;
+    else hi = mid;
+  }
+
+  const segStart = lo;
+  const segEnd = Math.min(segStart + 1, path.coords.length - 1);
+  const segLen = path.cumDist[segEnd] - path.cumDist[segStart];
+  const t = segLen > 0 ? (clampedDist - path.cumDist[segStart]) / segLen : 0;
+
+  const lng = path.coords[segStart][0] + t * (path.coords[segEnd][0] - path.coords[segStart][0]);
+  const lat = path.coords[segStart][1] + t * (path.coords[segEnd][1] - path.coords[segStart][1]);
+
+  // Heading from segment direction
+  const heading = calculateHeading(
+    path.coords[segStart][1], path.coords[segStart][0],
+    path.coords[segEnd][1], path.coords[segEnd][0],
+  );
+
+  return { lng, lat, heading };
+}
+
+/** Interpolate altitude between surrounding original waypoints based on distance */
+function altitudeAtDistance(path: DensePath, dist: number): number {
+  const wpDists = path.waypointDistances;
+  const wps = path.originalWaypoints;
+
+  if (wps.length === 0) return 50;
+  if (wps.length === 1) return wps[0].altitude;
+
+  // Find which two original waypoints we are between
+  for (let i = 0; i < wpDists.length - 1; i++) {
+    if (dist <= wpDists[i + 1]) {
+      const segLen = wpDists[i + 1] - wpDists[i];
+      const t = segLen > 0 ? (dist - wpDists[i]) / segLen : 0;
+      return wps[i].altitude + t * (wps[i + 1].altitude - wps[i].altitude);
+    }
+  }
+  return wps[wps.length - 1].altitude;
+}
+
+function clearPathCacheForMission(missionId: string) {
+  pathCache.delete(missionId);
+}
+
+function clearDroneProgress(droneId: string) {
+  dronePathProgress.delete(droneId);
+}
+
 interface SimulationResult {
   telemetry: Partial<Drone["telemetry"]>;
   reachedWaypoint?: { missionId: string; waypointIndex: number; isLast: boolean };
@@ -88,11 +211,7 @@ interface SimulationResult {
 // Simulate individual drone
 function simulateDrone(
   drone: Drone,
-  missions: {
-    id: string;
-    waypoints: { latitude: number; longitude: number; altitude: number }[];
-    currentWaypointIndex?: number;
-  }[],
+  missions: Mission[],
   deltaTime: number,
   speed: number,
 ): SimulationResult {
@@ -122,67 +241,106 @@ function simulateDrone(
   // Status-based simulation
   switch (drone.status) {
     case "flying": {
-      // Find current mission and waypoint
       const mission = missions.find((m) => m.id === drone.currentMissionId);
       if (mission && mission.waypoints.length > 0) {
         const wpIndex = mission.currentWaypointIndex ?? 0;
-        const targetWp = mission.waypoints[wpIndex];
 
-        if (targetWp) {
-          // Calculate heading to waypoint
-          const targetHeading = calculateHeading(
-            telemetry.latitude,
-            telemetry.longitude,
-            targetWp.latitude,
-            targetWp.longitude,
-          );
-
-          // Smooth heading transition
-          let headingDiff = targetHeading - telemetry.heading;
-          if (headingDiff > 180) headingDiff -= 360;
-          if (headingDiff < -180) headingDiff += 360;
-          telemetry.heading =
-            (telemetry.heading + headingDiff * 0.1 + 360) % 360;
-          telemetry.yaw = telemetry.heading;
-
-          // Move towards waypoint
-          const newPos = movePosition(
-            telemetry.latitude,
-            telemetry.longitude,
-            telemetry.heading,
-            telemetry.groundSpeed,
-            adjustedDeltaTime,
-          );
-          telemetry.latitude = newPos.latitude;
-          telemetry.longitude = newPos.longitude;
-
-          // Altitude transition
-          const altDiff = targetWp.altitude - telemetry.altitude;
-          telemetry.verticalSpeed =
-            Math.sign(altDiff) * Math.min(Math.abs(altDiff) * 0.5, 5);
-          telemetry.altitude += telemetry.verticalSpeed * adjustedDeltaTime;
-
-          // Check if drone reached the target waypoint
-          const distToTarget = calculateDistance(
-            telemetry.latitude,
-            telemetry.longitude,
-            targetWp.latitude,
-            targetWp.longitude,
-          );
-          if (distToTarget < 30) {
-            // Within 30m — mark as reached
-            reachedWaypoint = {
-              missionId: mission.id,
-              waypointIndex: wpIndex,
-              isLast: wpIndex >= mission.waypoints.length - 1,
-            };
+        // Single-waypoint mission (point shape): use legacy approach
+        if (mission.waypoints.length <= 1) {
+          const targetWp = mission.waypoints[0];
+          if (targetWp) {
+            const targetHeading = calculateHeading(
+              telemetry.latitude, telemetry.longitude,
+              targetWp.latitude, targetWp.longitude,
+            );
+            telemetry.heading = targetHeading;
+            telemetry.yaw = telemetry.heading;
+            const newPos = movePosition(
+              telemetry.latitude, telemetry.longitude,
+              telemetry.heading, telemetry.groundSpeed, adjustedDeltaTime,
+            );
+            telemetry.latitude = newPos.latitude;
+            telemetry.longitude = newPos.longitude;
+            const distToTarget = calculateDistance(
+              telemetry.latitude, telemetry.longitude,
+              targetWp.latitude, targetWp.longitude,
+            );
+            if (distToTarget < 30) {
+              reachedWaypoint = {
+                missionId: mission.id,
+                waypointIndex: 0,
+                isLast: true,
+              };
+            }
           }
-
-          // Add slight variations for realism
-          telemetry.pitch =
-            -telemetry.groundSpeed * 0.2 + (Math.random() - 0.5) * 2;
-          telemetry.roll = headingDiff * 0.1 + (Math.random() - 0.5) * 2;
+          break;
         }
+
+        // ─── Path-following logic ───
+
+        // Get or build dense path
+        let densePath = pathCache.get(mission.id);
+        if (!densePath) {
+          densePath = buildDensePath(mission);
+          pathCache.set(mission.id, densePath);
+        }
+
+        // Initialize progress if not set — find closest point on path to drone's current position
+        if (!dronePathProgress.has(drone.id)) {
+          let bestDist = Infinity;
+          let bestCum = 0;
+          for (let i = 0; i < densePath.coords.length; i++) {
+            const d = calculateDistance(
+              telemetry.latitude, telemetry.longitude,
+              densePath.coords[i][1], densePath.coords[i][0],
+            );
+            if (d < bestDist) {
+              bestDist = d;
+              bestCum = densePath.cumDist[i];
+            }
+          }
+          dronePathProgress.set(drone.id, bestCum);
+        }
+
+        // Advance along the path
+        let progress = dronePathProgress.get(drone.id)!;
+        progress += telemetry.groundSpeed * adjustedDeltaTime;
+
+        // Clamp to total length
+        if (progress >= densePath.totalLength) {
+          progress = densePath.totalLength;
+        }
+
+        dronePathProgress.set(drone.id, progress);
+
+        // Interpolate position on dense path
+        const pos = positionAtDistance(densePath, progress);
+        telemetry.latitude = pos.lat;
+        telemetry.longitude = pos.lng;
+        telemetry.heading = pos.heading;
+        telemetry.yaw = pos.heading;
+
+        // Interpolate altitude between original waypoints
+        const targetAlt = altitudeAtDistance(densePath, progress);
+        const altDiff = targetAlt - telemetry.altitude;
+        telemetry.verticalSpeed =
+          Math.sign(altDiff) * Math.min(Math.abs(altDiff) * 0.5, 5);
+        telemetry.altitude += telemetry.verticalSpeed * adjustedDeltaTime;
+
+        // Check waypoint progression — fire reachedWaypoint when passing original waypoints
+        const wpDist = densePath.waypointDistances[wpIndex];
+        if (wpDist !== undefined && progress >= wpDist) {
+          reachedWaypoint = {
+            missionId: mission.id,
+            waypointIndex: wpIndex,
+            isLast: wpIndex >= mission.waypoints.length - 1,
+          };
+        }
+
+        // Add slight variations for realism
+        telemetry.pitch =
+          -telemetry.groundSpeed * 0.2 + (Math.random() - 0.5) * 2;
+        telemetry.roll = (Math.random() - 0.5) * 2;
       }
       break;
     }
@@ -384,6 +542,9 @@ export function useTelemetrySimulation() {
         if (result.reachedWaypoint) {
           const { missionId, waypointIndex, isLast } = result.reachedWaypoint;
           if (isLast) {
+            // Clean up path cache and progress on mission complete
+            clearPathCacheForMission(missionId);
+            clearDroneProgress(drone.id);
             completeMission(missionId);
             updateDrone(drone.id, {
               status: "idle" as DroneStatus,
@@ -414,6 +575,11 @@ export function useTelemetrySimulation() {
           newTelemetry.batteryPercent < 10 &&
           drone.status === "flying"
         ) {
+          // Clean up path state when aborting due to battery
+          if (drone.currentMissionId) {
+            clearPathCacheForMission(drone.currentMissionId);
+          }
+          clearDroneProgress(drone.id);
           updateDrone(drone.id, { status: "returning" as DroneStatus });
           addAlert({
             droneId: drone.id,
