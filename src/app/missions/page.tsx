@@ -236,6 +236,7 @@ export default function MissionsPage() {
   const drones = useDroneStore((s) => s.drones);
   const addDrone = useDroneStore((s) => s.addDrone);
   const updateDrone = useDroneStore((s) => s.updateDrone);
+  const updateDroneTelemetry = useDroneStore((s) => s.updateDroneTelemetry);
   const removeDrone = useDroneStore((s) => s.removeDrone);
   const addMission = useDroneStore((s) => s.addMission);
   const startMission = useDroneStore((s) => s.startMission);
@@ -688,8 +689,7 @@ export default function MissionsPage() {
   };
 
   const openDroneEdit = (drone: Drone) => {
-    setSelectedDroneId(null);
-    droneDrag.reset();
+    setSelectedDroneId(drone.id);
     setDroneForm({
       name: drone.name,
       model: drone.model,
@@ -699,7 +699,6 @@ export default function MissionsPage() {
       altitude: String(drone.telemetry.altitude),
     });
     setEditingDroneId(drone.id);
-    setModalMode("editDrone");
   };
 
   const handleSave = () => {
@@ -834,8 +833,12 @@ export default function MissionsPage() {
       serialNumber: droneForm.serialNumber.trim(),
       homeLocation: { latitude: lat, longitude: lng, altitude: alt },
     });
+    updateDroneTelemetry(editingDroneId, {
+      latitude: lat,
+      longitude: lng,
+      altitude: alt,
+    });
 
-    setModalMode(null);
     setEditingDroneId(null);
   };
 
@@ -904,8 +907,6 @@ export default function MissionsPage() {
   };
 
   const openDroneDelete = (droneId: string) => {
-    setSelectedDroneId(null);
-    droneDrag.reset();
     setDeleteDroneConfirmId(droneId);
   };
 
@@ -1386,7 +1387,7 @@ export default function MissionsPage() {
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-2">
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
                 {drones.length === 0 ? (
                   <div className="text-center py-10">
                     <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-500/20 to-sky-600/10 flex items-center justify-center mx-auto mb-3">
@@ -1409,6 +1410,8 @@ export default function MissionsPage() {
                 ) : (
                   drones.map((drone) => {
                     const isDroneSelected = selectedDroneId === drone.id;
+                    const isDroneEditing =
+                      isDroneSelected && editingDroneId === drone.id;
                     const isActive = [
                       "flying",
                       "hovering",
@@ -1417,38 +1420,41 @@ export default function MissionsPage() {
                       "returning",
                     ].includes(drone.status);
                     const battPct = drone.telemetry.batteryPercent;
+                    const accentColor = isActive
+                      ? "bg-green-500"
+                      : drone.status === "emergency"
+                        ? "bg-red-500"
+                        : drone.status === "charging"
+                          ? "bg-cyan-500"
+                          : "bg-sky-500/40";
                     return (
-                      <div
-                        key={drone.id}
-                        onClick={() =>
-                          setSelectedDroneId(
-                            isDroneSelected ? null : drone.id,
-                          )
-                        }
-                        className={`relative rounded-xl overflow-hidden cursor-pointer transition-all duration-300 ${
-                          isDroneSelected
-                            ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-sky-500/30"
-                            : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
-                        }`}
-                      >
-                        {/* Left accent bar */}
+                      <div key={drone.id}>
                         <div
-                          className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${
-                            isActive
-                              ? "bg-green-500"
-                              : drone.status === "emergency"
-                                ? "bg-red-500"
-                                : drone.status === "charging"
-                                  ? "bg-cyan-500"
-                                  : "bg-sky-500/40"
+                          className={`relative rounded-xl overflow-hidden transition-all duration-300 ${
+                            isDroneSelected
+                              ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-sky-500/30"
+                              : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
                           }`}
-                        />
+                        >
+                          {/* Left accent bar */}
+                          <div
+                            className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-xl ${accentColor}`}
+                          />
 
-                        <div className="pl-4 pr-3 py-3">
-                          {/* Header row */}
-                          <div className="flex items-center gap-2.5">
+                          {/* Header */}
+                          <div
+                            onClick={() => {
+                              if (isDroneSelected) {
+                                setSelectedDroneId(null);
+                                setEditingDroneId(null);
+                              } else {
+                                setSelectedDroneId(drone.id);
+                              }
+                            }}
+                            className="flex items-center gap-3 pl-4 pr-3 py-3 cursor-pointer select-none"
+                          >
                             <div
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                              className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${
                                 isActive
                                   ? "bg-green-500/15"
                                   : "bg-sky-500/10"
@@ -1462,9 +1468,10 @@ export default function MissionsPage() {
                                 }`}
                               />
                             </div>
+
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="text-[13px] font-semibold text-foreground truncate">
+                                <span className="text-[13px] font-bold text-foreground truncate">
                                   {drone.name}
                                 </span>
                                 <span
@@ -1477,64 +1484,292 @@ export default function MissionsPage() {
                                 {drone.model} &middot; {drone.serialNumber}
                               </div>
                             </div>
+
+                            {/* Edit */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDroneId(drone.id);
+                                setDroneForm({
+                                  name: drone.name,
+                                  model: drone.model,
+                                  serialNumber: drone.serialNumber,
+                                  latitude: String(drone.telemetry.latitude),
+                                  longitude: String(drone.telemetry.longitude),
+                                  altitude: String(drone.telemetry.altitude),
+                                });
+                                setEditingDroneId(drone.id);
+                              }}
+                              className="p-1.5 rounded-lg hover:bg-white/10 text-muted-foreground/40 hover:text-foreground transition-colors flex-shrink-0"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* Delete */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteDroneConfirmId(drone.id);
+                              }}
+                              className="p-1.5 rounded-lg hover:bg-destructive/15 text-muted-foreground/50 hover:text-destructive transition-colors flex-shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* Chevron */}
+                            <div
+                              className={`transition-transform duration-300 flex-shrink-0 ${
+                                isDroneSelected ? "rotate-180" : ""
+                              }`}
+                            >
+                              <ChevronDown className="w-4 h-4 text-muted-foreground/40" />
+                            </div>
                           </div>
 
-                          {/* Telemetry row */}
-                          <div className="grid grid-cols-3 gap-2 mt-2.5 pl-[42px]">
-                            <div className="flex items-center gap-1">
-                              <Battery
-                                className={`w-3 h-3 flex-shrink-0 ${getBatteryColor(battPct)}`}
-                              />
-                              <span className={`text-[10px] font-semibold ${getBatteryColor(battPct)}`}>
-                                {battPct.toFixed(0)}%
-                              </span>
+                          {/* Expanded detail / edit */}
+                          {isDroneSelected && (
+                            <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                              {isDroneEditing ? (
+                                /* ── Inline Edit Form ── */
+                                <div className="px-4 py-3 space-y-3">
+                                  <div>
+                                    <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                      Name
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={droneForm.name}
+                                      onChange={(e) =>
+                                        setDroneForm({
+                                          ...droneForm,
+                                          name: e.target.value,
+                                        })
+                                      }
+                                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      placeholder="Drone name"
+                                    />
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Model
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={droneForm.model}
+                                        onChange={(e) =>
+                                          setDroneForm({
+                                            ...droneForm,
+                                            model: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                        placeholder="e.g. DJI M350"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Serial Number
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={droneForm.serialNumber}
+                                        onChange={(e) =>
+                                          setDroneForm({
+                                            ...droneForm,
+                                            serialNumber: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                        placeholder="Optional"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Latitude
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="any"
+                                        value={droneForm.latitude}
+                                        onChange={(e) =>
+                                          setDroneForm({
+                                            ...droneForm,
+                                            latitude: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Longitude
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="any"
+                                        value={droneForm.longitude}
+                                        onChange={(e) =>
+                                          setDroneForm({
+                                            ...droneForm,
+                                            longitude: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                        Alt (m)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        step="any"
+                                        value={droneForm.altitude}
+                                        onChange={(e) =>
+                                          setDroneForm({
+                                            ...droneForm,
+                                            altitude: e.target.value,
+                                          })
+                                        }
+                                        className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                                        placeholder="0"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex gap-2">
+                                    <button
+                                      onClick={() => {
+                                        setEditingDroneId(null);
+                                      }}
+                                      className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      onClick={handleEditDrone}
+                                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
+                                    >
+                                      Update
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                /* ── Detail View ── */
+                                <div className="px-4 py-3 space-y-2.5">
+                                  {/* Telemetry grid */}
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Battery
+                                      </div>
+                                      <div className={`text-[11px] font-semibold ${getBatteryColor(battPct)}`}>
+                                        {battPct.toFixed(1)}%
+                                      </div>
+                                    </div>
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Signal
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.telemetry.signalStrength.toFixed(0)}%
+                                      </div>
+                                    </div>
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Altitude
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.telemetry.altitude.toFixed(1)}m
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Speed
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.telemetry.groundSpeed.toFixed(1)} m/s
+                                      </div>
+                                    </div>
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Heading
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.telemetry.heading.toFixed(0)}&deg;
+                                      </div>
+                                    </div>
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        GPS Sats
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.telemetry.gpsSatellites}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  {/* Position */}
+                                  <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                    <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                      Position
+                                    </div>
+                                    <div className="text-[11px] font-semibold text-foreground font-mono">
+                                      {drone.telemetry.latitude.toFixed(6)},{" "}
+                                      {drone.telemetry.longitude.toFixed(6)}
+                                    </div>
+                                  </div>
+                                  {/* Health bar */}
+                                  <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                    <div className="flex items-center justify-between mb-1">
+                                      <div className="text-[9px] text-muted-foreground/60">
+                                        Health
+                                      </div>
+                                      <div className="text-[10px] font-semibold text-foreground">
+                                        {drone.health.overall}%
+                                      </div>
+                                    </div>
+                                    <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                                      <div
+                                        className={`h-full rounded-full transition-all ${
+                                          drone.health.overall > 70
+                                            ? "bg-green-500/60"
+                                            : drone.health.overall > 40
+                                              ? "bg-orange-500/60"
+                                              : "bg-red-500/60"
+                                        }`}
+                                        style={{
+                                          width: `${drone.health.overall}%`,
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                  {/* Flight stats */}
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Total Flights
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.totalFlights}
+                                      </div>
+                                    </div>
+                                    <div className="bg-muted/30 rounded-lg px-3 py-2">
+                                      <div className="text-[9px] text-muted-foreground/60 mb-0.5">
+                                        Flight Time
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-foreground">
+                                        {drone.totalFlightTime}h
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
                             </div>
-                            <div className="flex items-center gap-1">
-                              <Wifi className="w-3 h-3 flex-shrink-0 text-muted-foreground/50" />
-                              <span className="text-[10px] text-muted-foreground/70">
-                                {drone.telemetry.signalStrength.toFixed(0)}%
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Navigation className="w-3 h-3 flex-shrink-0 text-muted-foreground/50" />
-                              <span className="text-[10px] text-muted-foreground/70">
-                                {drone.telemetry.altitude.toFixed(0)}m
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Health & Speed bar */}
-                          <div className="flex items-center gap-3 mt-2 pl-[42px]">
-                            <div className="flex items-center gap-1">
-                              <Cpu className="w-3 h-3 text-muted-foreground/40" />
-                              <div className="w-12 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full transition-all ${
-                                    drone.health.overall > 70
-                                      ? "bg-green-500/60"
-                                      : drone.health.overall > 40
-                                        ? "bg-orange-500/60"
-                                        : "bg-red-500/60"
-                                  }`}
-                                  style={{ width: `${drone.health.overall}%` }}
-                                />
-                              </div>
-                            </div>
-                            {isActive && (
-                              <div className="flex items-center gap-1">
-                                <Gauge className="w-3 h-3 text-muted-foreground/40" />
-                                <span className="text-[10px] text-muted-foreground/70">
-                                  {drone.telemetry.groundSpeed.toFixed(1)} m/s
-                                </span>
-                              </div>
-                            )}
-                            <div className="flex items-center gap-1">
-                              <Radar className="w-3 h-3 text-muted-foreground/40" />
-                              <span className="text-[10px] text-muted-foreground/70">
-                                {drone.telemetry.gpsSatellites} sats
-                              </span>
-                            </div>
-                          </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -2275,149 +2510,7 @@ export default function MissionsPage() {
 
       {/* Station Detail Popup removed — now inline in sidebar */}
 
-      {/* Drone Detail Popup (draggable) */}
-      {selectedDrone && !modalMode && deleteDroneConfirmId === null && (
-        <div className="fixed inset-0 z-50" onClick={closeDronePopup}>
-          <div
-            ref={droneDrag.ref}
-            className="bg-card rounded-xl border border-border w-full max-w-md shadow-2xl"
-            style={droneDrag.style}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              onMouseDown={droneDrag.onMouseDown}
-              className="flex items-center justify-center py-1.5 cursor-grab active:cursor-grabbing border-b border-border/50 rounded-t-xl select-none"
-            >
-              <GripHorizontal className="w-5 h-5 text-muted-foreground/40" />
-            </div>
-            <div className="p-6 border-b border-border flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-foreground">
-                  {selectedDrone.name}
-                </h2>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  {selectedDrone.model} &middot; {selectedDrone.serialNumber}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${getStatusColor(selectedDrone.status)}`}
-                >
-                  {selectedDrone.status}
-                </span>
-                <button
-                  onClick={closeDronePopup}
-                  className="p-1 rounded hover:bg-accent text-muted-foreground"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="bg-muted/30 rounded-lg p-3 text-center">
-                  <Battery
-                    className={`w-4 h-4 mx-auto mb-1 ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}
-                  />
-                  <div
-                    className={`text-lg font-bold ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}
-                  >
-                    {selectedDrone.telemetry.batteryPercent.toFixed(2)}%
-                  </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    Battery
-                  </div>
-                </div>
-                <div className="bg-muted/30 rounded-lg p-3 text-center">
-                  <Signal className="w-4 h-4 mx-auto mb-1 text-blue-400" />
-                  <div className="text-lg font-bold text-foreground">
-                    {selectedDrone.telemetry.signalStrength.toFixed(2)}%
-                  </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    Signal
-                  </div>
-                </div>
-                <div className="bg-muted/30 rounded-lg p-3 text-center">
-                  <Activity className="w-4 h-4 mx-auto mb-1 text-green-400" />
-                  <div className="text-lg font-bold text-foreground">
-                    {selectedDrone.health.overall}%
-                  </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    Health
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Altitude
-                  </div>
-                  <div className="font-semibold text-foreground">
-                    {selectedDrone.telemetry.altitude.toFixed(1)}m
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Speed
-                  </div>
-                  <div className="font-semibold text-foreground">
-                    {selectedDrone.telemetry.groundSpeed.toFixed(1)} m/s
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Heading
-                  </div>
-                  <div className="font-semibold text-foreground">
-                    {selectedDrone.telemetry.heading.toFixed(0)}°
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Position
-                  </div>
-                  <div className="font-semibold text-foreground text-xs">
-                    {selectedDrone.telemetry.latitude.toFixed(6)},{" "}
-                    {selectedDrone.telemetry.longitude.toFixed(6)}
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-sm border-t border-border pt-4">
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Total Flights
-                  </div>
-                  <div className="font-semibold text-foreground">
-                    {selectedDrone.totalFlights}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground mb-1">
-                    Flight Time
-                  </div>
-                  <div className="font-semibold text-foreground">
-                    {selectedDrone.totalFlightTime}h
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  onClick={() => openDroneEdit(selectedDrone)}
-                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all"
-                >
-                  Edit Drone
-                </button>
-                <button
-                  onClick={() => openDroneDelete(selectedDrone.id)}
-                  className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Drone Detail Popup removed — now inline in sidebar */}
 
       {/* Create Station Panel (no overlay — map stays interactive for dragging) */}
       {modalMode === "create" && (
@@ -2521,19 +2614,16 @@ export default function MissionsPage() {
         </div>
       )}
 
-      {/* Add / Edit Drone Modal */}
-      {(modalMode === "addDrone" || modalMode === "editDrone") && (
+      {/* Add Drone Modal */}
+      {modalMode === "addDrone" && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
             <div className="p-6 border-b border-border flex items-center justify-between">
               <h2 className="text-xl font-bold text-foreground">
-                {modalMode === "editDrone" ? "Edit Drone" : "Add Drone"}
+                Add Drone
               </h2>
               <button
-                onClick={() => {
-                  setModalMode(null);
-                  setEditingDroneId(null);
-                }}
+                onClick={() => setModalMode(null)}
                 className="p-1 rounded hover:bg-accent text-muted-foreground"
               >
                 <X className="w-5 h-5" />
@@ -2634,21 +2724,16 @@ export default function MissionsPage() {
               </div>
               <div className="flex gap-3 pt-2">
                 <button
-                  onClick={() => {
-                    setModalMode(null);
-                    setEditingDroneId(null);
-                  }}
+                  onClick={() => setModalMode(null)}
                   className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={
-                    modalMode === "editDrone" ? handleEditDrone : handleAddDrone
-                  }
+                  onClick={handleAddDrone}
                   className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all"
                 >
-                  {modalMode === "editDrone" ? "Update" : "Add Drone"}
+                  Add Drone
                 </button>
               </div>
             </div>
