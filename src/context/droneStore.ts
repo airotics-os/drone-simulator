@@ -849,7 +849,7 @@ export const useDroneStore = create<DroneStore>()(
         ),
         drones: state.drones.map((d) =>
           d.currentMissionId === missionId
-            ? { ...d, status: "hovering" as DroneStatus }
+            ? { ...d, status: "hovering" as DroneStatus, isTracking: false }
             : d,
         ),
       })),
@@ -861,7 +861,7 @@ export const useDroneStore = create<DroneStore>()(
         ),
         drones: state.drones.map((d) =>
           d.currentMissionId === missionId
-            ? { ...d, status: "flying" as DroneStatus }
+            ? { ...d, status: "flying" as DroneStatus, isTracking: true }
             : d,
         ),
       })),

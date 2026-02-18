@@ -27,3 +27,12 @@ export function useMapLibreContext() {
   }
   return context;
 }
+
+// Global map ref accessible outside MapLibreProvider (set by MainMapLibreMap)
+let _globalMainMap: Map | null = null;
+export function setGlobalMainMap(map: Map | null) {
+  _globalMainMap = map;
+}
+export function getGlobalMainMap(): Map | null {
+  return _globalMainMap;
+}

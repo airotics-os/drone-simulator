@@ -7,7 +7,6 @@ import { UIProvider } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
 import { FleetSidebar } from "@/components/map/ui/FleetSidebar";
 import { TelemetryHUD } from "@/components/map/ui/TelemetryHUD";
-import { FlightControls } from "@/components/map/ui/FlightControls";
 import { AlertsPanel, AlertsBadge } from "@/components/map/ui/AlertsPanel";
 import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
@@ -175,11 +174,6 @@ function HomeContent() {
             {/* Telemetry HUD */}
             <div className="flex-shrink-0">
               <TelemetryHUD />
-            </div>
-
-            {/* Flight Controls */}
-            <div className="flex-shrink-0">
-              <FlightControls />
             </div>
 
             {/* Mission Control */}
