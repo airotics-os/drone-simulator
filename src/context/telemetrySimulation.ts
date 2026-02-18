@@ -385,7 +385,10 @@ export function useTelemetrySimulation() {
           const { missionId, waypointIndex, isLast } = result.reachedWaypoint;
           if (isLast) {
             completeMission(missionId);
-            updateDrone(drone.id, { status: "hovering" as DroneStatus });
+            updateDrone(drone.id, {
+              status: "idle" as DroneStatus,
+              isTracking: false,
+            });
           } else {
             updateMission(missionId, { currentWaypointIndex: waypointIndex + 1 });
           }

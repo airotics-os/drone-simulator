@@ -717,22 +717,63 @@ export const useDroneStore = create<DroneStore>()(
       }),
 
     toggleDroneTracking: (id) =>
-      set((state) => ({
-        drones: state.drones.map((d) => {
-          if (d.id !== id) return d;
-          const willTrack = !d.isTracking;
-          const shouldFly =
-            willTrack && d.currentMissionId && ["idle", "hovering"].includes(d.status);
+      set((state) => {
+        const drone = state.drones.find((d) => d.id === id);
+        if (!drone) return state;
+
+        const willTrack = !drone.isTracking;
+
+        // If drone has an active mission, just resume flying
+        if (willTrack && drone.currentMissionId && ["idle", "hovering"].includes(drone.status)) {
           return {
-            ...d,
-            isTracking: willTrack,
-            status: shouldFly ? ("flying" as DroneStatus) : d.status,
-            telemetry: shouldFly
-              ? { ...d.telemetry, groundSpeed: 15 }
-              : d.telemetry,
+            drones: state.drones.map((d) =>
+              d.id === id
+                ? { ...d, isTracking: true, status: "flying" as DroneStatus, telemetry: { ...d.telemetry, groundSpeed: 15 } }
+                : d,
+            ),
           };
-        }),
-      })),
+        }
+
+        // If drone is idle with no mission, find its last completed mission and restart it
+        if (willTrack && !drone.currentMissionId && drone.status === "idle") {
+          const lastMission = [...state.missions]
+            .filter((m) => m.droneId === id && m.status === "completed")
+            .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))[0];
+
+          if (lastMission) {
+            const startWp = lastMission.waypoints[0];
+            const hasMultipleWps = lastMission.waypoints.length > 1;
+            return {
+              missions: state.missions.map((m) =>
+                m.id === lastMission.id
+                  ? { ...m, status: "active" as MissionStatus, startedAt: Date.now(), currentWaypointIndex: hasMultipleWps ? 1 : 0 }
+                  : m,
+              ),
+              drones: state.drones.map((d) =>
+                d.id === id
+                  ? {
+                      ...d,
+                      isTracking: true,
+                      status: "flying" as DroneStatus,
+                      currentMissionId: lastMission.id,
+                      telemetry: startWp
+                        ? { ...d.telemetry, latitude: startWp.latitude, longitude: startWp.longitude, altitude: startWp.altitude, groundSpeed: 15, timestamp: Date.now() }
+                        : { ...d.telemetry, groundSpeed: 15 },
+                    }
+                  : d,
+              ),
+              activeMissionId: lastMission.id,
+            };
+          }
+        }
+
+        // Default: just toggle tracking
+        return {
+          drones: state.drones.map((d) =>
+            d.id === id ? { ...d, isTracking: willTrack } : d,
+          ),
+        };
+      }),
 
     // Mission actions
     addMission: (mission) =>

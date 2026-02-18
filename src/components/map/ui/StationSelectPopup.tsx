@@ -2,6 +2,8 @@
 import { useState, useMemo } from "react";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore, Station } from "@/context/mapStore";
+import { useRouteStore } from "@/context/routeStore";
+import { Building2, Route } from "lucide-react";
 
 interface StationSelectPopupProps {
   droneId: string;
@@ -57,6 +59,24 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   const [startId, setStartId] = useState<number | "">(defaults.start);
   const [endId, setEndId] = useState<number | "">(defaults.end);
 
+  const flightRoutes = useRouteStore((state) => state.routes);
+
+  // Detect if the drone's active mission came from a flight route
+  const activeRouteDefault = useMemo(() => {
+    const drone = drones.find((d) => d.id === droneId);
+    if (!drone?.currentMissionId) return "";
+    const mission = missions.find((m) => m.id === drone.currentMissionId);
+    if (!mission || mission.type !== "custom") return "";
+    const match = flightRoutes.find((r) => r.name === mission.name);
+    return match?.id ?? "";
+  }, [droneId, drones, missions, flightRoutes]);
+
+  const [selectedRouteId, setSelectedRouteId] = useState<string>(activeRouteDefault);
+  const hasStationAssignment = defaults.start !== "" && defaults.end !== "";
+  const [mode, setMode] = useState<"station" | "route">(
+    hasStationAssignment ? "station" : "route"
+  );
+
   const existing = droneRoutes[droneId];
   const canAssign = startId !== "" && endId !== "" && startId !== endId;
 
@@ -78,7 +98,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
 
     // Build waypoints: start station → intermediate waypoints from start station groups → end station
     const now = Date.now();
-    const waypoints: { id: string; latitude: number; longitude: number; altitude: number; speed?: number; action?: string }[] = [];
+    const waypoints: { id: string; latitude: number; longitude: number; altitude: number; speed?: number; action?: "none" | "photo" | "video_start" | "video_stop" | "hover" | "land" }[] = [];
 
     // Start station
     waypoints.push({
@@ -143,60 +163,147 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     setEndId("");
   };
 
+  const handleAssignRoute = () => {
+    if (!selectedRouteId) return;
+
+    const route = flightRoutes.find((r) => r.id === selectedRouteId);
+    if (!route || route.waypoints.length === 0) return;
+
+    // Abort existing mission if any
+    const drone = drones.find((d) => d.id === droneId);
+    if (drone?.currentMissionId) {
+      abortMission(drone.currentMissionId);
+    }
+
+    // Convert RouteWaypoint[] → Waypoint[]
+    const now = Date.now();
+    const waypoints = route.waypoints.map((wp, i) => ({
+      id: `wp-fr-${now}-${i}`,
+      latitude: wp.latitude,
+      longitude: wp.longitude,
+      altitude: wp.altitude,
+      speed: wp.speed,
+      holdTime: wp.holdTime,
+      action: (i === route.waypoints.length - 1 ? "hover" : "none") as "none" | "hover",
+    }));
+
+    // Create and start a mission
+    addMission({
+      name: route.name,
+      description: `Flight route: ${route.name}`,
+      status: "planned",
+      waypoints,
+      type: "custom",
+      priority: "normal",
+    });
+
+    const allMissions = useDroneStore.getState().missions;
+    const newMission = allMissions[allMissions.length - 1];
+    if (newMission) {
+      startMission(newMission.id, droneId);
+    }
+  };
+
   return (
     <div
-      className="mt-2 pt-2 border-t border-border/50 space-y-2"
+      className="mt-2 pt-2 border-t border-border/50 space-y-1.5"
       onClick={(e) => e.stopPropagation()}
     >
-      <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-        Route Assignment
-      </p>
-
-      <div className="space-y-1.5">
-        <select
-          value={startId}
-          onChange={(e) => setStartId(e.target.value ? Number(e.target.value) : "")}
-          className="w-full px-2 py-1 text-xs rounded bg-secondary border border-border text-foreground"
-        >
-          <option value="">Start Station</option>
-          {stations.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={endId}
-          onChange={(e) => setEndId(e.target.value ? Number(e.target.value) : "")}
-          className="w-full px-2 py-1 text-xs rounded bg-secondary border border-border text-foreground"
-        >
-          <option value="">End Station</option>
-          {stations.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+      {/* Radio tabs */}
+      <div className="flex gap-3">
+        <label className="flex items-center gap-1 cursor-pointer">
+          <input
+            type="radio"
+            name={`assign-mode-${droneId}`}
+            checked={mode === "station"}
+            onChange={() => setMode("station")}
+            className="w-3 h-3 accent-primary"
+          />
+          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-0.5">
+            <Building2 className="w-3 h-3" />
+            Station
+          </span>
+        </label>
+        <label className="flex items-center gap-1 cursor-pointer">
+          <input
+            type="radio"
+            name={`assign-mode-${droneId}`}
+            checked={mode === "route"}
+            onChange={() => setMode("route")}
+            className="w-3 h-3 accent-primary"
+          />
+          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-0.5">
+            <Route className="w-3 h-3" />
+            Flight Route
+          </span>
+        </label>
       </div>
 
-      <div className="flex gap-1.5">
-        <button
-          disabled={!canAssign}
-          onClick={handleAssign}
-          className="flex-1 px-2 py-1 text-xs rounded bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          Assign
-        </button>
-        {existing && (
-          <button
-            onClick={handleClear}
-            className="px-2 py-1 text-xs rounded bg-destructive/80 text-destructive-foreground"
+      {mode === "station" ? (
+        <>
+          <div className="flex gap-1">
+            <select
+              value={startId}
+              onChange={(e) => setStartId(e.target.value ? Number(e.target.value) : "")}
+              className="flex-1 min-w-0 px-1.5 py-1 text-xs rounded bg-secondary border border-border text-foreground"
+            >
+              <option value="">Start</option>
+              {stations.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+            <select
+              value={endId}
+              onChange={(e) => setEndId(e.target.value ? Number(e.target.value) : "")}
+              className="flex-1 min-w-0 px-1.5 py-1 text-xs rounded bg-secondary border border-border text-foreground"
+            >
+              <option value="">End</option>
+              {stations.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-1">
+            <button
+              disabled={!canAssign}
+              onClick={handleAssign}
+              className="flex-1 px-2 py-1 text-xs rounded bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Assign
+            </button>
+            {existing && (
+              <button
+                onClick={handleClear}
+                className="px-2 py-1 text-xs rounded bg-destructive/80 text-destructive-foreground"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <select
+            value={selectedRouteId}
+            onChange={(e) => setSelectedRouteId(e.target.value)}
+            className="w-full px-1.5 py-1 text-xs rounded bg-secondary border border-border text-foreground"
           >
-            Clear
+            <option value="">Select a route...</option>
+            {flightRoutes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.waypoints.length} pts)
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={!selectedRouteId}
+            onClick={handleAssignRoute}
+            className="w-full px-2 py-1 text-xs rounded bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Assign Route
           </button>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }

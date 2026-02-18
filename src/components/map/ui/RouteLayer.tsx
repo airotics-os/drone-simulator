@@ -97,10 +97,55 @@ function ensurePulseAnimation() {
   document.head.appendChild(style);
 }
 
+/** Create a pin marker for flight route endpoints (distinct from station circles). */
+function createRouteEndpointEl(color: string, label: string): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText =
+    "display:flex;flex-direction:column;align-items:center;pointer-events:none;";
+
+  // Label
+  const lbl = document.createElement("div");
+  lbl.textContent = label;
+  lbl.style.cssText =
+    "font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.65);padding:2px 6px;border-radius:5px;margin-bottom:2px;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.5);letter-spacing:.3px;";
+  wrapper.appendChild(lbl);
+
+  // Pin SVG
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "28");
+  svg.setAttribute("height", "38");
+  svg.setAttribute("viewBox", "0 0 16 22");
+  svg.style.filter = "drop-shadow(0 2px 4px rgba(0,0,0,0.4))";
+
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute(
+    "d",
+    "M8 0C3.58 0 0 3.58 0 8c0 5.25 7.2 13.2 7.5 13.5.15.16.35.24.5.24s.35-.08.5-.24C8.8 21.2 16 13.25 16 8c0-4.42-3.58-8-8-8z",
+  );
+  path.setAttribute("fill", color);
+  path.setAttribute("stroke", "#fff");
+  path.setAttribute("stroke-width", "1.2");
+  svg.appendChild(path);
+
+  // Route icon inside pin (small path lines)
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  icon.setAttribute("d", "M5 5.5L8 10.5L11 5.5");
+  icon.setAttribute("fill", "none");
+  icon.setAttribute("stroke", "#fff");
+  icon.setAttribute("stroke-width", "1.5");
+  icon.setAttribute("stroke-linecap", "round");
+  icon.setAttribute("stroke-linejoin", "round");
+  svg.appendChild(icon);
+
+  wrapper.appendChild(svg);
+  return wrapper;
+}
+
 interface RouteInfo {
   coordinates: [number, number][]; // all waypoints as [lng, lat]
   startLabel: string;
   endLabel: string;
+  isFlightRoute: boolean;
 }
 
 export function RouteLayer() {
@@ -116,6 +161,11 @@ export function RouteLayer() {
     if (!currentMissionId) return null;
     const mission = state.missions.find((m) => m.id === currentMissionId);
     return mission?.waypoints ?? null;
+  });
+  const missionType = useDroneStore((state) => {
+    if (!currentMissionId) return null;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.type ?? null;
   });
   const stations = useMapStore((state) => state.station);
   const prevIds = useRef<string[]>([]);
@@ -138,6 +188,7 @@ export function RouteLayer() {
         coordinates: coords,
         startLabel: startStation?.name ?? "Start",
         endLabel: endStation?.name ?? "End",
+        isFlightRoute: missionType === "custom",
       };
     } else {
       // Fallback: explicit drone route (2-point line)
@@ -153,13 +204,14 @@ export function RouteLayer() {
             ],
             startLabel: start.name,
             endLabel: end.name,
+            isFlightRoute: false,
           };
         }
       }
     }
 
     return routes;
-  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, stations]);
+  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, missionType, stations]);
 
   // Imperative cleanup helper — safe to call any time
   const animFrameRef = useRef<number | null>(null);
@@ -279,13 +331,15 @@ export function RouteLayer() {
       const startCoord = route.coordinates[0];
       const endCoord = route.coordinates[route.coordinates.length - 1];
 
-      const startEl = createStationMarkerEl(COLOR_START, route.startLabel);
+      const createMarker = route.isFlightRoute ? createRouteEndpointEl : createStationMarkerEl;
+
+      const startEl = createMarker(COLOR_START, route.startLabel);
       const startMarker = new maplibregl.Marker({ element: startEl, anchor: "bottom" })
         .setLngLat(startCoord)
         .addTo(map);
       newMarkers.push(startMarker);
 
-      const endEl = createStationMarkerEl(COLOR_END, route.endLabel);
+      const endEl = createMarker(COLOR_END, route.endLabel);
       const endMarker = new maplibregl.Marker({ element: endEl, anchor: "bottom" })
         .setLngLat(endCoord)
         .addTo(map);
