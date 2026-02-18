@@ -33,6 +33,8 @@ interface StationMapProps {
   pathDragEnabled?: boolean;
   onStationDrag?: (stationId: number, lat: number, lng: number) => void;
   editingStationId?: number | null;
+  routeEditMode?: boolean;
+  routeEditing?: boolean;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -282,6 +284,8 @@ export default function StationMap({
   pathDragEnabled,
   onStationDrag,
   editingStationId,
+  routeEditMode,
+  routeEditing,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -330,7 +334,7 @@ export default function StationMap({
     let clickTimer: ReturnType<typeof setTimeout> | null = null;
 
     const handler = (e: maplibregl.MapMouseEvent) => {
-      if (routeDrawMode && onRouteMapClick) {
+      if ((routeDrawMode || routeEditMode) && onRouteMapClick) {
         // Delay single-click so dblclick can cancel it
         if (clickTimer) clearTimeout(clickTimer);
         clickTimer = setTimeout(() => {
@@ -357,14 +361,14 @@ export default function StationMap({
       map.off("dblclick", dblHandler);
       if (clickTimer) clearTimeout(clickTimer);
     };
-  }, [drawMode, onMapClick, routeDrawMode, onRouteMapClick, onFinishDrawing]);
+  }, [drawMode, onMapClick, routeDrawMode, routeEditMode, onRouteMapClick, onFinishDrawing]);
 
   // Update cursor for draw mode & disable doubleClickZoom during drawing
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     const canvas = map.getCanvasContainer();
-    if (drawMode || routeDrawMode) {
+    if (drawMode || routeDrawMode || routeEditMode) {
       canvas.style.cursor = "crosshair";
       map.doubleClickZoom.disable();
     } else {
@@ -375,7 +379,7 @@ export default function StationMap({
       canvas.style.cursor = "";
       map.doubleClickZoom.enable();
     };
-  }, [drawMode, routeDrawMode]);
+  }, [drawMode, routeDrawMode, routeEditMode]);
 
   // Sync markers with stations
   useEffect(() => {
@@ -550,6 +554,7 @@ export default function StationMap({
         onWaypointDelete={onWaypointDelete}
         onRouteClick={onRouteClick}
         pathDragEnabled={pathDragEnabled}
+        routeEditMode={routeEditing}
       />
       {drawMode && (
         <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
@@ -559,6 +564,11 @@ export default function StationMap({
       {routeDrawMode && (
         <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           Click to place waypoints · Double-click to finish
+        </div>
+      )}
+      {routeEditMode && !routeDrawMode && (
+        <div className="absolute top-11 left-3 bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
+          Click to add waypoint · Drag to move
         </div>
       )}
     </div>

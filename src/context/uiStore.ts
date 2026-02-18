@@ -126,6 +126,8 @@ interface UIStore {
   setExpandedWaypointId: (id: string | null) => void;
   elevationChartRouteId: string | null;
   setElevationChartRouteId: (id: string | null) => void;
+  routeEditMode: boolean;
+  setRouteEditMode: (mode: boolean) => void;
 
   // Bulk actions
   cancelDrawing: () => void;
@@ -217,6 +219,8 @@ export const useUIStore = create<UIStore>()(
   setExpandedWaypointId: (id) => set({ expandedWaypointId: id }),
   elevationChartRouteId: null,
   setElevationChartRouteId: (id) => set({ elevationChartRouteId: id }),
+  routeEditMode: false,
+  setRouteEditMode: (mode) => set({ routeEditMode: mode }),
 
   // Bulk actions
   cancelDrawing: () =>
@@ -224,11 +228,13 @@ export const useUIStore = create<UIStore>()(
       routeDrawMode: null,
       activeDrawingWaypoints: [],
       pathDragEnabled: false,
+      routeEditMode: false,
     }),
   resetDrawingState: () =>
     set({
       routeDrawMode: null,
       activeDrawingWaypoints: [],
       pathDragEnabled: false,
+      routeEditMode: false,
     }),
 }), { name: "UIStore" }));

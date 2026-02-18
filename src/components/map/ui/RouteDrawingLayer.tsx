@@ -23,6 +23,7 @@ interface RouteDrawingLayerProps {
   onWaypointDelete?: (index: number) => void;
   onRouteClick?: (routeId: string) => void;
   pathDragEnabled?: boolean;
+  routeEditMode?: boolean;
 }
 
 function createWaypointMarkerEl(
@@ -563,6 +564,7 @@ export function RouteDrawingLayer({
   onWaypointDelete,
   onRouteClick,
   pathDragEnabled,
+  routeEditMode,
 }: RouteDrawingLayerProps) {
   const savedMarkersRef = useRef<maplibregl.Marker[]>([]);
   const savedLayerIdsRef = useRef<string[]>([]);
@@ -651,6 +653,7 @@ export function RouteDrawingLayer({
         if (route.waypoints.length === 0) return;
 
         const isSelected = route.id === selectedRouteId;
+        const isEditable = isSelected && !!routeEditMode;
         const shape = route.shapeType || "line";
 
         const rawCoords: [number, number][] = route.waypoints.map((wp) => [
@@ -822,7 +825,7 @@ export function RouteDrawingLayer({
         // Waypoint markers
         route.waypoints.forEach((wp, i) => {
           const el = createWaypointMarkerEl(i, route.color, isSelected);
-          if (isSelected) {
+          if (isEditable) {
             el.style.cursor = "grab";
             addDeleteButton(el, () => {
               onWaypointDelete?.(i);
@@ -832,12 +835,12 @@ export function RouteDrawingLayer({
           const marker = new maplibregl.Marker({
             element: el,
             anchor: "bottom",
-            draggable: isSelected,
+            draggable: isEditable,
           })
             .setLngLat([wp.longitude, wp.latitude])
             .addTo(map);
 
-          if (isSelected) {
+          if (isEditable) {
             marker.on("dragstart", () => {
               el.style.cursor = "grabbing";
             });
@@ -882,8 +885,8 @@ export function RouteDrawingLayer({
           markers.push(marker);
         });
 
-        // Midpoint insertion markers (only for selected route)
-        if (isSelected) {
+        // Midpoint insertion markers (only when editing)
+        if (isEditable) {
           addMidpointMarkers(
             map,
             route.waypoints,
@@ -921,6 +924,7 @@ export function RouteDrawingLayer({
     mapRef,
     routes,
     selectedRouteId,
+    routeEditMode,
     cleanupSaved,
     onWaypointMove,
     onWaypointInsert,

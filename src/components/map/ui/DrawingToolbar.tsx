@@ -12,6 +12,8 @@ interface DrawingToolbarProps {
   waypointCount: number;
   drawingPhase?: string;
   canFinish?: boolean;
+  pathDragEnabled?: boolean;
+  onTogglePathDrag?: () => void;
 }
 
 const tools: { id: Exclude<DrawingTool, null>; icon: typeof MapPin; tip: string }[] = [

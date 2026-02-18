@@ -133,6 +133,25 @@ function generateCircleWaypointsFromCenterEdge(
   return waypoints;
 }
 
+// Distance from point (px,py) to line segment (ax,ay)-(bx,by) in lat/lng space
+function pointToSegmentDist(
+  px: number, py: number,
+  ax: number, ay: number,
+  bx: number, by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (dx === 0 && dy === 0) {
+    // Segment is a point
+    return Math.hypot(px - ax, py - ay);
+  }
+  // Project point onto segment, clamped to [0,1]
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  const projX = ax + t * dx;
+  const projY = ay + t * dy;
+  return Math.hypot(px - projX, py - projY);
+}
+
 const getStatusColor = (status: string) => {
   switch (status) {
     case "flying":
@@ -228,6 +247,7 @@ export default function MissionsPage() {
   const addRoute = useRouteStore((s) => s.addRoute);
   const updateRoute = useRouteStore((s) => s.updateRoute);
   const deleteRoute = useRouteStore((s) => s.deleteRoute);
+  const addWaypointToRoute = useRouteStore((s) => s.addWaypointToRoute);
   const updateWaypointInRoute = useRouteStore((s) => s.updateWaypointInRoute);
   const deleteWaypointFromRoute = useRouteStore(
     (s) => s.deleteWaypointFromRoute,
@@ -282,6 +302,8 @@ export default function MissionsPage() {
   const setExpandedWaypointId = useUIStore((s) => s.setExpandedWaypointId);
   const elevationChartRouteId = useUIStore((s) => s.elevationChartRouteId);
   const setElevationChartRouteId = useUIStore((s) => s.setElevationChartRouteId);
+  const routeEditMode = useUIStore((s) => s.routeEditMode);
+  const setRouteEditMode = useUIStore((s) => s.setRouteEditMode);
   const cancelDrawing = useUIStore((s) => s.cancelDrawing);
 
   // Pick up drone selected from another page (e.g. fleet "View on Map")
@@ -293,6 +315,15 @@ export default function MissionsPage() {
       selectDroneInStore(null);
     }
   }, [storeSelectedDroneId, selectDroneInStore, setSelectedDroneId, setSidebarTab, setSidebarCollapsed]);
+
+  // Track selected tool during route edit mode
+  const [editTool, setEditTool] = useState<DrawingTool>(null);
+  useEffect(() => {
+    if (!routeEditMode) setEditTool(null);
+  }, [routeEditMode]);
+
+  // Guard: skip map click after a marker drag
+  const justDraggedRef = useRef(false);
 
   const stationDrag = useDraggable();
   const droneDrag = useDraggable();
@@ -352,7 +383,47 @@ export default function MissionsPage() {
   // Route map click handler — tool-specific behavior
   const handleRouteMapClick = useCallback(
     (lat: number, lng: number) => {
+      // Skip if a marker was just dragged (prevents adding waypoint after drag)
+      if (justDraggedRef.current) return;
       const wpId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+
+      // Edit mode: insert waypoint at nearest segment of existing route
+      if (routeEditMode && selectedRouteId && editTool) {
+        const route = routes.find((r) => r.id === selectedRouteId);
+        if (!route) return;
+        const newWp: RouteWaypoint = {
+          id: wpId,
+          latitude: lat,
+          longitude: lng,
+          altitude: 50,
+          speed: 10,
+        };
+        const wps = route.waypoints;
+        if (wps.length < 2) {
+          // 0 or 1 waypoints — just append
+          addWaypointToRoute(selectedRouteId, newWp);
+        } else {
+          // Find nearest segment to insert into
+          let bestIdx = wps.length - 1; // default: after last
+          let bestDist = Infinity;
+          for (let i = 0; i < wps.length - 1; i++) {
+            const d = pointToSegmentDist(
+              lat, lng,
+              wps[i].latitude, wps[i].longitude,
+              wps[i + 1].latitude, wps[i + 1].longitude,
+            );
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i + 1; // insert after wps[i]
+            }
+          }
+          insertWaypointInRoute(selectedRouteId, bestIdx, newWp);
+        }
+        getElevation(lat, lng).then((elevation) => {
+          updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+        });
+        return;
+      }
 
       setActiveDrawingWaypoints((prev) => {
         // Circle tool: max 2 waypoints (center + edge)
@@ -374,7 +445,7 @@ export default function MissionsPage() {
         );
       });
     },
-    [routeDrawMode],
+    [routeDrawMode, routeEditMode, editTool, selectedRouteId, routes, addWaypointToRoute, insertWaypointInRoute, updateWaypointInRoute],
   );
 
   // Handle tool change from toolbar — clear waypoints when switching
@@ -439,6 +510,10 @@ export default function MissionsPage() {
   // Active drawing OR selected route: move waypoint by drag
   const handleWaypointMove = useCallback(
     (index: number, lat: number, lng: number) => {
+      // Flag to prevent map click from adding a waypoint after drag
+      justDraggedRef.current = true;
+      setTimeout(() => { justDraggedRef.current = false; }, 400);
+
       if (routeDrawMode) {
         setActiveDrawingWaypoints((prev) => {
           if (index < 0 || index >= prev.length) return prev;
@@ -476,6 +551,10 @@ export default function MissionsPage() {
   // Active drawing OR selected route: insert waypoint between two
   const handleWaypointInsert = useCallback(
     (afterIndex: number, lat: number, lng: number) => {
+      // Flag to prevent map click from adding a waypoint after midpoint drag
+      justDraggedRef.current = true;
+      setTimeout(() => { justDraggedRef.current = false; }, 400);
+
       const wpId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const newWp: RouteWaypoint = {
         id: wpId,
@@ -851,6 +930,8 @@ export default function MissionsPage() {
         onWaypointInsert={handleWaypointInsert}
         onWaypointDelete={handleWaypointDelete}
         pathDragEnabled={pathDragEnabled}
+        routeEditMode={routeEditMode && !!editTool}
+        routeEditing={routeEditMode}
         editingStationId={editingStationId}
         onStationDrag={(stationId, lat, lng) => {
           updateStation(stationId, {
@@ -892,6 +973,17 @@ export default function MissionsPage() {
           canFinish={canFinishDrawing}
           pathDragEnabled={pathDragEnabled}
           onTogglePathDrag={() => setPathDragEnabled((prev) => !prev)}
+        />
+      )}
+      {/* Edit mode toolbar (when editing existing route) */}
+      {routeEditMode && !routeDrawMode && selectedRoute && (
+        <DrawingToolbar
+          activeTool={editTool}
+          onToolChange={(tool) => setEditTool(tool === editTool ? null : tool)}
+          onFinishDrawing={() => setRouteEditMode(false)}
+          onCancelDrawing={() => setRouteEditMode(false)}
+          waypointCount={selectedRoute.waypoints.length}
+          canFinish={true}
         />
       )}
 
@@ -1502,11 +1594,15 @@ export default function MissionsPage() {
 
                           {/* ── Parent Header ── */}
                           <div
-                            onClick={() =>
-                              setSelectedRouteId(
-                                isRouteSelected ? null : route.id,
-                              )
-                            }
+                            onClick={() => {
+                              if (isRouteSelected) {
+                                setSelectedRouteId(null);
+                                setRouteEditMode(false);
+                              } else {
+                                setSelectedRouteId(route.id);
+                                setRouteEditMode(false);
+                              }
+                            }}
                             className="flex items-center gap-3 pl-4 pr-3 py-3 cursor-pointer select-none"
                           >
                             {/* Route color orb */}
@@ -1522,9 +1618,21 @@ export default function MissionsPage() {
 
                             {/* Route info */}
                             <div className="flex-1 min-w-0">
-                              <div className="text-[13px] font-bold text-foreground truncate">
-                                {route.name}
-                              </div>
+                              {routeEditMode && selectedRouteId === route.id ? (
+                                <input
+                                  type="text"
+                                  value={route.name}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) =>
+                                    updateRoute(route.id, { name: e.target.value })
+                                  }
+                                  className="text-[13px] font-bold text-foreground bg-white/[0.08] border border-white/[0.12] rounded-md px-1.5 py-0.5 w-full outline-none focus:border-primary/50 focus:bg-white/[0.12] transition-all"
+                                />
+                              ) : (
+                                <div className="text-[13px] font-bold text-foreground truncate">
+                                  {route.name}
+                                </div>
+                              )}
                               <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                                 <span
                                   className="px-1.5 py-px rounded text-[9px] font-semibold"
@@ -1549,6 +1657,32 @@ export default function MissionsPage() {
                                 )}
                               </div>
                             </div>
+
+                            {/* Edit route (add waypoints) */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (routeEditMode && selectedRouteId === route.id) {
+                                  setRouteEditMode(false);
+                                } else {
+                                  // Cancel any active drawing first
+                                  setRouteDrawMode(null);
+                                  setActiveDrawingWaypoints([]);
+                                  setPathDragEnabled(false);
+                                  // Enter edit mode for this route
+                                  setSelectedRouteId(route.id);
+                                  setRouteEditMode(true);
+                                }
+                              }}
+                              className={`p-1.5 rounded-lg transition-all flex-shrink-0 ${
+                                routeEditMode && selectedRouteId === route.id
+                                  ? "bg-green-500/25 text-green-400 shadow-[0_0_8px_rgba(34,197,94,0.3)]"
+                                  : "bg-white/[0.06] hover:bg-green-500/20 text-green-400/60 hover:text-green-400 hover:shadow-[0_0_6px_rgba(34,197,94,0.2)]"
+                              }`}
+                              title={routeEditMode && selectedRouteId === route.id ? "Stop editing" : "Edit route"}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
 
                             {/* Elevation chart */}
                             <button
