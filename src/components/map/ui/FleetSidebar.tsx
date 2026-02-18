@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useDroneStore, Drone, DroneStatus } from "@/context/droneStore";
+import { useDroneStore, Drone, DroneStatus, MissionStatus } from "@/context/droneStore";
 import {
   Battery,
   Signal,
@@ -10,10 +10,9 @@ import {
   ChevronLeft,
   Radio,
   Target,
-  Eye,
-  EyeOff,
+  Play,
+  Square,
   RotateCcw,
-  Home,
 } from "lucide-react";
 import { StationSelectPopup } from "./StationSelectPopup";
 import { useMapStore } from "@/context/mapStore";
@@ -70,14 +69,16 @@ function DroneCard({
   drone,
   isSelected,
   onSelect,
-  onToggleTracking,
-  onReturnToHome,
+  onStart,
+  onStop,
+  onReset,
 }: {
   drone: Drone;
   isSelected: boolean;
   onSelect: () => void;
-  onToggleTracking: () => void;
-  onReturnToHome: () => void;
+  onStart: () => void;
+  onStop: () => void;
+  onReset: () => void;
 }) {
   const config = statusConfig[drone.status];
   const { telemetry } = drone;
@@ -193,35 +194,33 @@ function DroneCard({
 
       {/* Action buttons - visible on selection */}
       {isSelected && (
-        <div className="flex gap-1.5 mt-2 pt-2 border-t border-border/50">
+        <div className="flex gap-0.5 mt-2 pt-1.5 border-t border-border/50">
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleTracking();
-            }}
-            className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs rounded transition-colors ${
-              drone.isTracking
-                ? "bg-primary text-primary-foreground"
-                : "bg-secondary hover:bg-secondary/80 text-muted-foreground"
-            }`}
-            title={drone.isTracking ? "Stop tracking" : "Track drone"}
+            onClick={(e) => { e.stopPropagation(); onStart(); }}
+            disabled={drone.isTracking}
+            className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md transition-all bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
+            title="Start"
           >
-            {drone.isTracking ? (
-              <Eye className="w-3 h-3" />
-            ) : (
-              <EyeOff className="w-3 h-3" />
-            )}
-            {drone.isTracking ? "Tracking" : "Track"}
+            <Play className="w-2.5 h-2.5 fill-current" />
+            Start
           </button>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onReturnToHome();
-            }}
-            className="flex items-center justify-center px-2 py-1.5 text-xs rounded bg-secondary hover:bg-secondary/80 text-muted-foreground transition-colors"
-            title="Return to home"
+            onClick={(e) => { e.stopPropagation(); onStop(); }}
+            disabled={!drone.isTracking}
+            className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md transition-all bg-rose-500/15 text-rose-400 hover:bg-rose-500/30 border border-rose-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
+            title="Stop"
           >
-            <Home className="w-3 h-3" />
+            <Square className="w-2.5 h-2.5 fill-current" />
+            Stop
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onReset(); }}
+            disabled={drone.isTracking}
+            className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md transition-all bg-sky-500/15 text-sky-400 hover:bg-sky-500/30 border border-sky-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
+            title="Reset to start"
+          >
+            <RotateCcw className="w-2.5 h-2.5" />
+            Reset
           </button>
         </div>
       )}
@@ -340,54 +339,38 @@ export function FleetSidebar({
                 drone={drone}
                 isSelected={selectedDroneId === drone.id}
                 onSelect={() => selectDrone(drone.id)}
-                onToggleTracking={() => toggleDroneTracking(drone.id)}
-                onReturnToHome={() => {
-                  if (["flying", "hovering", "returning"].includes(drone.status)) {
-                    const route = droneRoutes[drone.id];
-                    let startLat: number | undefined;
-                    let startLng: number | undefined;
-                    let startAlt: number | undefined;
+                onStart={() => {
+                  if (!drone.isTracking) toggleDroneTracking(drone.id);
+                }}
+                onStop={() => {
+                  if (drone.isTracking) {
+                    updateDrone(drone.id, { isTracking: false, status: "idle" as DroneStatus });
+                  }
+                }}
+                onReset={() => {
+                  // Find mission and reset drone to first waypoint
+                  const mission = drone.currentMissionId
+                    ? missions.find((m) => m.id === drone.currentMissionId)
+                    : [...missions].reverse().find((m) => m.droneId === drone.id);
 
-                    if (route) {
-                      const station = stations.find((s) => s.id === route.startStationId);
-                      if (station) {
-                        startLat = station.location.latitude;
-                        startLng = station.location.longitude;
-                        startAlt = station.location.height || 50;
-                      }
-                    }
-
-                    const mission = drone.currentMissionId
-                      ? missions.find((m) => m.id === drone.currentMissionId)
-                      : [...missions].reverse().find((m) => m.droneId === drone.id);
-
-                    if (startLat === undefined && mission && mission.waypoints.length > 0) {
-                      const wp = mission.waypoints[0];
-                      startLat = wp.latitude;
-                      startLng = wp.longitude;
-                      startAlt = wp.altitude;
-                    }
-
-                    if (startLat !== undefined && startLng !== undefined && mission) {
-                      updateDroneTelemetry(drone.id, {
-                        latitude: startLat,
-                        longitude: startLng,
-                        altitude: startAlt || 50,
-                        groundSpeed: 0,
-                        verticalSpeed: 0,
-                      });
-                      updateMission(mission.id, {
-                        currentWaypointIndex: 1,
-                        status: "active" as any,
-                      });
-                      updateDrone(drone.id, {
-                        status: "idle" as any,
-                        currentMissionId: mission.id,
-                        isTracking: false,
-                      });
-                    } else {
-                      updateDrone(drone.id, { status: "returning" as any, isTracking: false });
-                    }
+                  if (mission && mission.waypoints.length > 0) {
+                    const startWp = mission.waypoints[0];
+                    updateDroneTelemetry(drone.id, {
+                      latitude: startWp.latitude,
+                      longitude: startWp.longitude,
+                      altitude: startWp.altitude,
+                      groundSpeed: 0,
+                      verticalSpeed: 0,
+                    });
+                    updateMission(mission.id, {
+                      currentWaypointIndex: mission.waypoints.length > 1 ? 1 : 0,
+                      status: "active" as MissionStatus,
+                    });
+                    updateDrone(drone.id, {
+                      status: "idle" as DroneStatus,
+                      currentMissionId: mission.id,
+                      isTracking: false,
+                    });
                   }
                 }}
               />

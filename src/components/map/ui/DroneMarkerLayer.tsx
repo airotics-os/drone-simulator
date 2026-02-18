@@ -165,6 +165,7 @@ export function DroneMarkerLayer() {
     let lastCameraUpdate = 0;
     let prevLat = 0;
     let prevLng = 0;
+    let wasTracking = false;
 
     const unsub = useDroneStore.subscribe((state) => {
       const map = mainMapRef.current;
@@ -175,21 +176,15 @@ export function DroneMarkerLayer() {
       markerRef.current.setLngLat(lngLat);
       updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
 
-      // Pan + zoom map to follow drone when tracking (throttle 250ms)
       if (drone.isTracking && map) {
+        if (!wasTracking) wasTracking = true;
+
+        // Throttle follow camera (250ms)
         const now = Date.now();
         if (now - lastCameraUpdate < 250) return;
         lastCameraUpdate = now;
 
-        const { altitude, groundSpeed } = drone.telemetry;
-
-        // Dynamic zoom: closer when slow/low, further when fast/high
-        const altFactor = Math.min(1, Math.max(0, altitude / 60));
-        const speedFactor = Math.min(1, Math.max(0, groundSpeed / 25));
-        const combinedFactor = altFactor * 0.6 + speedFactor * 0.4;
-        const zoom = 18 - 4 * combinedFactor; // 18 near ground/slow → 14 at cruise/fast
-
-        // Compute bearing from previous position for map rotation
+        // Compute bearing from previous position
         const dLat = drone.telemetry.latitude - prevLat;
         const dLng = drone.telemetry.longitude - prevLng;
         const hasMoved = Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
@@ -203,28 +198,24 @@ export function DroneMarkerLayer() {
         prevLat = drone.telemetry.latitude;
         prevLng = drone.telemetry.longitude;
 
-        // Pitch: tilt more when cruising for 3D feel
-        const pitch = 30 + 30 * combinedFactor; // 30° low/slow → 60° high/fast
-
         map.easeTo({
           center: lngLat,
-          zoom,
+          zoom: 16,
           bearing,
-          pitch,
+          pitch: 50,
           duration: 400,
-          easing: (t: number) => t * (2 - t), // ease-out for smooth deceleration
+          easing: (t: number) => t * (2 - t),
         });
-      } else if (prevLat !== 0 || prevLng !== 0) {
-        // Tracking stopped — reset map orientation
+      } else if (wasTracking) {
+        wasTracking = false;
         prevLat = 0;
         prevLng = 0;
-        map?.easeTo({ bearing: 0, pitch: 0, duration: 600 });
+        map?.easeTo({ center: lngLat, zoom: 14, bearing: 0, pitch: 0, duration: 600 });
       }
     });
 
     return () => {
       unsub();
-      // Reset map orientation on cleanup
       const map = mainMapRef.current;
       if (map) {
         map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
