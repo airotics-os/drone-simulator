@@ -29,6 +29,7 @@ import {
   Cpu,
   Radar,
   Drone as DroneIcon,
+  PlaneTakeoff,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -2020,9 +2021,23 @@ export default function MissionsPage() {
 
                                             {/* Info */}
                                             <div className="flex-1 min-w-0">
-                                              <div className="text-[10px] font-semibold text-foreground/90 truncate">
-                                                {wp.name ||
-                                                  `Waypoint ${idx + 1}`}
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="text-[10px] font-semibold text-foreground/90 truncate">
+                                                  {wp.name ||
+                                                    `Waypoint ${idx + 1}`}
+                                                </span>
+                                                {idx === 0 && (
+                                                  <span
+                                                    className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0"
+                                                    style={{
+                                                      backgroundColor: route.color + "20",
+                                                      color: route.color,
+                                                    }}
+                                                  >
+                                                    <PlaneTakeoff className="w-2.5 h-2.5" />
+                                                    Takeoff
+                                                  </span>
+                                                )}
                                               </div>
                                               <div className="text-[8px] text-muted-foreground/60 font-mono">
                                                 {wp.latitude.toFixed(5)},{" "}
