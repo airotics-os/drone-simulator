@@ -293,6 +293,10 @@ export default function StationMap({
   const droneMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const [activeBasemap, setActiveBasemap] = useState("dark-matter");
 
+  // Keep fresh ref so dragend closures always call the latest callback
+  const onStationDragRef = useRef(onStationDrag);
+  onStationDragRef.current = onStationDrag;
+
   const handleBasemapChange = useCallback((basemapId: string) => {
     const style = mapLibreStyles.find((s) => s.id === basemapId);
     if (style && mapRef.current) {
@@ -423,7 +427,7 @@ export default function StationMap({
 
         marker.on("dragend", () => {
           const lngLat = marker!.getLngLat();
-          onStationDrag?.(station.id, lngLat.lat, lngLat.lng);
+          onStationDragRef.current?.(station.id, lngLat.lat, lngLat.lng);
         });
 
         el.addEventListener("click", (e) => {
@@ -434,7 +438,7 @@ export default function StationMap({
         markersRef.current.set(station.id, marker);
       }
     });
-  }, [stations, selectedStationId, editingStationId, onStationClick, onStationDrag]);
+  }, [stations, selectedStationId, editingStationId, onStationClick]);
 
   // Sync drone markers
   useEffect(() => {
