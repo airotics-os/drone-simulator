@@ -406,7 +406,7 @@ export default function MissionsPage() {
           addWaypointToRoute(selectedRouteId, newWp);
         } else {
           // Find nearest segment to insert into
-          let bestIdx = wps.length - 1; // default: after last
+          let bestSeg = 0;
           let bestDist = Infinity;
           for (let i = 0; i < wps.length - 1; i++) {
             const d = pointToSegmentDist(
@@ -416,7 +416,21 @@ export default function MissionsPage() {
             );
             if (d < bestDist) {
               bestDist = d;
-              bestIdx = i + 1; // insert after wps[i]
+              bestSeg = i;
+            }
+          }
+          // Check if point projects beyond the ends of the route
+          let bestIdx = bestSeg + 1;
+          const lastSeg = wps.length - 2;
+          if (bestSeg === 0 || bestSeg === lastSeg) {
+            const ax = wps[bestSeg].latitude, ay = wps[bestSeg].longitude;
+            const bx = wps[bestSeg + 1].latitude, by = wps[bestSeg + 1].longitude;
+            const dx = bx - ax, dy = by - ay;
+            const lenSq = dx * dx + dy * dy;
+            if (lenSq > 0) {
+              const t = ((lat - ax) * dx + (lng - ay) * dy) / lenSq;
+              if (bestSeg === 0 && t < 0) bestIdx = 0;
+              if (bestSeg === lastSeg && t > 1) bestIdx = wps.length;
             }
           }
           insertWaypointInRoute(selectedRouteId, bestIdx, newWp);
