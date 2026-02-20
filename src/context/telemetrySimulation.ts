@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useDroneStore, Drone, DroneStatus, Mission } from "./droneStore";
+import { useRouteStore } from "./routeStore";
 import { computeLineCoords } from "@/lib/pathInterpolation";
+
+const BUILDING_CLEARANCE = 50; // metres above building rooftop — must match CesiumRouteLayer
 
 // Simulation parameters
 const SIMULATION_INTERVAL = 100; // ms
@@ -88,7 +91,7 @@ interface DensePath {
   cumDist: number[]; // cumulative distance at each coord index
   totalLength: number;
   waypointDistances: number[]; // distance along path for each original waypoint
-  originalWaypoints: { latitude: number; longitude: number; altitude: number }[];
+  originalWaypoints: { latitude: number; longitude: number; altitude: number; mslAltitude?: number }[];
 }
 
 const pathCache = new Map<string, DensePath>();
@@ -98,6 +101,16 @@ function buildDensePath(mission: Mission): DensePath {
   const wps = mission.waypoints;
   const rawCoords: [number, number][] = wps.map((wp) => [wp.longitude, wp.latitude]);
   const shapeType = mission.shapeType ?? "line";
+
+  // Look up matching flight route from routeStore for surfaceHeight data
+  const flightRoutes = useRouteStore.getState().routes;
+  const matchedRoute = flightRoutes.find((fr) => {
+    if (fr.waypoints.length !== wps.length) return false;
+    return fr.waypoints.every((frWp, i) =>
+      Math.abs(frWp.latitude - wps[i].latitude) < 0.001 &&
+      Math.abs(frWp.longitude - wps[i].longitude) < 0.001,
+    );
+  });
 
   // Densify using the same interpolation as the visual route
   const denseCoords = computeLineCoords(rawCoords, shapeType);
@@ -139,7 +152,21 @@ function buildDensePath(mission: Mission): DensePath {
     cumDist,
     totalLength,
     waypointDistances,
-    originalWaypoints: wps.map((wp) => ({ latitude: wp.latitude, longitude: wp.longitude, altitude: wp.altitude })),
+    originalWaypoints: wps.map((wp, i) => {
+      const routeWp = matchedRoute?.waypoints[i];
+      const surfaceH = routeWp?.surfaceHeight ?? 0;
+      const baseMsl = wp.mslAltitude ?? routeWp?.mslAltitude ?? wp.altitude;
+      // Ensure altitude clears building rooftops
+      const safeMsl = surfaceH > 0
+        ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
+        : baseMsl;
+      return {
+        latitude: wp.latitude,
+        longitude: wp.longitude,
+        altitude: wp.altitude,
+        mslAltitude: safeMsl,
+      };
+    }),
   };
 }
 
@@ -176,23 +203,32 @@ function positionAtDistance(
   return { lng, lat, heading };
 }
 
-/** Interpolate altitude between surrounding original waypoints based on distance */
-function altitudeAtDistance(path: DensePath, dist: number): number {
+/** Interpolate altitude between surrounding original waypoints based on distance.
+ *  Uses mslAltitude (building-aware MSL) when available, falls back to AGL altitude. */
+function altitudeAtDistance(path: DensePath, dist: number): { altitude: number; mslAltitude: number } {
   const wpDists = path.waypointDistances;
   const wps = path.originalWaypoints;
 
-  if (wps.length === 0) return 50;
-  if (wps.length === 1) return wps[0].altitude;
+  if (wps.length === 0) return { altitude: 50, mslAltitude: 50 };
+  if (wps.length === 1) {
+    const alt = wps[0].altitude;
+    return { altitude: alt, mslAltitude: wps[0].mslAltitude ?? alt };
+  }
 
   // Find which two original waypoints we are between
   for (let i = 0; i < wpDists.length - 1; i++) {
     if (dist <= wpDists[i + 1]) {
       const segLen = wpDists[i + 1] - wpDists[i];
       const t = segLen > 0 ? (dist - wpDists[i]) / segLen : 0;
-      return wps[i].altitude + t * (wps[i + 1].altitude - wps[i].altitude);
+      const alt = wps[i].altitude + t * (wps[i + 1].altitude - wps[i].altitude);
+      const msl1 = wps[i].mslAltitude ?? wps[i].altitude;
+      const msl2 = wps[i + 1].mslAltitude ?? wps[i + 1].altitude;
+      const mslAlt = msl1 + t * (msl2 - msl1);
+      return { altitude: alt, mslAltitude: mslAlt };
     }
   }
-  return wps[wps.length - 1].altitude;
+  const lastAlt = wps[wps.length - 1].altitude;
+  return { altitude: lastAlt, mslAltitude: wps[wps.length - 1].mslAltitude ?? lastAlt };
 }
 
 function clearPathCacheForMission(missionId: string) {
@@ -201,6 +237,12 @@ function clearPathCacheForMission(missionId: string) {
 
 function clearDroneProgress(droneId: string) {
   dronePathProgress.delete(droneId);
+}
+
+/** Clear all cached paths and drone progress — call when missions are reassigned */
+export function clearAllPathCaches() {
+  pathCache.clear();
+  dronePathProgress.clear();
 }
 
 interface SimulationResult {
@@ -320,12 +362,17 @@ function simulateDrone(
         telemetry.heading = pos.heading;
         telemetry.yaw = pos.heading;
 
-        // Interpolate altitude between original waypoints
-        const targetAlt = altitudeAtDistance(densePath, progress);
-        const altDiff = targetAlt - telemetry.altitude;
-        telemetry.verticalSpeed =
-          Math.sign(altDiff) * Math.min(Math.abs(altDiff) * 0.5, 5);
-        telemetry.altitude += telemetry.verticalSpeed * adjustedDeltaTime;
+        // Interpolate altitude between original waypoints (MSL-aware)
+        const targetAlts = altitudeAtDistance(densePath, progress);
+        const prevMsl = telemetry.altitudeMSL;
+        telemetry.altitudeMSL = targetAlts.mslAltitude; // snap to building-safe MSL
+        telemetry.altitude = targetAlts.altitude; // keep AGL from waypoint data
+        telemetry.verticalSpeed = adjustedDeltaTime > 0
+          ? (telemetry.altitudeMSL - prevMsl) / adjustedDeltaTime
+          : 0;
+        telemetry.airSpeed = Math.sqrt(
+          telemetry.groundSpeed ** 2 + telemetry.verticalSpeed ** 2,
+        );
 
         // Check waypoint progression — fire reachedWaypoint when passing original waypoints
         const wpDist = densePath.waypointDistances[wpIndex];

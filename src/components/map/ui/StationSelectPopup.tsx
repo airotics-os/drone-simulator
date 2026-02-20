@@ -3,6 +3,7 @@ import { useState, useMemo } from "react";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore, Station } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
+import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { Building2, Route } from "lucide-react";
 
 interface StationSelectPopupProps {
@@ -145,6 +146,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     });
 
     // startMission positions drone at start waypoint and sets index to 1 (end station)
+    clearAllPathCaches(); // Invalidate stale path cache before new mission
     const allMissions = useDroneStore.getState().missions;
     const newMission = allMissions[allMissions.length - 1];
     if (newMission) {
@@ -153,6 +155,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   };
 
   const handleClear = () => {
+    clearAllPathCaches();
     const drone = drones.find((d) => d.id === droneId);
     if (drone?.currentMissionId) {
       abortMission(drone.currentMissionId);
@@ -175,17 +178,28 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       abortMission(drone.currentMissionId);
     }
 
-    // Convert RouteWaypoint[] → Waypoint[]
+    // Convert RouteWaypoint[] → Waypoint[] with building-safe MSL altitudes
+    const BUILDING_CLEARANCE = 50;
     const now = Date.now();
-    const waypoints = route.waypoints.map((wp, i) => ({
-      id: `wp-fr-${now}-${i}`,
-      latitude: wp.latitude,
-      longitude: wp.longitude,
-      altitude: wp.altitude,
-      speed: wp.speed,
-      holdTime: wp.holdTime,
-      action: (i === route.waypoints.length - 1 ? "hover" : "none") as "none" | "hover",
-    }));
+    const waypoints = route.waypoints.map((wp, i) => {
+      // Compute MSL altitude: explicit mslAltitude > (elevation + AGL altitude) > raw altitude
+      const baseMsl = wp.mslAltitude ?? ((wp.elevation ?? 0) + wp.altitude);
+      // Ensure altitude clears building rooftops if surfaceHeight is known
+      const surfaceH = wp.surfaceHeight ?? 0;
+      const safeMsl = surfaceH > 0
+        ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
+        : baseMsl;
+      return {
+        id: `wp-fr-${now}-${i}`,
+        latitude: wp.latitude,
+        longitude: wp.longitude,
+        altitude: wp.altitude,
+        mslAltitude: safeMsl,
+        speed: wp.speed,
+        holdTime: wp.holdTime,
+        action: (i === route.waypoints.length - 1 ? "hover" : "none") as "none" | "hover",
+      };
+    });
 
     // Create and start a mission
     addMission({
@@ -198,6 +212,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       shapeType: route.shapeType,
     });
 
+    clearAllPathCaches(); // Invalidate stale path cache before new mission
     const allMissions = useDroneStore.getState().missions;
     const newMission = allMissions[allMissions.length - 1];
     if (newMission) {

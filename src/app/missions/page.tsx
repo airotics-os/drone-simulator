@@ -55,6 +55,7 @@ import {
   type DrawingTool,
 } from "@/components/map/ui/DrawingToolbar";
 import { getElevation, getElevationBatch } from "@/lib/elevation";
+import { getSurfaceHeight, getSurfaceHeightBatch, destroyHiddenViewer } from "@/lib/buildingHeight";
 import { ElevationProfileChart } from "@/components/map/ui/ElevationProfileChart";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
@@ -318,6 +319,13 @@ export default function MissionsPage() {
     }
   }, [storeSelectedDroneId, selectDroneInStore, setSelectedDroneId, setSidebarTab, setSidebarCollapsed]);
 
+  // Cleanup hidden Cesium viewer on unmount
+  useEffect(() => {
+    return () => {
+      destroyHiddenViewer();
+    };
+  }, []);
+
   // Track selected tool during route edit mode
   const [editTool, setEditTool] = useState<DrawingTool>(null);
   useEffect(() => {
@@ -438,6 +446,9 @@ export default function MissionsPage() {
         getElevation(lat, lng).then((elevation) => {
           updateWaypointInRoute(selectedRouteId, wpId, { elevation });
         });
+        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
+          updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+        });
         return;
       }
 
@@ -458,6 +469,11 @@ export default function MissionsPage() {
       getElevation(lat, lng).then((elevation) => {
         setActiveDrawingWaypoints((prev) =>
           prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
+        );
+      });
+      getSurfaceHeight(lat, lng).then((surfaceHeight) => {
+        setActiveDrawingWaypoints((prev) =>
+          prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
         );
       });
     },
@@ -546,6 +562,14 @@ export default function MissionsPage() {
             return updated;
           });
         });
+        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
+          setActiveDrawingWaypoints((prev) => {
+            if (index < 0 || index >= prev.length) return prev;
+            const updated = [...prev];
+            updated[index] = { ...updated[index], surfaceHeight };
+            return updated;
+          });
+        });
       } else if (selectedRouteId) {
         const route = routes.find((r) => r.id === selectedRouteId);
         if (route && route.waypoints[index]) {
@@ -557,6 +581,9 @@ export default function MissionsPage() {
 
           getElevation(lat, lng).then((elevation) => {
             updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+          });
+          getSurfaceHeight(lat, lng).then((surfaceHeight) => {
+            updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
           });
         }
       }
@@ -592,11 +619,19 @@ export default function MissionsPage() {
             prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
           );
         });
+        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
+          setActiveDrawingWaypoints((prev) =>
+            prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
+          );
+        });
       } else if (selectedRouteId) {
         insertWaypointInRoute(selectedRouteId, afterIndex + 1, newWp);
 
         getElevation(lat, lng).then((elevation) => {
           updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+        });
+        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
+          updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
         });
       }
     },
@@ -651,6 +686,24 @@ export default function MissionsPage() {
       waypointsToSave = waypointsToSave.map((wp) =>
         elevationMap.has(wp.id)
           ? { ...wp, elevation: elevationMap.get(wp.id)! }
+          : wp,
+      );
+    }
+
+    // Batch-fetch surface heights for any waypoints missing it
+    const needsSurface = waypointsToSave.filter(
+      (wp) => wp.surfaceHeight === undefined,
+    );
+    if (needsSurface.length > 0) {
+      const surfaceHeights = await getSurfaceHeightBatch(
+        needsSurface.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
+      );
+      const surfaceMap = new Map(
+        needsSurface.map((wp, i) => [wp.id, surfaceHeights[i]]),
+      );
+      waypointsToSave = waypointsToSave.map((wp) =>
+        surfaceMap.has(wp.id)
+          ? { ...wp, surfaceHeight: surfaceMap.get(wp.id)! }
           : wp,
       );
     }

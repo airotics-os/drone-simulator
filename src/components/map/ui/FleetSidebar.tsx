@@ -163,6 +163,11 @@ function DroneCard({
           <span className="font-mono text-foreground">
             {telemetry.altitude.toFixed(0)}m
           </span>
+          {telemetry.altitudeMSL > 0 && (
+            <span className="font-mono text-sky-400 text-[10px]">
+              MSL:{telemetry.altitudeMSL.toFixed(0)}m
+            </span>
+          )}
         </div>
 
         {/* Speed */}

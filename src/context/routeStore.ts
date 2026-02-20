@@ -10,6 +10,7 @@ export interface RouteWaypoint {
   longitude: number;
   altitude: number;
   elevation?: number;
+  surfaceHeight?: number;
   relAltitude?: number;
   aglAltitude?: number;
   mslAltitude?: number;

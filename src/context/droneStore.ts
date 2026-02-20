@@ -73,6 +73,7 @@ export interface Waypoint {
   latitude: number;
   longitude: number;
   altitude: number;
+  mslAltitude?: number; // meters above sea level (building-aware)
   speed?: number;
   holdTime?: number; // seconds to hold at waypoint
   action?: "none" | "photo" | "video_start" | "video_stop" | "hover" | "land";
@@ -758,7 +759,7 @@ export const useDroneStore = create<DroneStore>()(
                       status: "flying" as DroneStatus,
                       currentMissionId: lastMission.id,
                       telemetry: startWp
-                        ? { ...d.telemetry, latitude: startWp.latitude, longitude: startWp.longitude, altitude: startWp.altitude, groundSpeed: 15, timestamp: Date.now() }
+                        ? { ...d.telemetry, latitude: startWp.latitude, longitude: startWp.longitude, altitude: startWp.altitude, altitudeMSL: startWp.mslAltitude ?? startWp.altitude, groundSpeed: 15, timestamp: Date.now() }
                         : { ...d.telemetry, groundSpeed: 15 },
                     }
                   : d,
@@ -823,6 +824,7 @@ export const useDroneStore = create<DroneStore>()(
                   ...d,
                   status: "flying" as DroneStatus,
                   currentMissionId: missionId,
+                  isTracking: true,
                   ...(startWp
                     ? {
                         telemetry: {
@@ -830,6 +832,7 @@ export const useDroneStore = create<DroneStore>()(
                           latitude: startWp.latitude,
                           longitude: startWp.longitude,
                           altitude: startWp.altitude,
+                          altitudeMSL: startWp.mslAltitude ?? startWp.altitude,
                           groundSpeed: 15,
                           timestamp: Date.now(),
                         },

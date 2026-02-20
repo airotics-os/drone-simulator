@@ -359,6 +359,12 @@ export function TelemetryHUD() {
                 {telemetry.position.alt}
               </span>
             </div>
+            <div className="flex justify-between whitespace-nowrap">
+              <span className="text-muted-foreground">MSL:</span>
+              <span className="text-sky-400 font-bold">
+                {telemetry.position.altMSL}
+              </span>
+            </div>
           </div>
         </div>
 
