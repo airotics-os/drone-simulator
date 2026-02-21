@@ -454,7 +454,7 @@ function addSurveyLayers(
       if (src) {
         src.setData({ type: "FeatureCollection", features: labelFeatures });
       }
-    });
+    }).catch(() => {});
   }
 }
 

@@ -52,7 +52,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
     elevTimerRef.current = setTimeout(() => {
       getElevation(lat, lng).then((elev) => {
         setState((prev) => ({ ...prev, pointerElevation: elev }));
-      });
+      }).catch(() => {});
     }, 300);
   }, []);
 

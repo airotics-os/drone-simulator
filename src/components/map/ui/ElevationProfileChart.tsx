@@ -182,6 +182,10 @@ export function ElevationProfileChart({
       const elevStore = useElevationStore.getState();
       elevStore.clearTerrainProfile(route.id);
       elevStore.clearSurfaceProfile(route.id);
+      // Clear local state immediately so D3 doesn't render stale
+      // terrain/surface data with misaligned distances
+      setTerrainSamples(null);
+      setSurfaceSamples(null);
     }
   }, [wpFingerprint, route]);
 
@@ -228,13 +232,14 @@ export function ElevationProfileChart({
       return;
     }
 
-    // Check elevation store cache first
+    // Check elevation store cache first (validate length matches current sample points)
     const elevStore = useElevationStore.getState();
     const cached = elevStore.getTerrainProfile(route.id);
-    if (cached) {
+    if (cached && cached.length === samplePointsMemo.length) {
       setTerrainSamples(cached);
       return;
     }
+    if (cached) elevStore.clearTerrainProfile(route.id);
 
     let cancelled = false;
     getElevationBatch(samplePointsMemo.map((p) => ({ lat: p.lat, lng: p.lng }))).then(
@@ -247,7 +252,11 @@ export function ElevationProfileChart({
         setTerrainSamples(profile);
         useElevationStore.getState().setTerrainProfile(route.id, profile);
       },
-    );
+    ).catch((err) => {
+      if (!cancelled) {
+        console.warn("[ElevationProfileChart] Terrain profile fetch failed:", err);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -261,13 +270,14 @@ export function ElevationProfileChart({
       return;
     }
 
-    // Check cache first
+    // Check cache first (validate length matches current sample points)
     const elevStore = useElevationStore.getState();
     const cached = elevStore.getSurfaceProfile(route.id);
-    if (cached) {
+    if (cached && cached.length === samplePointsMemo.length) {
       setSurfaceSamples(cached);
       return;
     }
+    if (cached) elevStore.clearSurfaceProfile(route.id);
 
     let cancelled = false;
     getSurfaceHeightBatch(samplePointsMemo.map((p) => ({ lat: p.lat, lng: p.lng }))).then(
@@ -280,7 +290,11 @@ export function ElevationProfileChart({
         setSurfaceSamples(profile);
         useElevationStore.getState().setSurfaceProfile(route.id, profile);
       },
-    );
+    ).catch((err) => {
+      if (!cancelled) {
+        console.warn("[ElevationProfileChart] Surface profile fetch failed:", err);
+      }
+    });
     return () => {
       cancelled = true;
     };
