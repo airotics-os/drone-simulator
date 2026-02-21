@@ -326,6 +326,27 @@ export default function MissionsPage() {
     };
   }, []);
 
+  // Elevation error notifications
+  const [notifications, setNotifications] = useState<
+    { id: string; message: string; type: "error" | "warning" }[]
+  >([]);
+  const elevationErrorShown = useRef(false);
+
+  const addNotification = useCallback(
+    (message: string, type: "error" | "warning" = "warning") => {
+      const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+      setNotifications((prev) => [...prev, { id, message, type }]);
+      setTimeout(() => {
+        setNotifications((prev) => prev.filter((n) => n.id !== id));
+      }, 6000);
+    },
+    [],
+  );
+
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
   // Track selected tool during route edit mode
   const [editTool, setEditTool] = useState<DrawingTool>(null);
   useEffect(() => {
@@ -445,9 +466,19 @@ export default function MissionsPage() {
         }
         getElevation(lat, lng).then((elevation) => {
           updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
+          }
         });
         getSurfaceHeight(lat, lng).then((surfaceHeight) => {
           updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Building height data unavailable.", "warning");
+          }
         });
         return;
       }
@@ -470,14 +501,24 @@ export default function MissionsPage() {
         setActiveDrawingWaypoints((prev) =>
           prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
         );
+      }).catch(() => {
+        if (!elevationErrorShown.current) {
+          elevationErrorShown.current = true;
+          addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
+        }
       });
       getSurfaceHeight(lat, lng).then((surfaceHeight) => {
         setActiveDrawingWaypoints((prev) =>
           prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
         );
+      }).catch(() => {
+        if (!elevationErrorShown.current) {
+          elevationErrorShown.current = true;
+          addNotification("Building height data unavailable.", "warning");
+        }
       });
     },
-    [routeDrawMode, routeEditMode, editTool, selectedRouteId, routes, addWaypointToRoute, insertWaypointInRoute, updateWaypointInRoute],
+    [routeDrawMode, routeEditMode, editTool, selectedRouteId, routes, addWaypointToRoute, insertWaypointInRoute, updateWaypointInRoute, addNotification],
   );
 
   // Handle tool change from toolbar — clear waypoints when switching
@@ -561,6 +602,11 @@ export default function MissionsPage() {
             updated[index] = { ...updated[index], elevation };
             return updated;
           });
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
+          }
         });
         getSurfaceHeight(lat, lng).then((surfaceHeight) => {
           setActiveDrawingWaypoints((prev) => {
@@ -569,6 +615,11 @@ export default function MissionsPage() {
             updated[index] = { ...updated[index], surfaceHeight };
             return updated;
           });
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Building height data unavailable.", "warning");
+          }
         });
       } else if (selectedRouteId) {
         const route = routes.find((r) => r.id === selectedRouteId);
@@ -581,14 +632,24 @@ export default function MissionsPage() {
 
           getElevation(lat, lng).then((elevation) => {
             updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+          }).catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
+            }
           });
           getSurfaceHeight(lat, lng).then((surfaceHeight) => {
             updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+          }).catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification("Building height data unavailable.", "warning");
+            }
           });
         }
       }
     },
-    [routeDrawMode, selectedRouteId, routes, updateWaypointInRoute],
+    [routeDrawMode, selectedRouteId, routes, updateWaypointInRoute, addNotification],
   );
 
   // Active drawing OR selected route: insert waypoint between two
@@ -618,24 +679,44 @@ export default function MissionsPage() {
           setActiveDrawingWaypoints((prev) =>
             prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
           );
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
+          }
         });
         getSurfaceHeight(lat, lng).then((surfaceHeight) => {
           setActiveDrawingWaypoints((prev) =>
             prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
           );
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Building height data unavailable.", "warning");
+          }
         });
       } else if (selectedRouteId) {
         insertWaypointInRoute(selectedRouteId, afterIndex + 1, newWp);
 
         getElevation(lat, lng).then((elevation) => {
           updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
+          }
         });
         getSurfaceHeight(lat, lng).then((surfaceHeight) => {
           updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+        }).catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Building height data unavailable.", "warning");
+          }
         });
       }
     },
-    [routeDrawMode, selectedRouteId, insertWaypointInRoute, updateWaypointInRoute],
+    [routeDrawMode, selectedRouteId, insertWaypointInRoute, updateWaypointInRoute, addNotification],
   );
 
   // Active drawing OR selected route: delete wrong waypoint
@@ -677,17 +758,27 @@ export default function MissionsPage() {
       (wp) => wp.elevation === undefined,
     );
     if (needsElevation.length > 0) {
-      const elevations = await getElevationBatch(
-        needsElevation.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
-      );
-      const elevationMap = new Map(
-        needsElevation.map((wp, i) => [wp.id, elevations[i]]),
-      );
-      waypointsToSave = waypointsToSave.map((wp) =>
-        elevationMap.has(wp.id)
-          ? { ...wp, elevation: elevationMap.get(wp.id)! }
-          : wp,
-      );
+      try {
+        const elevations = await getElevationBatch(
+          needsElevation.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
+        );
+        const elevationMap = new Map(
+          needsElevation.map((wp, i) => [wp.id, elevations[i]]),
+        );
+        waypointsToSave = waypointsToSave.map((wp) =>
+          elevationMap.has(wp.id)
+            ? { ...wp, elevation: elevationMap.get(wp.id)! }
+            : wp,
+        );
+      } catch {
+        addNotification(
+          "Elevation data unavailable — check Cesium Ion token or network connection. Route saved with default elevation (0m).",
+          "warning",
+        );
+        waypointsToSave = waypointsToSave.map((wp) =>
+          wp.elevation === undefined ? { ...wp, elevation: 0 } : wp,
+        );
+      }
     }
 
     // Batch-fetch surface heights for any waypoints missing it
@@ -695,17 +786,27 @@ export default function MissionsPage() {
       (wp) => wp.surfaceHeight === undefined,
     );
     if (needsSurface.length > 0) {
-      const surfaceHeights = await getSurfaceHeightBatch(
-        needsSurface.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
-      );
-      const surfaceMap = new Map(
-        needsSurface.map((wp, i) => [wp.id, surfaceHeights[i]]),
-      );
-      waypointsToSave = waypointsToSave.map((wp) =>
-        surfaceMap.has(wp.id)
-          ? { ...wp, surfaceHeight: surfaceMap.get(wp.id)! }
-          : wp,
-      );
+      try {
+        const surfaceHeights = await getSurfaceHeightBatch(
+          needsSurface.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
+        );
+        const surfaceMap = new Map(
+          needsSurface.map((wp, i) => [wp.id, surfaceHeights[i]]),
+        );
+        waypointsToSave = waypointsToSave.map((wp) =>
+          surfaceMap.has(wp.id)
+            ? { ...wp, surfaceHeight: surfaceMap.get(wp.id)! }
+            : wp,
+        );
+      } catch {
+        addNotification(
+          "Building height data unavailable. Route saved without building clearance data.",
+          "warning",
+        );
+        waypointsToSave = waypointsToSave.map((wp) =>
+          wp.surfaceHeight === undefined ? { ...wp, surfaceHeight: 0 } : wp,
+        );
+      }
     }
 
     addRoute({
@@ -726,6 +827,7 @@ export default function MissionsPage() {
     canFinishDrawing,
     addRoute,
     cancelDrawing,
+    addNotification,
   ]);
 
   // Delete route
@@ -3095,6 +3197,33 @@ export default function MissionsPage() {
       {/* Elevation Profile Chart */}
       {elevationChartRouteId && (
         <ElevationProfileChart routeId={elevationChartRouteId} />
+      )}
+
+      {/* Notification toasts */}
+      {notifications.length > 0 && (
+        <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm">
+          {notifications.map((n) => (
+            <div
+              key={n.id}
+              className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs shadow-lg backdrop-blur-sm animate-in slide-in-from-right fade-in duration-300 ${
+                n.type === "error"
+                  ? "bg-red-500/15 border-red-500/40 text-red-200"
+                  : "bg-amber-500/15 border-amber-500/40 text-amber-200"
+              }`}
+            >
+              <span className="mt-0.5 shrink-0">
+                {n.type === "error" ? "\u2718" : "\u26A0"}
+              </span>
+              <span className="flex-1">{n.message}</span>
+              <button
+                onClick={() => dismissNotification(n.id)}
+                className="shrink-0 mt-0.5 text-current opacity-60 hover:opacity-100 transition-opacity"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

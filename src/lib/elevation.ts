@@ -33,18 +33,13 @@ export async function getElevation(
   const cached = store.getCachedElevation(lat, lng);
   if (cached !== undefined) return cached;
 
-  try {
-    const provider = await getTerrainProvider();
-    const positions = [Cartographic.fromDegrees(lng, lat)];
-    const results = await sampleTerrainMostDetailed(provider, positions);
-    const elevation = results[0]?.height ?? 0;
-    // Store in cache
-    store.setCachedElevation(lat, lng, elevation);
-    return elevation;
-  } catch (err) {
-    console.warn("[elevation] Failed to fetch terrain elevation:", err);
-    return 0;
-  }
+  const provider = await getTerrainProvider();
+  const positions = [Cartographic.fromDegrees(lng, lat)];
+  const results = await sampleTerrainMostDetailed(provider, positions);
+  const elevation = results[0]?.height ?? 0;
+  // Store in cache
+  store.setCachedElevation(lat, lng, elevation);
+  return elevation;
 }
 
 export async function getElevationBatch(
@@ -76,33 +71,24 @@ export async function getElevationBatch(
   }
 
   // Fetch only uncached points
-  try {
-    const provider = await getTerrainProvider();
-    const positions = uncachedPoints.map((p) =>
-      Cartographic.fromDegrees(p.lng, p.lat),
-    );
-    const fetched = await sampleTerrainMostDetailed(provider, positions);
+  const provider = await getTerrainProvider();
+  const positions = uncachedPoints.map((p) =>
+    Cartographic.fromDegrees(p.lng, p.lat),
+  );
+  const fetched = await sampleTerrainMostDetailed(provider, positions);
 
-    // Merge results and cache new values
-    const newCacheEntries: Array<{ lat: number; lng: number; elevation: number }> = [];
-    for (let j = 0; j < uncachedIndices.length; j++) {
-      const elevation = fetched[j]?.height ?? 0;
-      results[uncachedIndices[j]] = elevation;
-      newCacheEntries.push({
-        lat: uncachedPoints[j].lat,
-        lng: uncachedPoints[j].lng,
-        elevation,
-      });
-    }
-    store.setCachedElevations(newCacheEntries);
-
-    return results as number[];
-  } catch (err) {
-    console.warn("[elevation] Batch fetch failed:", err);
-    // Fill uncached with 0
-    for (const idx of uncachedIndices) {
-      results[idx] = 0;
-    }
-    return results as number[];
+  // Merge results and cache new values
+  const newCacheEntries: Array<{ lat: number; lng: number; elevation: number }> = [];
+  for (let j = 0; j < uncachedIndices.length; j++) {
+    const elevation = fetched[j]?.height ?? 0;
+    results[uncachedIndices[j]] = elevation;
+    newCacheEntries.push({
+      lat: uncachedPoints[j].lat,
+      lng: uncachedPoints[j].lng,
+      elevation,
+    });
   }
+  store.setCachedElevations(newCacheEntries);
+
+  return results as number[];
 }

@@ -115,11 +115,16 @@ export async function getSurfaceHeight(
 
   const viewer = await getHiddenViewer();
   if (!viewer) {
-    // Fallback: use terrain elevation
-    const elevations = await getElevationBatch([{ lat, lng }]);
-    const height = elevations[0];
-    store.setCachedSurfaceHeight(lat, lng, height);
-    return height;
+    // Fallback: use terrain elevation (may throw if elevation also fails)
+    try {
+      const elevations = await getElevationBatch([{ lat, lng }]);
+      const height = elevations[0];
+      store.setCachedSurfaceHeight(lat, lng, height);
+      return height;
+    } catch {
+      store.setCachedSurfaceHeight(lat, lng, 0);
+      return 0;
+    }
   }
 
   try {
@@ -136,6 +141,7 @@ export async function getSurfaceHeight(
     return surfaceHeight;
   } catch (err) {
     console.warn("[buildingHeight] sampleHeight failed, falling back:", err);
+    // Fallback to terrain — if this also fails, let it throw
     const elevations = await getElevationBatch([{ lat, lng }]);
     const height = elevations[0];
     store.setCachedSurfaceHeight(lat, lng, height);
@@ -177,16 +183,21 @@ export async function getSurfaceHeightBatch(
 
   const viewer = await getHiddenViewer();
   if (!viewer) {
-    // Fallback: use terrain elevations
-    const elevations = await getElevationBatch(uncachedPoints);
-    const newEntries: Array<{ lat: number; lng: number; height: number }> = [];
-    for (let j = 0; j < uncachedIndices.length; j++) {
-      const height = elevations[j];
-      results[uncachedIndices[j]] = height;
-      newEntries.push({ lat: uncachedPoints[j].lat, lng: uncachedPoints[j].lng, height });
+    // Fallback: use terrain elevations (may throw if elevation also fails)
+    try {
+      const elevations = await getElevationBatch(uncachedPoints);
+      const newEntries: Array<{ lat: number; lng: number; height: number }> = [];
+      for (let j = 0; j < uncachedIndices.length; j++) {
+        const height = elevations[j];
+        results[uncachedIndices[j]] = height;
+        newEntries.push({ lat: uncachedPoints[j].lat, lng: uncachedPoints[j].lng, height });
+      }
+      store.setCachedSurfaceHeights(newEntries);
+      return results as number[];
+    } catch {
+      for (const idx of uncachedIndices) results[idx] = 0;
+      return results as number[];
     }
-    store.setCachedSurfaceHeights(newEntries);
-    return results as number[];
   }
 
   try {
@@ -234,7 +245,7 @@ export async function getSurfaceHeightBatch(
     return results as number[];
   } catch (err) {
     console.warn("[buildingHeight] Batch sampleHeight failed, falling back:", err);
-    // Fallback: use terrain elevations for remaining uncached
+    // Fallback to terrain — if this also fails, let it throw
     const elevations = await getElevationBatch(uncachedPoints);
     const newEntries: Array<{ lat: number; lng: number; height: number }> = [];
     for (let j = 0; j < uncachedIndices.length; j++) {
