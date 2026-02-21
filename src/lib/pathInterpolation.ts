@@ -84,16 +84,31 @@ export function computeLineCoords(
   shape?: string | null,
 ): [number, number][] {
   if (rawCoords.length < 2) return rawCoords;
-  if (shape === "circle" && rawCoords.length === 2) {
-    return generateCircleCoords(
-      rawCoords[0][0],
-      rawCoords[0][1],
-      rawCoords[1][0],
-      rawCoords[1][1],
-      48,
-    );
+  if (shape === "circle") {
+    if (rawCoords.length === 2) {
+      return generateCircleCoords(
+        rawCoords[0][0],
+        rawCoords[0][1],
+        rawCoords[1][0],
+        rawCoords[1][1],
+        48,
+      );
+    }
+    // Multi-point circle (e.g. 16 perimeter waypoints): close if not already closed
+    const first = rawCoords[0];
+    const last = rawCoords[rawCoords.length - 1];
+    if (Math.abs(first[0] - last[0]) > 0.00001 || Math.abs(first[1] - last[1]) > 0.00001) {
+      return [...rawCoords, rawCoords[0]];
+    }
+    return rawCoords;
   } else if (shape === "polygon") {
-    return [...rawCoords, rawCoords[0]];
+    // Close the polygon if not already closed
+    const first = rawCoords[0];
+    const last = rawCoords[rawCoords.length - 1];
+    if (Math.abs(first[0] - last[0]) > 0.00001 || Math.abs(first[1] - last[1]) > 0.00001) {
+      return [...rawCoords, rawCoords[0]];
+    }
+    return rawCoords;
   } else if (shape === "curve") {
     return interpolateCurve(rawCoords, 20);
   }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useMemo, useState, MutableRefObject } from "react";
+import { useEffect, useRef, useMemo, MutableRefObject } from "react";
 import {
   Viewer,
   Entity,
@@ -13,11 +13,14 @@ import {
   BoundingSphere,
   HeadingPitchRange,
   ConstantProperty,
+  PolygonHierarchy,
+  ColorMaterialProperty,
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore, Station } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
 import { setRouteAltitudes, clearRouteAltitudes } from "./routeAltitudeCache";
+import { computeLineCoords } from "@/lib/pathInterpolation";
 
 const COLOR_START = Color.fromCssColorString("#4ade80");
 const COLOR_END = Color.fromCssColorString("#f87171");
@@ -59,10 +62,59 @@ function haversineDistance(
 }
 
 interface RouteInfo {
-  coordinates: [number, number][]; // [lng, lat]
-  altitudes: number[]; // per-waypoint MSL altitude
+  coordinates: [number, number][]; // raw waypoints [lng, lat]
+  altitudes: number[]; // per-raw-waypoint MSL altitude
+  denseCoordinates: [number, number][]; // densified path [lng, lat]
+  denseAltitudes: number[]; // per-dense-point MSL altitude
   startLabel: string;
   endLabel: string;
+  shapeType?: string;
+  surveyBoundary?: [number, number][]; // original polygon boundary for survey visualization
+}
+
+/**
+ * Interpolate altitudes for densified coordinates based on shape type.
+ * For circle: uniform altitude from edge waypoint.
+ * For polygon: append first altitude to close the shape.
+ * For curve: linear interpolation between original waypoints per Catmull-Rom segment.
+ */
+function interpolateAltitudesForDense(
+  rawCoords: [number, number][],
+  rawAltitudes: number[],
+  denseCoords: [number, number][],
+  shapeType?: string | null,
+): number[] {
+  // No densification happened
+  if (denseCoords.length === rawCoords.length) return rawAltitudes;
+
+  if (shapeType === "circle") {
+    // Circle: all points at the edge waypoint's altitude (index 1)
+    const alt = rawAltitudes.length > 1 ? rawAltitudes[1] : rawAltitudes[0];
+    return denseCoords.map(() => alt);
+  }
+
+  if (shapeType === "polygon") {
+    // Polygon closes the shape by appending the first point
+    return [...rawAltitudes, rawAltitudes[0]];
+  }
+
+  if (shapeType === "curve") {
+    // Catmull-Rom uses 20 segments per pair (must match pathInterpolation.ts)
+    const segmentsPerPair = 20;
+    const result: number[] = [];
+    for (let i = 0; i < rawCoords.length - 1; i++) {
+      const alt1 = rawAltitudes[i];
+      const alt2 = rawAltitudes[i + 1];
+      for (let t = 0; t < segmentsPerPair; t++) {
+        const f = t / segmentsPerPair;
+        result.push(alt1 + (alt2 - alt1) * f);
+      }
+    }
+    result.push(rawAltitudes[rawAltitudes.length - 1]);
+    return result;
+  }
+
+  return rawAltitudes;
 }
 
 export function CesiumRouteLayer({
@@ -80,6 +132,16 @@ export function CesiumRouteLayer({
     if (!currentMissionId) return null;
     const mission = state.missions.find((m) => m.id === currentMissionId);
     return mission?.waypoints ?? null;
+  });
+  const missionShapeType = useDroneStore((state) => {
+    if (!currentMissionId) return undefined;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.shapeType;
+  });
+  const missionSurveyBoundary = useDroneStore((state) => {
+    if (!currentMissionId) return undefined;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.surveyBoundary;
   });
   const stations = useMapStore((state) => state.station);
   const flightRoutes = useRouteStore((state) => state.routes);
@@ -138,11 +200,22 @@ export function CesiumRouteLayer({
         return alt;
       });
 
+      // Determine shape type from mission or matched flight route
+      const shapeType = missionShapeType ?? matchedRoute?.shapeType;
+
+      // Densify coordinates based on shape type (circle -> 48pts, polygon -> closed, curve -> spline)
+      const denseCoords = computeLineCoords(coords, shapeType);
+      const denseAlts = interpolateAltitudesForDense(coords, altitudes, denseCoords, shapeType);
+
       routes[selectedDroneId] = {
         coordinates: coords,
         altitudes,
+        denseCoordinates: denseCoords,
+        denseAltitudes: denseAlts,
         startLabel: startStation?.name ?? "Start",
         endLabel: endStation?.name ?? "End",
+        shapeType,
+        surveyBoundary: missionSurveyBoundary,
       };
     } else {
       const explicitRoute = droneRoutes[selectedDroneId];
@@ -152,12 +225,16 @@ export function CesiumRouteLayer({
         );
         const end = stations.find((s) => s.id === explicitRoute.endStationId);
         if (start && end) {
+          const coords: [number, number][] = [
+            [start.location.longitude, start.location.latitude],
+            [end.location.longitude, end.location.latitude],
+          ];
+          const alts = [DEFAULT_FLIGHT_ALT, DEFAULT_FLIGHT_ALT];
           routes[selectedDroneId] = {
-            coordinates: [
-              [start.location.longitude, start.location.latitude],
-              [end.location.longitude, end.location.latitude],
-            ],
-            altitudes: [DEFAULT_FLIGHT_ALT, DEFAULT_FLIGHT_ALT],
+            coordinates: coords,
+            altitudes: alts,
+            denseCoordinates: coords,
+            denseAltitudes: alts,
             startLabel: start.name,
             endLabel: end.name,
           };
@@ -171,11 +248,13 @@ export function CesiumRouteLayer({
     selectedDroneId,
     currentMissionId,
     missionWaypoints,
+    missionShapeType,
+    missionSurveyBoundary,
     stations,
     flightRoutes,
   ]);
 
-  /* ── Helper: create all route entities from sky positions ── */
+  /* -- Helper: create all route entities from sky positions -- */
   function renderRouteEntities(
     viewer: Viewer,
     droneId: string,
@@ -183,7 +262,8 @@ export function CesiumRouteLayer({
     skyPositions: Cartesian3[],
   ): Entity[] {
     const entities: Entity[] = [];
-    const groundPositions = route.coordinates.map(([lng, lat]) =>
+    // Ground shadow follows the dense (densified) path
+    const groundPositions = route.denseCoordinates.map(([lng, lat]) =>
       Cartesian3.fromDegrees(lng, lat, 0),
     );
 
@@ -200,7 +280,7 @@ export function CesiumRouteLayer({
       }),
     );
 
-    // Vertical pillars at original waypoints
+    // Vertical pillars at original (raw) waypoints only
     route.coordinates.forEach(([lng, lat], i) => {
       const alt = route.altitudes[i] ?? DEFAULT_FLIGHT_ALT;
       entities.push(
@@ -275,9 +355,56 @@ export function CesiumRouteLayer({
       }),
     );
 
-    // Station markers
-    const startPos = groundPositions[0];
-    const endPos = groundPositions[groundPositions.length - 1];
+    // Survey boundary polygon (shows the original polygon area on the ground)
+    if (route.surveyBoundary && route.surveyBoundary.length >= 3) {
+      const boundaryPositions = route.surveyBoundary.map(([lng, lat]) =>
+        Cartesian3.fromDegrees(lng, lat),
+      );
+
+      // Translucent ground fill
+      entities.push(
+        viewer.entities.add({
+          id: `survey-boundary-fill-cesium-${droneId}`,
+          polygon: {
+            hierarchy: new PolygonHierarchy(boundaryPositions),
+            material: new ColorMaterialProperty(
+              Color.fromCssColorString("#7dd3fc").withAlpha(0.12),
+            ),
+            heightReference: HeightReference.CLAMP_TO_GROUND,
+          },
+        }),
+      );
+
+      // Dashed outline
+      const outlinePositions = [...boundaryPositions, boundaryPositions[0]];
+      entities.push(
+        viewer.entities.add({
+          id: `survey-boundary-outline-cesium-${droneId}`,
+          polyline: {
+            positions: outlinePositions,
+            width: 3,
+            material: new PolylineDashMaterialProperty({
+              color: Color.fromCssColorString("#38bdf8").withAlpha(0.6),
+              dashLength: 16.0,
+              dashPattern: 255,
+            }),
+            clampToGround: true,
+          },
+        }),
+      );
+    }
+
+    // Station markers at raw (original) waypoint positions
+    const startPos = Cartesian3.fromDegrees(
+      route.coordinates[0][0],
+      route.coordinates[0][1],
+      0,
+    );
+    const endPos = Cartesian3.fromDegrees(
+      route.coordinates[route.coordinates.length - 1][0],
+      route.coordinates[route.coordinates.length - 1][1],
+      0,
+    );
 
     entities.push(
       viewer.entities.add({
@@ -350,16 +477,16 @@ export function CesiumRouteLayer({
 
     const allPositions: Cartesian3[] = [];
 
-    // Phase 1: Render immediately using per-waypoint altitudes (already building-aware)
+    // Phase 1: Render immediately using dense (densified) coordinates and altitudes
     for (const [droneId, route] of entries) {
-      const skyPositions = route.coordinates.map(([lng, lat], i) => {
-        const alt = route.altitudes[i] ?? DEFAULT_FLIGHT_ALT;
+      const skyPositions = route.denseCoordinates.map(([lng, lat], i) => {
+        const alt = route.denseAltitudes[i] ?? DEFAULT_FLIGHT_ALT;
         return Cartesian3.fromDegrees(lng, lat, alt);
       });
       allPositions.push(...skyPositions);
 
-      // Share altitudes with CesiumDroneLayer via cache
-      setRouteAltitudes(droneId, route.coordinates, route.altitudes);
+      // Share dense altitudes with CesiumDroneLayer via cache
+      setRouteAltitudes(droneId, route.denseCoordinates, route.denseAltitudes);
 
       const entities = renderRouteEntities(viewer, droneId, route, skyPositions);
       entitiesRef.current.push(...entities);
@@ -374,8 +501,8 @@ export function CesiumRouteLayer({
       });
     }
 
-    // Phase 2: Async — sample building heights along route, find max,
-    // then raise the entire straight-line route to clear all buildings
+    // Phase 2: Async -- sample building heights along route, find max,
+    // then raise the entire route to clear all buildings
     if (viewer.scene.sampleHeightSupported) {
       (async () => {
         // Wait for tiles to load around the camera
@@ -384,13 +511,13 @@ export function CesiumRouteLayer({
         if (viewer.isDestroyed()) return;
 
         for (const [droneId, route] of entries) {
-          if (route.coordinates.length < 2) continue;
+          if (route.denseCoordinates.length < 2) continue;
 
-          // Sample points along every segment to find the tallest building
+          // Sample points along every segment of the dense path to find the tallest building
           const sampleLngLat: [number, number][] = [];
-          for (let i = 0; i < route.coordinates.length - 1; i++) {
-            const [lng1, lat1] = route.coordinates[i];
-            const [lng2, lat2] = route.coordinates[i + 1];
+          for (let i = 0; i < route.denseCoordinates.length - 1; i++) {
+            const [lng1, lat1] = route.denseCoordinates[i];
+            const [lng2, lat2] = route.denseCoordinates[i + 1];
             const dist = haversineDistance(lat1, lng1, lat2, lng2);
             const steps = Math.max(1, Math.ceil(dist / SEGMENT_SAMPLE_INTERVAL));
             for (let s = 0; s <= steps; s++) {
@@ -426,17 +553,17 @@ export function CesiumRouteLayer({
 
             const minSafeAlt = maxSurface + BUILDING_CLEARANCE;
 
-            // Raise every waypoint to at least minSafeAlt (straight line over all buildings)
-            const raisedAltitudes = route.altitudes.map((a) =>
+            // Raise every dense point to at least minSafeAlt
+            const raisedDenseAltitudes = route.denseAltitudes.map((a) =>
               Math.max(a, minSafeAlt),
             );
 
-            // Rebuild sky positions as a straight line at the raised altitudes
-            const newSkyPositions = route.coordinates.map(([lng, lat], i) =>
-              Cartesian3.fromDegrees(lng, lat, raisedAltitudes[i]),
+            // Rebuild sky positions using dense path at raised altitudes
+            const newSkyPositions = route.denseCoordinates.map(([lng, lat], i) =>
+              Cartesian3.fromDegrees(lng, lat, raisedDenseAltitudes[i]),
             );
 
-            // Replace pipe entities with raised straight-line positions
+            // Replace pipe entities with raised positions
             const pipeIds = [
               `route-outer-cesium-${droneId}`,
               `route-inner-cesium-${droneId}`,
@@ -503,10 +630,15 @@ export function CesiumRouteLayer({
               }),
             );
 
-            // Update shared altitude cache with raised values
-            setRouteAltitudes(droneId, route.coordinates, raisedAltitudes);
+            // Update shared altitude cache with raised dense values
+            setRouteAltitudes(droneId, route.denseCoordinates, raisedDenseAltitudes);
 
-            // Update pillar heights to match raised altitudes
+            // Raise raw altitudes for pillar updates
+            const raisedRawAltitudes = route.altitudes.map((a) =>
+              Math.max(a, minSafeAlt),
+            );
+
+            // Update pillar heights at raw waypoints
             route.coordinates.forEach(([lng, lat], i) => {
               const pillarId = `route-pillar-cesium-${droneId}-${i}`;
               const pillarEntity = viewer.entities.getById(pillarId);
@@ -514,7 +646,7 @@ export function CesiumRouteLayer({
                 (pillarEntity.polyline.positions as any) =
                   new ConstantProperty([
                     Cartesian3.fromDegrees(lng, lat, 0),
-                    Cartesian3.fromDegrees(lng, lat, raisedAltitudes[i]),
+                    Cartesian3.fromDegrees(lng, lat, raisedRawAltitudes[i]),
                   ]);
               }
             });

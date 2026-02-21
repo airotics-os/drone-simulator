@@ -578,21 +578,7 @@ export function RouteDrawingLayer({
 
           let lineCoords: [number, number][];
 
-          if (shape === "polygon") {
-            lineCoords = [...rawCoords, rawCoords[0]];
-          } else if (shape === "circle") {
-            lineCoords = generateCircleCoords(
-              rawCoords[0][0],
-              rawCoords[0][1],
-              rawCoords[1][0],
-              rawCoords[1][1],
-              48,
-            );
-          } else if (shape === "curve") {
-            lineCoords = interpolateCurve(rawCoords, 20);
-          } else {
-            lineCoords = rawCoords;
-          }
+          lineCoords = computeLineCoords(rawCoords, shape);
 
           map.addSource(lineSourceId, {
             type: "geojson",
@@ -636,16 +622,7 @@ export function RouteDrawingLayer({
           // Fill for closed shapes (polygon / circle)
           if (shape === "polygon" || shape === "circle") {
             const fillLayerId = `flt-route-fill-layer-${route.id}`;
-            const closedCoords =
-              shape === "circle"
-                ? generateCircleCoords(
-                    rawCoords[0][0],
-                    rawCoords[0][1],
-                    rawCoords[1][0],
-                    rawCoords[1][1],
-                    48,
-                  )
-                : [...rawCoords, rawCoords[0]];
+            const closedCoords = computeLineCoords(rawCoords, shape);
 
             map.addSource(fillSourceId, {
               type: "geojson",

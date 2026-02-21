@@ -4,6 +4,7 @@ import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore, Station } from "@/context/mapStore";
+import { computeLineCoords } from "@/lib/pathInterpolation";
 
 const COLOR_START = "#4ade80";
 const COLOR_END = "#f87171";
@@ -142,10 +143,12 @@ function createRouteEndpointEl(color: string, label: string): HTMLDivElement {
 }
 
 interface RouteInfo {
-  coordinates: [number, number][]; // all waypoints as [lng, lat]
+  coordinates: [number, number][]; // raw waypoints [lng, lat]
+  denseCoordinates: [number, number][]; // densified path [lng, lat]
   startLabel: string;
   endLabel: string;
   isFlightRoute: boolean;
+  surveyBoundary?: [number, number][]; // original polygon boundary for survey missions
 }
 
 export function RouteLayer() {
@@ -167,6 +170,16 @@ export function RouteLayer() {
     const mission = state.missions.find((m) => m.id === currentMissionId);
     return mission?.type ?? null;
   });
+  const missionShapeType = useDroneStore((state) => {
+    if (!currentMissionId) return undefined;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.shapeType;
+  });
+  const missionSurveyBoundary = useDroneStore((state) => {
+    if (!currentMissionId) return undefined;
+    const mission = state.missions.find((m) => m.id === currentMissionId);
+    return mission?.surveyBoundary;
+  });
   const stations = useMapStore((state) => state.station);
   const prevIds = useRef<string[]>([]);
   const markersRef = useRef<maplibregl.Marker[]>([]);
@@ -184,11 +197,16 @@ export function RouteLayer() {
       const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
       const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
 
+      // Densify coordinates based on shape type (circle, polygon, curve)
+      const denseCoords = computeLineCoords(coords, missionShapeType);
+
       routes[selectedDroneId] = {
         coordinates: coords,
+        denseCoordinates: denseCoords,
         startLabel: startStation?.name ?? "Start",
         endLabel: endStation?.name ?? "End",
         isFlightRoute: missionType === "custom",
+        surveyBoundary: missionSurveyBoundary,
       };
     } else {
       // Fallback: explicit drone route (2-point line)
@@ -197,11 +215,13 @@ export function RouteLayer() {
         const start = stations.find((s) => s.id === explicitRoute.startStationId);
         const end = stations.find((s) => s.id === explicitRoute.endStationId);
         if (start && end) {
+          const coords: [number, number][] = [
+            [start.location.longitude, start.location.latitude],
+            [end.location.longitude, end.location.latitude],
+          ];
           routes[selectedDroneId] = {
-            coordinates: [
-              [start.location.longitude, start.location.latitude],
-              [end.location.longitude, end.location.latitude],
-            ],
+            coordinates: coords,
+            denseCoordinates: coords,
             startLabel: start.name,
             endLabel: end.name,
             isFlightRoute: false,
@@ -211,7 +231,7 @@ export function RouteLayer() {
     }
 
     return routes;
-  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, missionType, stations]);
+  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, missionType, missionShapeType, missionSurveyBoundary, stations]);
 
   // Imperative cleanup helper — safe to call any time
   const animFrameRef = useRef<number | null>(null);
@@ -229,11 +249,14 @@ export function RouteLayer() {
         `route-inner-${id}`,
         `route-glow-${id}`,
         `route-flow-${id}`,
+        `survey-boundary-fill-${id}`,
+        `survey-boundary-line-${id}`,
       ];
       for (const l of layers) {
         try { map?.getLayer(l) && map.removeLayer(l); } catch {}
       }
       try { map?.getSource(`route-src-${id}`) && map.removeSource(`route-src-${id}`); } catch {}
+      try { map?.getSource(`survey-boundary-src-${id}`) && map.removeSource(`survey-boundary-src-${id}`); } catch {}
     }
     for (const m of markersRef.current) {
       try { m.remove(); } catch {}
@@ -258,7 +281,7 @@ export function RouteLayer() {
       const sourceId = `route-src-${droneId}`;
       currentIds.push(droneId);
 
-      // Route source
+      // Route source — use densified coordinates for proper shape rendering
       map.addSource(sourceId, {
         type: "geojson",
         data: {
@@ -266,7 +289,7 @@ export function RouteLayer() {
           properties: {},
           geometry: {
             type: "LineString",
-            coordinates: route.coordinates,
+            coordinates: route.denseCoordinates,
           },
         },
       });
@@ -327,7 +350,50 @@ export function RouteLayer() {
         },
       });
 
-      // Station markers at start and end
+      // Survey boundary polygon (shows the original polygon area)
+      if (route.surveyBoundary && route.surveyBoundary.length >= 3) {
+        const boundarySourceId = `survey-boundary-src-${droneId}`;
+        const closedRing = [...route.surveyBoundary, route.surveyBoundary[0]];
+
+        map.addSource(boundarySourceId, {
+          type: "geojson",
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "Polygon",
+              coordinates: [closedRing],
+            },
+          },
+        });
+
+        // Translucent fill
+        map.addLayer({
+          id: `survey-boundary-fill-${droneId}`,
+          type: "fill",
+          source: boundarySourceId,
+          paint: {
+            "fill-color": "#7dd3fc",
+            "fill-opacity": 0.10,
+          },
+        });
+
+        // Dashed outline
+        map.addLayer({
+          id: `survey-boundary-line-${droneId}`,
+          type: "line",
+          source: boundarySourceId,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": "#38bdf8",
+            "line-width": 2,
+            "line-opacity": 0.6,
+            "line-dasharray": [4, 3],
+          },
+        });
+      }
+
+      // Station markers at raw (original) waypoint start and end
       const startCoord = route.coordinates[0];
       const endCoord = route.coordinates[route.coordinates.length - 1];
 
@@ -349,11 +415,11 @@ export function RouteLayer() {
     prevIds.current = currentIds;
     markersRef.current = newMarkers;
 
-    // Zoom map to fit all route points
+    // Zoom map to fit all route points (use dense coords for accurate bounds)
     if (currentIds.length > 0) {
       const bounds = new maplibregl.LngLatBounds();
       for (const route of Object.values(effectiveRoutes)) {
-        for (const coord of route.coordinates) {
+        for (const coord of route.denseCoordinates) {
           bounds.extend(coord);
         }
       }

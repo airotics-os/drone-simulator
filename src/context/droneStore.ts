@@ -98,6 +98,7 @@ export interface Mission {
   type: "delivery" | "survey" | "inspection" | "patrol" | "custom";
   priority: "low" | "normal" | "high" | "urgent";
   shapeType?: "point" | "line" | "circle" | "polygon" | "curve";
+  surveyBoundary?: [number, number][]; // original polygon [lng,lat][] for survey visualization
 }
 
 // Drone structure

@@ -4,6 +4,7 @@ import { useDroneStore } from "@/context/droneStore";
 import { useMapStore, Station } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
+import { generateSurveyLines, generateLawnmowerPath, computeSurveySpacing } from "@/lib/survey";
 import { Building2, Route } from "lucide-react";
 
 interface StationSelectPopupProps {
@@ -67,8 +68,8 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     const drone = drones.find((d) => d.id === droneId);
     if (!drone?.currentMissionId) return "";
     const mission = missions.find((m) => m.id === drone.currentMissionId);
-    if (!mission || mission.type !== "custom") return "";
-    const match = flightRoutes.find((r) => r.name === mission.name);
+    if (!mission || (mission.type !== "custom" && mission.type !== "survey")) return "";
+    const match = flightRoutes.find((r) => r.name === mission.name || `Survey: ${r.name}` === mission.name);
     return match?.id ?? "";
   }, [droneId, drones, missions, flightRoutes]);
 
@@ -181,35 +182,76 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     // Convert RouteWaypoint[] → Waypoint[] with building-safe MSL altitudes
     const BUILDING_CLEARANCE = 50;
     const now = Date.now();
-    const waypoints = route.waypoints.map((wp, i) => {
-      // Compute MSL altitude: explicit mslAltitude > (elevation + AGL altitude) > raw altitude
-      const baseMsl = wp.mslAltitude ?? ((wp.elevation ?? 0) + wp.altitude);
-      // Ensure altitude clears building rooftops if surfaceHeight is known
-      const surfaceH = wp.surfaceHeight ?? 0;
-      const safeMsl = surfaceH > 0
-        ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
-        : baseMsl;
-      return {
+
+    // For polygon routes, generate a lawnmower survey path instead of flying the perimeter
+    const isPolygonSurvey = route.shapeType === "polygon" && route.waypoints.length >= 3;
+
+    let waypoints;
+    let missionName: string;
+    let missionType: "custom" | "survey";
+    let missionShapeType = route.shapeType;
+
+    if (isPolygonSurvey) {
+      // Use first waypoint as altitude/speed template
+      const templateWp = route.waypoints[0];
+      const templateMsl = templateWp.mslAltitude ?? ((templateWp.elevation ?? 0) + templateWp.altitude);
+
+      // Generate lawnmower path from polygon vertices
+      const polyCoords: [number, number][] = route.waypoints.map(wp => [wp.longitude, wp.latitude]);
+      const spacing = computeSurveySpacing(polyCoords);
+      const scanLines = generateSurveyLines(polyCoords, spacing);
+      const lawnmowerPath = generateLawnmowerPath(scanLines);
+
+      waypoints = lawnmowerPath.map(([lng, lat], i) => ({
         id: `wp-fr-${now}-${i}`,
-        latitude: wp.latitude,
-        longitude: wp.longitude,
-        altitude: wp.altitude,
-        mslAltitude: safeMsl,
-        speed: wp.speed,
-        holdTime: wp.holdTime,
-        action: (i === route.waypoints.length - 1 ? "hover" : "none") as "none" | "hover",
-      };
-    });
+        latitude: lat,
+        longitude: lng,
+        altitude: templateWp.altitude,
+        mslAltitude: templateMsl,
+        speed: templateWp.speed,
+        action: (i === lawnmowerPath.length - 1 ? "hover" : "none") as "none" | "hover",
+      }));
+
+      missionName = `Survey: ${route.name}`;
+      missionType = "survey";
+      missionShapeType = "line";
+    } else {
+      waypoints = route.waypoints.map((wp, i) => {
+        // Compute MSL altitude: explicit mslAltitude > (elevation + AGL altitude) > raw altitude
+        const baseMsl = wp.mslAltitude ?? ((wp.elevation ?? 0) + wp.altitude);
+        // Ensure altitude clears building rooftops if surfaceHeight is known
+        const surfaceH = wp.surfaceHeight ?? 0;
+        const safeMsl = surfaceH > 0
+          ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
+          : baseMsl;
+        return {
+          id: `wp-fr-${now}-${i}`,
+          latitude: wp.latitude,
+          longitude: wp.longitude,
+          altitude: wp.altitude,
+          mslAltitude: safeMsl,
+          speed: wp.speed,
+          holdTime: wp.holdTime,
+          action: (i === route.waypoints.length - 1 ? "hover" : "none") as "none" | "hover",
+        };
+      });
+
+      missionName = route.name;
+      missionType = "custom";
+    }
 
     // Create and start a mission
     addMission({
-      name: route.name,
+      name: missionName,
       description: `Flight route: ${route.name}`,
       status: "planned",
       waypoints,
-      type: "custom",
+      type: missionType,
       priority: "normal",
-      shapeType: route.shapeType,
+      shapeType: missionShapeType,
+      ...(isPolygonSurvey && {
+        surveyBoundary: route.waypoints.map(wp => [wp.longitude, wp.latitude] as [number, number]),
+      }),
     });
 
     clearAllPathCaches(); // Invalidate stale path cache before new mission
