@@ -28,6 +28,7 @@ import { checkCollisions } from "@/components/map/cesium/logic/collisionDetectio
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { cesiumBasemaps, CesiumBasemap } from "@/config/basemaps";
+import { useMapCenterStore } from "@/context/mapCenterStore";
 
 // Helper function to create imagery provider based on basemap config
 async function createImageryProvider(basemap: CesiumBasemap) {
@@ -53,6 +54,7 @@ async function createImageryProvider(basemap: CesiumBasemap) {
 export default function MainCesiumMap() {
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const { mainViewerRef, miniViewerRef } = useCesiumContext();
+  const setMapCenter = useMapCenterStore((s) => s.setCenter);
   const { selectedStationId, selectedWaypointsGroupId } = useSelectionStore();
   const [viewerReady, setViewerReady] = useState(false);
   const [activeBasemap, setActiveBasemap] = useState("osm");
@@ -294,6 +296,7 @@ export default function MainCesiumMap() {
             bearing,
             pitch,
           });
+          setMapCenter(lng, lat);
         }
       } catch {
         // Ignore errors during camera position update

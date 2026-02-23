@@ -8,10 +8,12 @@ import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { RouteLayer } from "@/components/map/ui/RouteLayer";
 import { DroneMarkerLayer } from "@/components/map/ui/DroneMarkerLayer";
 import { mapLibreStyles } from "@/config/basemaps";
+import { useMapCenterStore } from "@/context/mapCenterStore";
 
 export default function MainMapLibreMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const { mainMapRef } = useMapLibreContext();
+  const setMapCenter = useMapCenterStore((s) => s.setCenter);
   const [activeBasemap, setActiveBasemap] = useState("positron");
   const [mapReady, setMapReady] = useState(false);
   const [cameraPosition, setCameraPosition] = useState<{
@@ -56,6 +58,7 @@ export default function MainMapLibreMap() {
         bearing: map.getBearing(),
         pitch: map.getPitch(),
       });
+      setMapCenter(center.lng, center.lat);
     };
 
     map.on("moveend", updateCameraPosition);

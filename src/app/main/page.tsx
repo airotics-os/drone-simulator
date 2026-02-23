@@ -12,6 +12,7 @@ import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
 import { useTelemetrySimulation } from "@/context/telemetrySimulation";
 import { useDroneStore } from "@/context/droneStore";
+import { useWeather } from "@/hooks/useWeather";
 import {
   Clock,
   Wifi,
@@ -78,6 +79,8 @@ function SystemStatus() {
     ["flying", "hovering", "returning"].includes(d.status),
   ).length;
 
+  const { temperature, windSpeed, description, loading } = useWeather();
+
   return (
     <div className="flex items-center gap-2 text-xs whitespace-nowrap">
       {/* Connection status */}
@@ -100,16 +103,20 @@ function SystemStatus() {
         <span className="text-foreground">{activeDrones}</span>
       </div>
 
-      {/* Simulated weather */}
-      <div className="flex items-center gap-1.5">
+      {/* Wind speed */}
+      <div className="flex items-center gap-1.5" title={description ?? ""}>
         <Wind className="w-3.5 h-3.5 text-muted-foreground" />
-        <span className="text-muted-foreground">12km/h</span>
+        <span className="text-muted-foreground">
+          {loading ? "--" : `${windSpeed}km/h`}
+        </span>
       </div>
 
       {/* Temperature */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5" title={description ?? ""}>
         <Thermometer className="w-3.5 h-3.5 text-muted-foreground" />
-        <span className="text-muted-foreground">28°C</span>
+        <span className="text-muted-foreground">
+          {loading ? "--" : `${temperature}°C`}
+        </span>
       </div>
     </div>
   );
