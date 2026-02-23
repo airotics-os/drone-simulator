@@ -85,7 +85,8 @@ export function ElevationProfileChart({
   const [surfaceSamples, setSurfaceSamples] = useState<SurfacePoint[] | null>(
     null,
   );
-  const [collisionCount, setCollisionCount] = useState(0);
+  const [terrainCollisions, setTerrainCollisions] = useState(0);
+  const [buildingCollisions, setBuildingCollisions] = useState(0);
 
   /* ── Panel drag ── */
   const panelDragging = useRef(false);
@@ -551,10 +552,9 @@ export function ElevationProfileChart({
     /** Build collision zones from terrain/surface samples vs interpolated MSL */
     const buildCollisionZones = (mslValues: number[]) => {
       collisionG.selectAll("*").remove();
-      let hitCount = 0;
 
       // --- Terrain collision zones (red: MSL <= terrain) ---
-      let terrainZones: Array<{ distance: number; elevation: number; msl: number }[]> = [];
+      const terrainZones: Array<{ distance: number; elevation: number; msl: number }[]> = [];
       let currentTerrainZone: Array<{ distance: number; elevation: number; msl: number }> = [];
 
       for (const pt of terrainPts) {
@@ -565,7 +565,6 @@ export function ElevationProfileChart({
             elevation: pt.elevation,
             msl: mslAtDist,
           });
-          hitCount++;
         } else {
           if (currentTerrainZone.length > 0) {
             terrainZones.push(currentTerrainZone);
@@ -576,7 +575,7 @@ export function ElevationProfileChart({
       if (currentTerrainZone.length > 0) terrainZones.push(currentTerrainZone);
 
       // --- Building collision zones (orange-red: MSL <= surface but MSL > terrain) ---
-      let buildingZones: Array<{ distance: number; surface: number; terrain: number; msl: number }[]> = [];
+      const buildingZones: Array<{ distance: number; surface: number; terrain: number; msl: number }[]> = [];
       let currentBuildingZone: Array<{ distance: number; surface: number; terrain: number; msl: number }> = [];
 
       if (hasBuildingData && surfacePts) {
@@ -596,7 +595,6 @@ export function ElevationProfileChart({
               terrain: pt.elevation,
               msl: mslAtDist,
             });
-            hitCount++;
           } else {
             if (currentBuildingZone.length > 0) {
               buildingZones.push(currentBuildingZone);
@@ -607,16 +605,8 @@ export function ElevationProfileChart({
         if (currentBuildingZone.length > 0) buildingZones.push(currentBuildingZone);
       }
 
-      // Also check waypoint dots directly
-      for (let i = 0; i < data.length; i++) {
-        const wpSurface =
-          hasBuildingData && surfacePts
-            ? interpolateSurface(data[i].distance, surfacePts)
-            : data[i].elevation;
-        if (mslValues[i] <= Math.max(data[i].elevation, wpSurface)) hitCount++;
-      }
-
-      setCollisionCount(hitCount);
+      setTerrainCollisions(terrainZones.length);
+      setBuildingCollisions(buildingZones.length);
 
       // Draw terrain collision zones (red)
       for (const zone of terrainZones) {
@@ -869,9 +859,11 @@ export function ElevationProfileChart({
     >
       <div
         className={`backdrop-blur-xl rounded-2xl border shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-hidden transition-colors ${
-          collisionCount > 0
+          terrainCollisions > 0
             ? "bg-[rgba(30,10,10,0.92)] border-red-500/20"
-            : "bg-[rgba(15,23,42,0.9)] border-white/[0.08]"
+            : buildingCollisions > 0
+              ? "bg-[rgba(30,15,10,0.92)] border-orange-500/20"
+              : "bg-[rgba(15,23,42,0.9)] border-white/[0.08]"
         }`}
       >
         {/* Grip bar */}
@@ -936,10 +928,20 @@ export function ElevationProfileChart({
               </svg>
               <span className="text-orange-400/70 font-medium">Buildings</span>
             </div>
-            {collisionCount > 0 && (
+            {terrainCollisions > 0 && (
               <div className="flex items-center gap-1.5 animate-pulse">
                 <AlertTriangle className="w-3 h-3 text-red-400" />
-                <span className="text-red-400 font-semibold">Collision</span>
+                <span className="text-red-400 font-semibold">
+                  {terrainCollisions} Terrain
+                </span>
+              </div>
+            )}
+            {buildingCollisions > 0 && (
+              <div className="flex items-center gap-1.5 animate-pulse">
+                <AlertTriangle className="w-3 h-3 text-orange-400" />
+                <span className="text-orange-400 font-semibold">
+                  {buildingCollisions} Building
+                </span>
               </div>
             )}
           </div>
