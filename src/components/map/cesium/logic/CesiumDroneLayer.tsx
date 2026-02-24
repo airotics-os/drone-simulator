@@ -262,6 +262,7 @@ export function CesiumDroneLayer({
     let prevLng = 0;
     let lastCameraUpdate = 0;
     let isFollowing = false;
+    let lastDroneCartesian: Cartesian3 | null = null;
 
     const unsub = useDroneStore.subscribe((state) => {
       const viewer = viewerRef.current;
@@ -305,7 +306,6 @@ export function CesiumDroneLayer({
         const now = Date.now();
         if (now - lastCameraUpdate < 300) return;
         lastCameraUpdate = now;
-        isFollowing = true;
 
         // Heading from movement direction
         const dLat = latitude - prevLat;
@@ -319,20 +319,43 @@ export function CesiumDroneLayer({
         prevLat = latitude;
         prevLng = longitude;
 
-        // Zoom distance scales with altitude: close at low alt, far at high alt
-        const altFactor = Math.min(1, Math.max(0, effectiveAlt / 60));
-        const distance = 80 + 320 * altFactor; // 80m–400m
-        const pitchDeg = -20 - 15 * (1 - altFactor); // -35° near ground, -20° at cruise
+        if (!isFollowing) {
+          // Initial camera setup — use lookAt once, then unlock
+          isFollowing = true;
+          const altFactor = Math.min(1, Math.max(0, effectiveAlt / 60));
+          const distance = 80 + 320 * altFactor; // 80m–400m
+          const pitchDeg = -20 - 15 * (1 - altFactor);
 
-        viewer.camera.lookAt(
-          dronePos,
-          new HeadingPitchRange(heading, CesiumMath.toRadians(pitchDeg), distance),
-        );
+          viewer.camera.lookAt(
+            dronePos,
+            new HeadingPitchRange(heading, CesiumMath.toRadians(pitchDeg), distance),
+          );
+          // Immediately unlock so user can zoom/rotate freely
+          viewer.camera.lookAtTransform(Matrix4.IDENTITY);
+          lastDroneCartesian = Cartesian3.clone(dronePos);
+        } else {
+          // Follow: shift camera by drone's movement delta.
+          // This preserves the user's current zoom (distance) and pitch,
+          // mirroring how MapLibre easeTo works without a zoom override.
+          const delta = Cartesian3.subtract(dronePos, lastDroneCartesian!, new Cartesian3());
+          lastDroneCartesian = Cartesian3.clone(dronePos);
+
+          const newCamPos = Cartesian3.add(viewer.camera.position, delta, new Cartesian3());
+          viewer.camera.setView({
+            destination: newCamPos,
+            orientation: {
+              heading,
+              pitch: viewer.camera.pitch,
+              roll: 0,
+            },
+          });
+        }
       } else if (isFollowing) {
         // Tracking just stopped — unlock camera
         isFollowing = false;
         prevLat = 0;
         prevLng = 0;
+        lastDroneCartesian = null;
         try { viewer.camera.lookAtTransform(Matrix4.IDENTITY); } catch {}
       }
     });
