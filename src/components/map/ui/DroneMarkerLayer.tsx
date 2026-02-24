@@ -179,10 +179,26 @@ export function DroneMarkerLayer() {
       updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
 
       if (drone.isTracking && map) {
-        if (!wasTracking) wasTracking = true;
+        const now = Date.now();
+
+        // First time tracking starts — set initial camera view with zoom
+        if (!wasTracking) {
+          wasTracking = true;
+          prevLat = drone.telemetry.latitude;
+          prevLng = drone.telemetry.longitude;
+          lastCameraUpdate = now;
+          map.easeTo({
+            center: lngLat,
+            zoom: 16,
+            bearing: map.getBearing(),
+            pitch: 50,
+            duration: 600,
+            easing: (t: number) => t * (2 - t),
+          });
+          return;
+        }
 
         // Throttle follow camera (250ms)
-        const now = Date.now();
         if (now - lastCameraUpdate < 250) return;
         lastCameraUpdate = now;
 
@@ -200,9 +216,9 @@ export function DroneMarkerLayer() {
         prevLat = drone.telemetry.latitude;
         prevLng = drone.telemetry.longitude;
 
+        // Follow center + bearing + pitch, but preserve user's zoom level
         map.easeTo({
           center: lngLat,
-          zoom: 16,
           bearing,
           pitch: 50,
           duration: 400,
