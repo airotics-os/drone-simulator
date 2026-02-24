@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useDroneStore, Drone, DroneStatus, Mission } from "./droneStore";
 import { useRouteStore } from "./routeStore";
 import { computeLineCoords } from "@/lib/pathInterpolation";
+import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 
 const BUILDING_CLEARANCE = 50; // metres above building rooftop — must match CesiumRouteLayer
 
@@ -582,6 +583,24 @@ export function useTelemetrySimulation() {
       drones.forEach((drone) => {
         if (drone.status === "offline" || drone.status === "maintenance") return;
         if (!drone.isTracking) return;
+
+        // Safety check: skip simulation if the drone's route has collision
+        if (drone.status === "flying" && drone.currentMissionId) {
+          const mission = missions.find((m) => m.id === drone.currentMissionId);
+          if (mission && hasMissionRouteCollision(mission.waypoints)) {
+            // Stop the drone — route has terrain/building collision
+            clearPathCacheForMission(drone.currentMissionId);
+            clearDroneProgress(drone.id);
+            updateDrone(drone.id, { isTracking: false, status: "idle" as DroneStatus });
+            addAlert({
+              droneId: drone.id,
+              severity: "critical",
+              title: "Route Collision — Simulation Stopped",
+              message: `${drone.name} stopped. The assigned route has terrain or building collisions. Adjust waypoint altitudes in the Missions page.`,
+            });
+            return;
+          }
+        }
 
         const result = simulateDrone(drone, missions, deltaTime, simulationSpeed);
         updateDroneTelemetry(drone.id, result.telemetry);

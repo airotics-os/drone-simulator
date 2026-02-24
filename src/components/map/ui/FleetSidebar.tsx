@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { StationSelectPopup } from "./StationSelectPopup";
 import { useMapStore } from "@/context/mapStore";
+import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 
 interface FleetSidebarProps {
   isCollapsed: boolean;
@@ -251,6 +252,7 @@ export function FleetSidebar({
   const updateDroneTelemetry = useDroneStore((state) => state.updateDroneTelemetry);
   const missions = useDroneStore((state) => state.missions);
   const updateMission = useDroneStore((state) => state.updateMission);
+  const addAlert = useDroneStore((state) => state.addAlert);
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const stations = useMapStore((state) => state.station);
   const toggleDroneTracking = useDroneStore(
@@ -345,7 +347,22 @@ export function FleetSidebar({
                 isSelected={selectedDroneId === drone.id}
                 onSelect={() => selectDrone(drone.id)}
                 onStart={() => {
-                  if (!drone.isTracking) toggleDroneTracking(drone.id);
+                  if (!drone.isTracking) {
+                    // Check if drone's mission route has collision before starting
+                    const mission = drone.currentMissionId
+                      ? missions.find((m) => m.id === drone.currentMissionId)
+                      : [...missions].reverse().find((m) => m.droneId === drone.id && m.status === "completed");
+                    if (mission && hasMissionRouteCollision(mission.waypoints)) {
+                      addAlert({
+                        droneId: drone.id,
+                        severity: "critical",
+                        title: "Route Collision Detected",
+                        message: `Cannot start ${drone.name}. The assigned route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+                      });
+                      return;
+                    }
+                    toggleDroneTracking(drone.id);
+                  }
                 }}
                 onStop={() => {
                   if (drone.isTracking) {

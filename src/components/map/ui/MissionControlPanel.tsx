@@ -18,6 +18,7 @@ import {
   Waypoints,
 } from "lucide-react";
 import { LngLatBounds } from "maplibre-gl";
+import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 
 const SPEED_OPTIONS = [1, 2, 5, 10] as const;
 
@@ -81,6 +82,7 @@ export function MissionControlPanel() {
   const toggleDroneTracking = useDroneStore((state) => state.toggleDroneTracking);
   const updateDrone = useDroneStore((state) => state.updateDrone);
   const selectDrone = useDroneStore((state) => state.selectDrone);
+  const addAlert = useDroneStore((state) => state.addAlert);
 
   const activeMissions = missions.filter((m) =>
     ["active", "paused"].includes(m.status),
@@ -333,6 +335,16 @@ export function MissionControlPanel() {
                     >
                       <button
                         onClick={() => {
+                          // Check collision before starting/resuming
+                          if (hasMissionRouteCollision(mission.waypoints)) {
+                            addAlert({
+                              droneId: drone?.id,
+                              severity: "critical",
+                              title: "Route Collision Detected",
+                              message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+                            });
+                            return;
+                          }
                           if (isPaused) {
                             resumeMission(mission.id);
                           } else if (drone && !drone.isTracking) {

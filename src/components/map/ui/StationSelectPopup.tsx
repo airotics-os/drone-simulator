@@ -5,6 +5,7 @@ import { useMapStore, Station } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { generateSurveyLines, generateLawnmowerPath, computeSurveySpacing } from "@/lib/survey";
+import { hasRouteCollision } from "@/lib/collisionCheck";
 import { Building2, Route } from "lucide-react";
 
 interface StationSelectPopupProps {
@@ -29,6 +30,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   const addMission = useDroneStore((state) => state.addMission);
   const startMission = useDroneStore((state) => state.startMission);
   const abortMission = useDroneStore((state) => state.abortMission);
+  const addAlert = useDroneStore((state) => state.addAlert);
   const drones = useDroneStore((state) => state.drones);
   const missions = useDroneStore((state) => state.missions);
 
@@ -172,6 +174,17 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
 
     const route = flightRoutes.find((r) => r.id === selectedRouteId);
     if (!route || route.waypoints.length === 0) return;
+
+    // Block simulation if route has collision (terrain or building)
+    if (hasRouteCollision(selectedRouteId)) {
+      addAlert({
+        droneId,
+        severity: "critical",
+        title: "Route Collision Detected",
+        message: `Cannot start flight on "${route.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+      });
+      return;
+    }
 
     // Abort existing mission if any
     const drone = drones.find((d) => d.id === droneId);
