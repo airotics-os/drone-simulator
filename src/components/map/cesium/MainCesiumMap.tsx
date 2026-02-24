@@ -1,5 +1,4 @@
 "use client";
-import { ConfigProvider } from "antd";
 import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Ion,
@@ -22,7 +21,6 @@ import { useSelectionStore } from "@/context/mapStore";
 import { useCesiumContext } from "@/context/CesiumContext";
 import { clickHandler } from "@/components/map/cesium/logic/clickHandler";
 import { syncMiniMapCamera } from "@/components/map/cesium/logic/syncScreen";
-import "antd/dist/reset.css";
 import { enableWaypointDrag } from "@/components/map/cesium/logic/dragHandler";
 import { checkCollisions } from "@/components/map/cesium/logic/collisionDetection";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
@@ -341,46 +339,35 @@ export default function MainCesiumMap() {
   );
 
   return (
-    <ConfigProvider
-      theme={{
-        components: {
-          Modal: {
-            borderRadiusLG: 8,
-            colorBgElevated: "#fff",
-          },
-        },
-      }}
-    >
-      <div className="relative w-full h-full">
-        <div
-          ref={cesiumContainerRef}
-          style={{ width: "100%", height: "100%", imageRendering: "auto" }}
-        />
-        {viewerReady && (
-          <>
-            <AddLayers viewerRef={mainViewerRef} />
-            <CesiumRouteLayer viewerRef={mainViewerRef} />
-            <CesiumDroneLayer viewerRef={mainViewerRef} />
-            <BasemapSwitcher
-              basemaps={cesiumBasemaps.map((b) => ({
-                id: b.id,
-                name: b.name,
-                description: b.description,
-              }))}
-              activeBasemap={activeBasemap}
-              onBasemapChange={handleBasemapChange}
-              position="bottom-left"
-            />
-            <MiniOverviewMap
-              center={cameraPosition.center}
-              zoom={cameraPosition.zoom}
-              bearing={cameraPosition.bearing}
-              pitch={cameraPosition.pitch}
-              onPositionChange={handleMiniMapPositionChange}
-            />
-          </>
-        )}
-      </div>
-    </ConfigProvider>
+    <div className="relative w-full h-full">
+      <div
+        ref={cesiumContainerRef}
+        style={{ width: "100%", height: "100%", imageRendering: "auto" }}
+      />
+      {viewerReady && (
+        <>
+          <AddLayers viewerRef={mainViewerRef} />
+          <CesiumRouteLayer viewerRef={mainViewerRef} />
+          <CesiumDroneLayer viewerRef={mainViewerRef} />
+          <BasemapSwitcher
+            basemaps={cesiumBasemaps.map((b) => ({
+              id: b.id,
+              name: b.name,
+              description: b.description,
+            }))}
+            activeBasemap={activeBasemap}
+            onBasemapChange={handleBasemapChange}
+            position="bottom-left"
+          />
+          <MiniOverviewMap
+            center={cameraPosition.center}
+            zoom={cameraPosition.zoom}
+            bearing={cameraPosition.bearing}
+            pitch={cameraPosition.pitch}
+            onPositionChange={handleMiniMapPositionChange}
+          />
+        </>
+      )}
+    </div>
   );
 }
