@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { devtools, persist, subscribeWithSelector } from "zustand/middleware";
 import { useMemo } from "react";
+import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 
 // Drone status types matching M1 UCS system
 export type DroneStatus =
@@ -728,6 +729,10 @@ export const useDroneStore = create<DroneStore>()(
 
         // If drone has an active mission, just resume flying
         if (willTrack && drone.currentMissionId && ["idle", "hovering"].includes(drone.status)) {
+          // Block if route has collision
+          const activeMission = state.missions.find((m) => m.id === drone.currentMissionId);
+          if (activeMission && hasMissionRouteCollision(activeMission.waypoints)) return state;
+
           return {
             drones: state.drones.map((d) =>
               d.id === id
@@ -744,6 +749,8 @@ export const useDroneStore = create<DroneStore>()(
             .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))[0];
 
           if (lastMission) {
+            // Block if route has collision
+            if (hasMissionRouteCollision(lastMission.waypoints)) return state;
             const startWp = lastMission.waypoints[0];
             const hasMultipleWps = lastMission.waypoints.length > 1;
             return {
@@ -804,8 +811,13 @@ export const useDroneStore = create<DroneStore>()(
     startMission: (missionId, droneId) =>
       set((state) => {
         const mission = state.missions.find((m) => m.id === missionId);
-        const startWp = mission?.waypoints?.[0];
-        const hasMultipleWps = (mission?.waypoints?.length ?? 0) > 1;
+        if (!mission) return state;
+
+        // Block if the route has collision
+        if (hasMissionRouteCollision(mission.waypoints)) return state;
+
+        const startWp = mission.waypoints?.[0];
+        const hasMultipleWps = (mission.waypoints?.length ?? 0) > 1;
 
         return {
           missions: state.missions.map((m) =>

@@ -23,12 +23,21 @@ function interpolateMsl(
 
 /**
  * Check if a flight route has any collision (terrain or building) at any point.
- * Uses cached terrain/surface profiles from elevation store when available,
- * falls back to waypoint-level elevation/surfaceHeight data.
+ *
+ * Priority:
+ *  1. `hasCollision` flag persisted on the route by the ElevationProfileChart (authoritative)
+ *  2. Cached terrain/surface profiles from the elevation store (dense sampling)
+ *  3. Waypoint-level elevation/surfaceHeight data (coarse fallback)
  */
 export function hasRouteCollision(routeId: string): boolean {
   const route = useRouteStore.getState().routes.find((r) => r.id === routeId);
   if (!route || route.waypoints.length < 2) return false;
+
+  // 1. Authoritative flag set by the elevation chart — fastest & most reliable
+  if (route.hasCollision === true) return true;
+  if (route.hasCollision === false) return false;
+
+  // hasCollision is undefined (chart was never opened for this route) — compute below
 
   const wps = route.waypoints;
   const isPolygon = route.shapeType === "polygon";
@@ -42,7 +51,7 @@ export function hasRouteCollision(routeId: string): boolean {
     (wp) => wp.mslAltitude ?? (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0),
   );
 
-  // 1. Check using cached terrain/surface profiles (most accurate, matches chart)
+  // 2. Check using cached terrain/surface profiles (most accurate, matches chart)
   const elevStore = useElevationStore.getState();
   const terrainProfile = elevStore.getTerrainProfile(routeId);
   const surfaceProfile = elevStore.getSurfaceProfile(routeId);
@@ -63,7 +72,7 @@ export function hasRouteCollision(routeId: string): boolean {
     }
   }
 
-  // 2. Fallback: check waypoint-level data
+  // 3. Fallback: check waypoint-level data
   for (const wp of wps) {
     const msl =
       wp.mslAltitude ?? (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0);

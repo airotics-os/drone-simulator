@@ -87,6 +87,8 @@ export function ElevationProfileChart({
   );
   const [terrainCollisions, setTerrainCollisions] = useState(0);
   const [buildingCollisions, setBuildingCollisions] = useState(0);
+  /** Tracks collision status for persisting to route store on unmount (avoids mid-drag re-render) */
+  const collisionRef = useRef(false);
 
   /* ── Panel drag ── */
   const panelDragging = useRef(false);
@@ -119,6 +121,16 @@ export function ElevationProfileChart({
       window.removeEventListener("mouseup", onUp);
     };
   }, []);
+
+  /* ── Sync collision status to route store on unmount / route change ── */
+  useEffect(() => {
+    return () => {
+      const currentRoute = useRouteStore.getState().routes.find((r) => r.id === routeId);
+      if (currentRoute && currentRoute.hasCollision !== collisionRef.current) {
+        useRouteStore.getState().updateRoute(routeId, { hasCollision: collisionRef.current });
+      }
+    };
+  }, [routeId]);
 
   const panelStyle: React.CSSProperties = pos
     ? { position: "fixed", left: pos.x, top: pos.y, zIndex: 50 }
@@ -607,6 +619,9 @@ export function ElevationProfileChart({
 
       setTerrainCollisions(terrainZones.length);
       setBuildingCollisions(buildingZones.length);
+
+      // Track collision status in ref (synced to route store on unmount to avoid mid-drag re-render)
+      collisionRef.current = terrainZones.length > 0 || buildingZones.length > 0;
 
       // Draw terrain collision zones (red)
       for (const zone of terrainZones) {

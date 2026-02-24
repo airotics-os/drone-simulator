@@ -30,6 +30,8 @@ export interface FlightRoute {
   color: string;
   shapeType?: RouteShapeType;
   waypoints: RouteWaypoint[];
+  /** True if the elevation chart detected terrain or building collision at any point */
+  hasCollision?: boolean;
   createdAt: number;
   updatedAt: number;
 }

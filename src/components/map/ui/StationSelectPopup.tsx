@@ -6,7 +6,7 @@ import { useRouteStore } from "@/context/routeStore";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { generateSurveyLines, generateLawnmowerPath, computeSurveySpacing } from "@/lib/survey";
 import { hasRouteCollision } from "@/lib/collisionCheck";
-import { Building2, Route } from "lucide-react";
+import { Building2, Route, AlertTriangle } from "lucide-react";
 
 interface StationSelectPopupProps {
   droneId: string;
@@ -76,6 +76,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   }, [droneId, drones, missions, flightRoutes]);
 
   const [selectedRouteId, setSelectedRouteId] = useState<string>(activeRouteDefault);
+  const selectedRouteCollision = selectedRouteId ? hasRouteCollision(selectedRouteId) : false;
   const hasStationAssignment = defaults.start !== "" && defaults.end !== "";
   const [mode, setMode] = useState<"station" | "route">(
     hasStationAssignment ? "station" : "route"
@@ -357,21 +358,35 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
           <select
             value={selectedRouteId}
             onChange={(e) => setSelectedRouteId(e.target.value)}
-            className="w-full px-1.5 py-1 text-xs rounded bg-secondary border border-border text-foreground"
+            className={`w-full px-1.5 py-1 text-xs rounded bg-secondary border text-foreground ${
+              selectedRouteCollision ? "border-red-500/60" : "border-border"
+            }`}
           >
             <option value="">Select a route...</option>
             {flightRoutes.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.waypoints.length} pts)
+                {r.hasCollision ? "\u26A0 " : ""}{r.name} ({r.waypoints.length} pts)
               </option>
             ))}
           </select>
+          {selectedRouteCollision && (
+            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded bg-red-500/10 border border-red-500/30">
+              <AlertTriangle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+              <span className="text-[10px] text-red-400 font-medium leading-tight">
+                Route has terrain/building collision. Adjust altitudes in Missions page.
+              </span>
+            </div>
+          )}
           <button
-            disabled={!selectedRouteId}
+            disabled={!selectedRouteId || selectedRouteCollision}
             onClick={handleAssignRoute}
-            className="w-full px-2 py-1 text-xs rounded bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+            className={`w-full px-2 py-1 text-xs rounded disabled:opacity-40 disabled:cursor-not-allowed ${
+              selectedRouteCollision
+                ? "bg-red-500/20 text-red-400 border border-red-500/30"
+                : "bg-primary text-primary-foreground"
+            }`}
           >
-            Assign Route
+            {selectedRouteCollision ? "Collision — Cannot Assign" : "Assign Route"}
           </button>
         </>
       )}
