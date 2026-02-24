@@ -1,6 +1,8 @@
 "use client";
 import { useState, useCallback } from "react";
 import { useDroneStore, type DroneStatus } from "@/context/droneStore";
+import { useRouteStore } from "@/context/routeStore";
+import { useMapStore } from "@/context/mapStore";
 import { getGlobalMainMap } from "@/context/MapLibreContext";
 import {
   Target,
@@ -16,9 +18,17 @@ import {
   ArrowUp,
   Ruler,
   Waypoints,
+  Trash2,
+  Plus,
+  Building2,
+  ArrowRight,
+  AlertTriangle,
 } from "lucide-react";
 import { LngLatBounds } from "maplibre-gl";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
+import { hasRouteCollision } from "@/lib/collisionCheck";
+import { convertRouteToMission } from "@/lib/routeToMission";
+import { clearAllPathCaches } from "@/context/telemetrySimulation";
 
 const SPEED_OPTIONS = [1, 2, 5, 10] as const;
 
@@ -72,9 +82,15 @@ function calcRouteDistance(waypoints: { latitude: number; longitude: number }[])
 
 export function MissionControlPanel() {
   const [isExpanded, setIsExpanded] = useState(true);
+  const [showAddRoute, setShowAddRoute] = useState(false);
+  const [addMode, setAddMode] = useState<"station" | "route">("route");
+  const [selectedRouteId, setSelectedRouteId] = useState("");
+  const [startId, setStartId] = useState<number | "">("");
+  const [endId, setEndId] = useState<number | "">("");
 
   const missions = useDroneStore((state) => state.missions);
   const drones = useDroneStore((state) => state.drones);
+  const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const simulationSpeed = useDroneStore((state) => state.simulationSpeed);
   const setSimulationSpeed = useDroneStore((state) => state.setSimulationSpeed);
   const pauseMission = useDroneStore((state) => state.pauseMission);
@@ -83,27 +99,79 @@ export function MissionControlPanel() {
   const updateDrone = useDroneStore((state) => state.updateDrone);
   const selectDrone = useDroneStore((state) => state.selectDrone);
   const addAlert = useDroneStore((state) => state.addAlert);
+  const removeMission = useDroneStore((state) => state.removeMission);
+  const addMission = useDroneStore((state) => state.addMission);
+  const startMission = useDroneStore((state) => state.startMission);
 
-  const activeMissions = missions.filter((m) =>
-    ["active", "paused"].includes(m.status),
-  );
-  const completedCount = missions.filter((m) =>
-    ["completed", "aborted", "failed"].includes(m.status),
-  ).length;
+  const flightRoutes = useRouteStore((state) => state.routes);
+  const stations = useMapStore((state) => state.station);
 
-  const zoomToMission = useCallback(
+  const selectedDrone = selectedDroneId
+    ? drones.find((d) => d.id === selectedDroneId)
+    : null;
+
+  const selectedRouteCollision = selectedRouteId
+    ? hasRouteCollision(selectedRouteId)
+    : false;
+  const canAssignStation = startId !== "" && endId !== "" && startId !== endId;
+
+  // Show only missions assigned to the selected drone
+  const activeMissions = selectedDroneId
+    ? missions.filter(
+        (m) =>
+          m.droneId === selectedDroneId &&
+          ["active", "paused", "planned", "queued"].includes(m.status),
+      )
+    : [];
+  const completedCount = selectedDroneId
+    ? missions.filter(
+        (m) =>
+          m.droneId === selectedDroneId &&
+          ["completed", "aborted", "failed"].includes(m.status),
+      ).length
+    : 0;
+
+  const handleMissionClick = useCallback(
     (missionId: string) => {
       const mission = missions.find((m) => m.id === missionId);
       if (!mission || mission.waypoints.length === 0) return;
 
-      if (mission.droneId) {
+      // Only select if not already selected (selectDrone toggles)
+      if (mission.droneId && mission.droneId !== selectedDroneId) {
         selectDrone(mission.droneId);
       }
 
+      const drone = mission.droneId
+        ? drones.find((d) => d.id === mission.droneId)
+        : null;
+
+      if (!drone) return;
+
+      const isIdle = !drone.isTracking || !drone.currentMissionId;
+      const isPlanned = ["planned", "queued"].includes(mission.status);
+
+      if (isIdle && isPlanned) {
+        // Drone not flying — start the mission (sets currentMissionId + begins flight)
+        if (hasMissionRouteCollision(mission.waypoints)) {
+          addAlert({
+            droneId: drone.id,
+            severity: "critical",
+            title: "Route Collision Detected",
+            message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+          });
+        } else {
+          clearAllPathCaches();
+          startMission(missionId, drone.id);
+        }
+      } else {
+        // Drone is busy or mission already active — just show this route on map
+        updateDrone(drone.id, { currentMissionId: missionId });
+      }
+
+      // Zoom to route on map
       const map = getGlobalMainMap();
       if (!map) return;
 
-      const drone = drones.find((d) => d.id === mission.droneId);
       const bounds = new LngLatBounds();
       mission.waypoints.forEach((wp) => bounds.extend([wp.longitude, wp.latitude]));
       if (drone) {
@@ -116,8 +184,91 @@ export function MissionControlPanel() {
         maxZoom: 16,
       });
     },
-    [missions, drones, selectDrone],
+    [missions, drones, selectedDroneId, selectDrone, startMission, addAlert, updateDrone],
   );
+
+  const handleAssignRoute = useCallback(() => {
+    if (!selectedDroneId || !selectedRouteId) return;
+
+    const route = flightRoutes.find((r) => r.id === selectedRouteId);
+    if (!route || route.waypoints.length === 0) return;
+
+    if (hasRouteCollision(selectedRouteId)) {
+      addAlert({
+        droneId: selectedDroneId,
+        severity: "critical",
+        title: "Route Collision Detected",
+        message: `Cannot assign "${route.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page.`,
+      });
+      return;
+    }
+
+    const converted = convertRouteToMission(route);
+
+    addMission({
+      ...converted,
+      status: "planned",
+      droneId: selectedDroneId,
+      priority: "normal",
+    });
+
+    setSelectedRouteId("");
+  }, [selectedDroneId, selectedRouteId, flightRoutes, addMission, addAlert]);
+
+  const handleAssignStation = useCallback(() => {
+    if (!selectedDroneId || !canAssignStation) return;
+
+    const src = stations.find((s) => s.id === startId);
+    const dst = stations.find((s) => s.id === endId);
+    if (!src || !dst) return;
+
+    const now = Date.now();
+    const waypoints: { id: string; latitude: number; longitude: number; altitude: number; speed?: number; action?: "none" | "hover" }[] = [];
+
+    waypoints.push({
+      id: `wp-src-${now}`,
+      latitude: src.location.latitude,
+      longitude: src.location.longitude,
+      altitude: src.location.height || 50,
+      speed: 15,
+      action: "none",
+    });
+
+    (src.waypointsGroup || []).forEach((group) => {
+      (group.waypoint || []).forEach((wp, i) => {
+        waypoints.push({
+          id: `wp-mid-${now}-${group.id}-${i}`,
+          latitude: wp.latitude,
+          longitude: wp.longitude,
+          altitude: wp.height || 50,
+          speed: 15,
+          action: "none",
+        });
+      });
+    });
+
+    waypoints.push({
+      id: `wp-dst-${now + 1}`,
+      latitude: dst.location.latitude,
+      longitude: dst.location.longitude,
+      altitude: dst.location.height || 50,
+      speed: 15,
+      action: "hover",
+    });
+
+    addMission({
+      name: `Flight: ${src.name} → ${dst.name}`,
+      description: `Route from ${src.name} to ${dst.name}`,
+      status: "planned",
+      droneId: selectedDroneId,
+      waypoints,
+      type: "delivery",
+      priority: "normal",
+    });
+
+    setStartId("");
+    setEndId("");
+  }, [selectedDroneId, canAssignStation, stations, startId, endId, addMission]);
 
   return (
     <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
@@ -130,12 +281,14 @@ export function MissionControlPanel() {
           <div className="w-7 h-7 bg-primary/10 rounded flex items-center justify-center flex-shrink-0">
             <Target className="w-4 h-4 text-primary" />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-sm font-bold text-foreground tracking-wide block">
               MISSION CONTROL
             </span>
-            <span className="text-[10px] text-muted-foreground">
-              {activeMissions.length} active / {completedCount} completed
+            <span className="text-[10px] text-muted-foreground truncate block">
+              {selectedDrone
+                ? `${selectedDrone.name} — ${activeMissions.length} mission${activeMissions.length !== 1 ? "s" : ""} / ${completedCount} done`
+                : "No drone selected"}
             </span>
           </div>
         </div>
@@ -173,14 +326,162 @@ export function MissionControlPanel() {
             </div>
           </div>
 
+          {/* Add Route Section — only when a drone is selected */}
+          {selectedDroneId && (
+            <div className="px-2 pt-2">
+              <button
+                onClick={() => setShowAddRoute(!showAddRoute)}
+                className={`w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
+                  showAddRoute
+                    ? "bg-primary/15 text-primary border-primary/40"
+                    : "bg-secondary/50 text-muted-foreground hover:text-foreground hover:bg-secondary border-border hover:border-primary/30"
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Route
+              </button>
+
+              {showAddRoute && (
+                <div className="mt-1.5 border border-border rounded-lg bg-card p-2 space-y-2">
+                  {/* Mode tabs — Station / Flight Route */}
+                  <div className="flex gap-0.5 bg-secondary/50 rounded-md p-0.5">
+                    <button
+                      onClick={() => setAddMode("station")}
+                      className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider rounded transition-all ${
+                        addMode === "station"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Building2 className="w-2.5 h-2.5" />
+                      Station
+                    </button>
+                    <button
+                      onClick={() => setAddMode("route")}
+                      className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider rounded transition-all ${
+                        addMode === "route"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Route className="w-2.5 h-2.5" />
+                      Flight Route
+                    </button>
+                  </div>
+
+                  {addMode === "station" ? (
+                    <>
+                      <div className="flex items-center gap-1">
+                        <select
+                          value={startId}
+                          onChange={(e) =>
+                            setStartId(e.target.value ? Number(e.target.value) : "")
+                          }
+                          className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
+                        >
+                          <option value="">Start Station</option>
+                          {stations.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ArrowRight className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+                        <select
+                          value={endId}
+                          onChange={(e) =>
+                            setEndId(e.target.value ? Number(e.target.value) : "")
+                          }
+                          className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
+                        >
+                          <option value="">End Station</option>
+                          {stations.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        disabled={!canAssignStation}
+                        onClick={handleAssignStation}
+                        className="w-full flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                      >
+                        <Play className="w-2.5 h-2.5 fill-current" />
+                        Assign
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <select
+                        value={selectedRouteId}
+                        onChange={(e) => setSelectedRouteId(e.target.value)}
+                        className={`w-full px-1.5 py-1 text-[10px] rounded-md bg-secondary border text-foreground transition-all focus:outline-none ${
+                          selectedRouteCollision
+                            ? "border-rose-500/60 focus:border-rose-500/80"
+                            : "border-border focus:border-primary/50"
+                        }`}
+                      >
+                        <option value="">Select a flight route...</option>
+                        {flightRoutes.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.hasCollision ? "\u26A0 " : ""}
+                            {r.name} ({r.waypoints.length} pts)
+                          </option>
+                        ))}
+                      </select>
+                      {selectedRouteCollision && (
+                        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/30">
+                          <AlertTriangle className="w-3 h-3 text-rose-400 flex-shrink-0" />
+                          <span className="text-[10px] text-rose-400 font-medium leading-tight">
+                            Route has terrain/building collision. Adjust altitudes in Missions page.
+                          </span>
+                        </div>
+                      )}
+                      <button
+                        disabled={!selectedRouteId || selectedRouteCollision}
+                        onClick={handleAssignRoute}
+                        className={`w-full flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md disabled:opacity-30 disabled:cursor-not-allowed transition-all ${
+                          selectedRouteCollision
+                            ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                            : "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30"
+                        }`}
+                      >
+                        {selectedRouteCollision ? (
+                          <>
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            Collision — Cannot Assign
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            Assign Route
+                          </>
+                        )}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Active Missions List */}
           <div className="max-h-[400px] overflow-y-auto p-2 space-y-2">
-            {activeMissions.length === 0 ? (
+            {!selectedDroneId ? (
+              <div className="text-center py-6 text-muted-foreground">
+                <Navigation className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                <p className="text-xs font-medium">No drone selected</p>
+                <p className="text-[10px] mt-0.5 opacity-70">
+                  Select a drone from Fleet sidebar to view its mission
+                </p>
+              </div>
+            ) : activeMissions.length === 0 && !showAddRoute ? (
               <div className="text-center py-6 text-muted-foreground">
                 <Target className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-xs font-medium">No active missions</p>
+                <p className="text-xs font-medium">No missions for {selectedDrone?.name}</p>
                 <p className="text-[10px] mt-0.5 opacity-70">
-                  Start a mission from Fleet sidebar
+                  Click &quot;Add Route&quot; to assign a route
                 </p>
               </div>
             ) : (
@@ -211,8 +512,12 @@ export function MissionControlPanel() {
                         ? "bg-yellow-500/5 border-yellow-500/30"
                         : "bg-card border-border hover:border-primary/50"
                     }`}
-                    onClick={() => zoomToMission(mission.id)}
-                    title="Click to zoom to route"
+                    onClick={() => handleMissionClick(mission.id)}
+                    title={
+                      drone && !drone.isTracking && ["planned", "queued"].includes(mission.status)
+                        ? "Click to start mission & zoom"
+                        : "Click to zoom to route"
+                    }
                   >
                     {/* Status dot */}
                     <div
@@ -382,6 +687,22 @@ export function MissionControlPanel() {
                         <Square className="w-3 h-3 fill-current" />
                         Stop
                       </button>
+                      <button
+                        onClick={() => {
+                          if (drone && drone.currentMissionId === mission.id) {
+                            updateDrone(drone.id, {
+                              isTracking: false,
+                              status: "idle" as DroneStatus,
+                              currentMissionId: undefined,
+                            });
+                          }
+                          removeMission(mission.id);
+                        }}
+                        className="flex items-center justify-center p-1.5 text-[10px] font-semibold rounded-md transition-all bg-gray-500/15 text-gray-400 hover:bg-rose-500/25 hover:text-rose-400 border border-gray-500/25 hover:border-rose-500/25"
+                        title="Remove mission"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -391,26 +712,38 @@ export function MissionControlPanel() {
 
           {/* Footer Stats */}
           <div className="px-3 py-2 border-t border-border bg-secondary/30">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <div className="flex items-center gap-1.5">
-                <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                <span>
-                  Active:{" "}
-                  <span className="text-foreground font-semibold">
-                    {activeMissions.length}
+            {selectedDrone ? (
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <div
+                    className={`w-2 h-2 rounded-full ${
+                      selectedDrone.isTracking
+                        ? "bg-green-400 animate-pulse"
+                        : "bg-gray-400"
+                    }`}
+                  />
+                  <span className="text-foreground font-semibold truncate">
+                    {selectedDrone.name}
                   </span>
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="w-2 h-2 rounded-full bg-primary" />
-                <span>
-                  Completed:{" "}
-                  <span className="text-foreground font-semibold">
-                    {completedCount}
+                  <span className="capitalize">
+                    {selectedDrone.status}
                   </span>
-                </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 rounded-full bg-primary" />
+                  <span>
+                    Done:{" "}
+                    <span className="text-foreground font-semibold">
+                      {completedCount}
+                    </span>
+                  </span>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="text-xs text-muted-foreground text-center">
+                Select a drone to view details
+              </div>
+            )}
           </div>
         </>
       )}
