@@ -6,7 +6,7 @@ import { useRouteStore } from "@/context/routeStore";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { generateSurveyLines, generateLawnmowerPath, computeSurveySpacing } from "@/lib/survey";
 import { hasRouteCollision } from "@/lib/collisionCheck";
-import { Building2, Route, AlertTriangle } from "lucide-react";
+import { Building2, Route, AlertTriangle, ArrowRight, Play, X } from "lucide-react";
 
 interface StationSelectPopupProps {
   droneId: string;
@@ -278,58 +278,55 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
 
   return (
     <div
-      className="mt-2 pt-2 border-t border-border/50 space-y-1.5"
+      className="mt-2 pt-2 border-t border-border/50 space-y-2"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Radio tabs */}
-      <div className="flex gap-3">
-        <label className="flex items-center gap-1 cursor-pointer">
-          <input
-            type="radio"
-            name={`assign-mode-${droneId}`}
-            checked={mode === "station"}
-            onChange={() => setMode("station")}
-            className="w-3 h-3 accent-primary"
-          />
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-0.5">
-            <Building2 className="w-3 h-3" />
-            Station
-          </span>
-        </label>
-        <label className="flex items-center gap-1 cursor-pointer">
-          <input
-            type="radio"
-            name={`assign-mode-${droneId}`}
-            checked={mode === "route"}
-            onChange={() => setMode("route")}
-            className="w-3 h-3 accent-primary"
-          />
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-0.5">
-            <Route className="w-3 h-3" />
-            Flight Route
-          </span>
-        </label>
+      {/* Mode tabs */}
+      <div className="flex gap-0.5 bg-secondary/50 rounded-md p-0.5">
+        <button
+          onClick={() => setMode("station")}
+          className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider rounded transition-all ${
+            mode === "station"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Building2 className="w-2.5 h-2.5" />
+          Station
+        </button>
+        <button
+          onClick={() => setMode("route")}
+          className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider rounded transition-all ${
+            mode === "route"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Route className="w-2.5 h-2.5" />
+          Flight Route
+        </button>
       </div>
 
       {mode === "station" ? (
         <>
-          <div className="flex gap-1">
+          <div className="flex items-center gap-1">
             <select
               value={startId}
               onChange={(e) => setStartId(e.target.value ? Number(e.target.value) : "")}
-              className="flex-1 min-w-0 px-1.5 py-1 text-xs rounded bg-secondary border border-border text-foreground"
+              className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
             >
-              <option value="">Start</option>
+              <option value="">Start Station</option>
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
+            <ArrowRight className="w-3 h-3 text-muted-foreground flex-shrink-0" />
             <select
               value={endId}
               onChange={(e) => setEndId(e.target.value ? Number(e.target.value) : "")}
-              className="flex-1 min-w-0 px-1.5 py-1 text-xs rounded bg-secondary border border-border text-foreground"
+              className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
             >
-              <option value="">End</option>
+              <option value="">End Station</option>
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -339,15 +336,17 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
             <button
               disabled={!canAssign}
               onClick={handleAssign}
-              className="flex-1 px-2 py-1 text-xs rounded bg-primary text-primary-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
+              <Play className="w-2.5 h-2.5 fill-current" />
               Assign
             </button>
             {existing && (
               <button
                 onClick={handleClear}
-                className="px-2 py-1 text-xs rounded bg-destructive/80 text-destructive-foreground"
+                className="flex items-center justify-center gap-0.5 px-3 py-1 text-[10px] font-semibold rounded-md bg-rose-500/15 text-rose-400 hover:bg-rose-500/30 border border-rose-500/30 transition-all"
               >
+                <X className="w-2.5 h-2.5" />
                 Clear
               </button>
             )}
@@ -358,11 +357,11 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
           <select
             value={selectedRouteId}
             onChange={(e) => setSelectedRouteId(e.target.value)}
-            className={`w-full px-1.5 py-1 text-xs rounded bg-secondary border text-foreground ${
-              selectedRouteCollision ? "border-red-500/60" : "border-border"
+            className={`w-full px-1.5 py-1 text-[10px] rounded-md bg-secondary border text-foreground transition-all focus:outline-none ${
+              selectedRouteCollision ? "border-rose-500/60 focus:border-rose-500/80" : "border-border focus:border-primary/50"
             }`}
           >
-            <option value="">Select a route...</option>
+            <option value="">Select a flight route...</option>
             {flightRoutes.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.hasCollision ? "\u26A0 " : ""}{r.name} ({r.waypoints.length} pts)
@@ -370,9 +369,9 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
             ))}
           </select>
           {selectedRouteCollision && (
-            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded bg-red-500/10 border border-red-500/30">
-              <AlertTriangle className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
-              <span className="text-[10px] text-red-400 font-medium leading-tight">
+            <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/30">
+              <AlertTriangle className="w-3 h-3 text-rose-400 flex-shrink-0" />
+              <span className="text-[10px] text-rose-400 font-medium leading-tight">
                 Route has terrain/building collision. Adjust altitudes in Missions page.
               </span>
             </div>
@@ -380,13 +379,23 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
           <button
             disabled={!selectedRouteId || selectedRouteCollision}
             onClick={handleAssignRoute}
-            className={`w-full px-2 py-1 text-xs rounded disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`w-full flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md disabled:opacity-30 disabled:cursor-not-allowed transition-all ${
               selectedRouteCollision
-                ? "bg-red-500/20 text-red-400 border border-red-500/30"
-                : "bg-primary text-primary-foreground"
+                ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                : "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30"
             }`}
           >
-            {selectedRouteCollision ? "Collision — Cannot Assign" : "Assign Route"}
+            {selectedRouteCollision ? (
+              <>
+                <AlertTriangle className="w-2.5 h-2.5" />
+                Collision — Cannot Assign
+              </>
+            ) : (
+              <>
+                <Play className="w-2.5 h-2.5 fill-current" />
+                Assign Route
+              </>
+            )}
           </button>
         </>
       )}
