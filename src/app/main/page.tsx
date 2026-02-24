@@ -126,6 +126,7 @@ function HomeContent() {
   const [mapEngine, setMapEngine] = useState<MapEngine>("maplibre");
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [alertsPanelOpen, setAlertsPanelOpen] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGridView, setIsGridView] = useState(false);
 
@@ -178,6 +179,13 @@ function HomeContent() {
           }`}
         >
           <div className="h-full flex flex-col p-2 gap-2 overflow-y-auto overflow-x-hidden bg-card/30 backdrop-blur-sm border-l border-border scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
+            {/* Alerts - top of right panel */}
+            {alertsPanelOpen && (
+              <div className="flex-shrink-0">
+                <AlertsPanel />
+              </div>
+            )}
+
             {/* Telemetry HUD */}
             <div className="flex-shrink-0">
               <TelemetryHUD />
@@ -186,11 +194,6 @@ function HomeContent() {
             {/* Mission Control */}
             <div className="flex-shrink-0">
               <MissionControlPanel />
-            </div>
-
-            {/* Alerts */}
-            <div className="flex-shrink-0">
-              <AlertsPanel />
             </div>
           </div>
         </div>
@@ -238,7 +241,14 @@ function HomeContent() {
 
             {/* Right: Alerts Badge and Settings */}
             <div className="flex items-center gap-2 flex-shrink-0">
-              <AlertsBadge />
+              <AlertsBadge
+                active={alertsPanelOpen}
+                onClick={() => {
+                  const next = !alertsPanelOpen;
+                  setAlertsPanelOpen(next);
+                  if (next && rightPanelCollapsed) setRightPanelCollapsed(false);
+                }}
+              />
               <button
                 onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
                 className="p-2 rounded-lg hover:bg-accent transition-colors"

@@ -226,26 +226,34 @@ export function AlertsPanel() {
 }
 
 // Compact alerts badge for header
-export function AlertsBadge() {
+export function AlertsBadge({ onClick, active }: { onClick?: () => void; active?: boolean }) {
   const unacknowledgedCount = useDroneStore(
     (state) => state.unacknowledgedCount,
   );
   const criticalAlerts = useCriticalAlerts();
 
-  if (unacknowledgedCount === 0) return null;
+  const hasAlerts = unacknowledgedCount > 0;
 
   return (
-    <div
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border whitespace-nowrap ${
-        criticalAlerts.length > 0
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border whitespace-nowrap transition-colors ${
+        hasAlerts && criticalAlerts.length > 0
           ? "bg-red-500/10 border-red-500/30 text-red-500"
-          : "bg-yellow-500/10 border-yellow-500/30 text-yellow-500"
+          : hasAlerts
+            ? "bg-yellow-500/10 border-yellow-500/30 text-yellow-500"
+            : active
+              ? "bg-primary/20 border-primary/30 text-primary"
+              : "border-border text-muted-foreground hover:bg-accent"
       }`}
+      title="Toggle Alerts"
     >
       <Bell
-        className={`w-4 h-4 ${criticalAlerts.length > 0 ? "animate-pulse" : ""}`}
+        className={`w-4 h-4 ${hasAlerts && criticalAlerts.length > 0 ? "animate-pulse" : ""}`}
       />
-      <span className="text-sm font-semibold">{unacknowledgedCount}</span>
-    </div>
+      {hasAlerts && (
+        <span className="text-sm font-semibold">{unacknowledgedCount}</span>
+      )}
+    </button>
   );
 }
