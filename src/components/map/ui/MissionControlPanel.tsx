@@ -163,8 +163,8 @@ export function MissionControlPanel() {
           clearAllPathCaches();
           startMission(missionId, drone.id);
         }
-      } else {
-        // Drone is busy or mission already active — just show this route on map
+      } else if (!drone.isTracking) {
+        // Drone not flying — switch displayed route
         updateDrone(drone.id, { currentMissionId: missionId });
       }
 
@@ -212,8 +212,28 @@ export function MissionControlPanel() {
       priority: "normal",
     });
 
+    // Move drone to route starting position (without starting flight)
+    const startWp = converted.waypoints?.[0];
+    if (startWp) {
+      const drone = drones.find((d) => d.id === selectedDroneId);
+      if (drone && !drone.isTracking) {
+        const latestMissions = useDroneStore.getState().missions;
+        const newMission = latestMissions[latestMissions.length - 1];
+        updateDrone(selectedDroneId, {
+          currentMissionId: newMission?.id,
+          telemetry: {
+            ...drone.telemetry,
+            latitude: startWp.latitude,
+            longitude: startWp.longitude,
+            altitude: startWp.altitude,
+            timestamp: Date.now(),
+          },
+        });
+      }
+    }
+
     setSelectedRouteId("");
-  }, [selectedDroneId, selectedRouteId, flightRoutes, addMission, addAlert]);
+  }, [selectedDroneId, selectedRouteId, flightRoutes, drones, addMission, updateDrone, addAlert]);
 
   const handleAssignStation = useCallback(() => {
     if (!selectedDroneId || !canAssignStation) return;
@@ -266,9 +286,29 @@ export function MissionControlPanel() {
       priority: "normal",
     });
 
+    // Move drone to station starting position (without starting flight)
+    const startWp = waypoints[0];
+    if (startWp) {
+      const drone = drones.find((d) => d.id === selectedDroneId);
+      if (drone && !drone.isTracking) {
+        const latestMissions = useDroneStore.getState().missions;
+        const newMission = latestMissions[latestMissions.length - 1];
+        updateDrone(selectedDroneId, {
+          currentMissionId: newMission?.id,
+          telemetry: {
+            ...drone.telemetry,
+            latitude: startWp.latitude,
+            longitude: startWp.longitude,
+            altitude: startWp.altitude,
+            timestamp: Date.now(),
+          },
+        });
+      }
+    }
+
     setStartId("");
     setEndId("");
-  }, [selectedDroneId, canAssignStation, stations, startId, endId, addMission]);
+  }, [selectedDroneId, canAssignStation, stations, startId, endId, drones, addMission, updateDrone]);
 
   return (
     <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
@@ -331,14 +371,14 @@ export function MissionControlPanel() {
             <div className="px-2 pt-2">
               <button
                 onClick={() => setShowAddRoute(!showAddRoute)}
-                className={`w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
+                className={`w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg border transition-all duration-200 ${
                   showAddRoute
-                    ? "bg-primary/15 text-primary border-primary/40"
-                    : "bg-secondary/50 text-muted-foreground hover:text-foreground hover:bg-secondary border-border hover:border-primary/30"
+                    ? "bg-primary/20 text-primary border-primary/50 shadow-sm shadow-primary/10"
+                    : "bg-primary/10 text-primary hover:bg-primary/20 border-primary/30 hover:border-primary/50 hover:shadow-sm hover:shadow-primary/10"
                 }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                Add Route
+                <Plus className={`w-4 h-4 transition-transform duration-200 ${showAddRoute ? "rotate-45" : ""}`} />
+                {showAddRoute ? "Close" : "Assign Route"}
               </button>
 
               {showAddRoute && (
@@ -405,10 +445,10 @@ export function MissionControlPanel() {
                       <button
                         disabled={!canAssignStation}
                         onClick={handleAssignStation}
-                        className="w-full flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                        className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/35 hover:shadow-lg hover:shadow-emerald-500/10 border border-emerald-500/40 disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-200"
                       >
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        Assign
+                        <Navigation className="w-3.5 h-3.5" />
+                        Assign to {selectedDrone?.name || "Drone"}
                       </button>
                     </>
                   ) : (
@@ -441,21 +481,21 @@ export function MissionControlPanel() {
                       <button
                         disabled={!selectedRouteId || selectedRouteCollision}
                         onClick={handleAssignRoute}
-                        className={`w-full flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md disabled:opacity-30 disabled:cursor-not-allowed transition-all ${
+                        className={`w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-200 ${
                           selectedRouteCollision
-                            ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                            : "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30"
+                            ? "bg-rose-500/20 text-rose-400 border border-rose-500/40"
+                            : "bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/35 hover:shadow-lg hover:shadow-emerald-500/10 border border-emerald-500/40"
                         }`}
                       >
                         {selectedRouteCollision ? (
                           <>
-                            <AlertTriangle className="w-2.5 h-2.5" />
+                            <AlertTriangle className="w-3.5 h-3.5" />
                             Collision — Cannot Assign
                           </>
                         ) : (
                           <>
-                            <Play className="w-2.5 h-2.5 fill-current" />
-                            Assign Route
+                            <Navigation className="w-3.5 h-3.5" />
+                            Assign to {selectedDrone?.name || "Drone"}
                           </>
                         )}
                       </button>
@@ -492,6 +532,7 @@ export function MissionControlPanel() {
                 const progress = (wpCurrent / wpTotal) * 100;
                 const isPaused = mission.status === "paused";
                 const isFlying = drone?.isTracking && !isPaused;
+                const isCurrentMission = drone?.currentMissionId === mission.id;
 
                 // Route details
                 const shapeLabel = SHAPE_LABELS[mission.shapeType ?? ""] ?? "Route";
@@ -510,7 +551,9 @@ export function MissionControlPanel() {
                     className={`relative p-3 rounded-lg border transition-all cursor-pointer ${
                       isPaused
                         ? "bg-yellow-500/5 border-yellow-500/30"
-                        : "bg-card border-border hover:border-primary/50"
+                        : isCurrentMission
+                          ? "bg-primary/10 border-primary/60 ring-1 ring-primary/30"
+                          : "bg-card border-border hover:border-primary/50"
                     }`}
                     onClick={() => handleMissionClick(mission.id)}
                     title={
@@ -555,6 +598,11 @@ export function MissionControlPanel() {
                         {isPaused && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-yellow-500/20 text-yellow-400 tracking-wide">
                             Paused
+                          </span>
+                        )}
+                        {isCurrentMission && !isPaused && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-primary/20 text-primary tracking-wide">
+                            Active
                           </span>
                         )}
                       </div>
