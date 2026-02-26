@@ -139,6 +139,18 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       action: "hover",
     });
 
+    // Block if drone battery is below 20%
+    const drone = drones.find((d) => d.id === droneId);
+    if (drone && drone.telemetry.batteryPercent < 20) {
+      addAlert({
+        droneId,
+        severity: "critical",
+        title: "Low Battery",
+        message: `Cannot start flight. Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required for flight.`,
+      });
+      return;
+    }
+
     // Create and start a mission for this drone
     addMission({
       name: `Flight: ${src.name} → ${dst.name}`,
@@ -176,6 +188,18 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     const route = flightRoutes.find((r) => r.id === selectedRouteId);
     if (!route || route.waypoints.length === 0) return;
 
+    // Block if drone battery is below 20%
+    const drone = drones.find((d) => d.id === droneId);
+    if (drone && drone.telemetry.batteryPercent < 20) {
+      addAlert({
+        droneId,
+        severity: "critical",
+        title: "Low Battery",
+        message: `Cannot start flight on "${route.name}". Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required for flight.`,
+      });
+      return;
+    }
+
     // Block simulation if route has collision (terrain or building)
     if (hasRouteCollision(selectedRouteId)) {
       addAlert({
@@ -186,9 +210,6 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       });
       return;
     }
-
-    // Abort existing mission if any
-    const drone = drones.find((d) => d.id === droneId);
     if (drone?.currentMissionId) {
       abortMission(drone.currentMissionId);
     }

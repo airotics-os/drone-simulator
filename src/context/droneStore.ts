@@ -231,7 +231,7 @@ const initialDrones: Drone[] = [
     name: "Alpha-01",
     model: "DJI Matrice 350 RTK",
     serialNumber: "DJI350RTK-001",
-    status: "flying",
+    status: "idle",
     telemetry: {
       timestamp: Date.now(),
       latitude: 37.55601117278012,
@@ -239,7 +239,7 @@ const initialDrones: Drone[] = [
       altitude: 120,
       altitudeMSL: 125,
       heading: 45,
-      groundSpeed: 12.5,
+      groundSpeed: 0,
       verticalSpeed: 0,
       airSpeed: 13.2,
       pitch: -2,
@@ -259,7 +259,6 @@ const initialDrones: Drone[] = [
       flightMode: "AUTO",
     },
     homeLocation: { latitude: 25.1972, longitude: 55.2744, altitude: 5 },
-    currentMissionId: "mission-001",
     health: {
       overall: 95,
       motors: [98, 97, 96, 98],
@@ -282,7 +281,7 @@ const initialDrones: Drone[] = [
     totalFlightTime: 245.5,
     totalFlights: 1247,
     isSelected: false,
-    isTracking: true,
+    isTracking: false,
   },
   {
     id: "drone-beta-02",
@@ -404,7 +403,7 @@ const initialDrones: Drone[] = [
     name: "Delta-04",
     model: "DJI Matrice 350 RTK",
     serialNumber: "DJI350RTK-004",
-    status: "returning",
+    status: "idle",
     telemetry: {
       timestamp: Date.now(),
       latitude: 25.2015,
@@ -412,17 +411,17 @@ const initialDrones: Drone[] = [
       altitude: 100,
       altitudeMSL: 105,
       heading: 225,
-      groundSpeed: 18.5,
-      verticalSpeed: -2,
+      groundSpeed: 0,
+      verticalSpeed: 0,
       airSpeed: 19.2,
       pitch: -5,
       roll: 3,
       yaw: 225,
-      batteryPercent: 25,
-      batteryVoltage: 40.1,
+      batteryPercent: 19,
+      batteryVoltage: 37.2,
       batteryCurrent: 22.5,
       batteryTemperature: 42,
-      estimatedFlightTime: 480,
+      estimatedFlightTime: 300,
       gpsStatus: "rtk_float",
       gpsSatellites: 14,
       gpsHdop: 1.1,
@@ -454,7 +453,7 @@ const initialDrones: Drone[] = [
     totalFlightTime: 278.2,
     totalFlights: 1423,
     isSelected: false,
-    isTracking: true,
+    isTracking: false,
   },
   {
     id: "drone-epsilon-05",
@@ -625,7 +624,7 @@ const initialAlerts: Alert[] = [
     droneId: "drone-delta-04",
     severity: "warning",
     title: "Low Battery",
-    message: "Delta-04 battery at 25%. Returning to home.",
+    message: "Delta-04 battery at 19%. Returning to home.",
     timestamp: Date.now() - 300000,
     acknowledged: false,
   },
@@ -727,11 +726,19 @@ export const useDroneStore = create<DroneStore>()(
 
         const willTrack = !drone.isTracking;
 
-        // If drone has an active mission, just resume flying
-        if (willTrack && drone.currentMissionId && ["idle", "hovering"].includes(drone.status)) {
-          // Block if route has collision
+        // Block: no flying without an assigned mission/route
+        if (willTrack) {
+          // Must have a current mission assigned
+          if (!drone.currentMissionId) return state;
+
           const activeMission = state.missions.find((m) => m.id === drone.currentMissionId);
-          if (activeMission && hasMissionRouteCollision(activeMission.waypoints)) return state;
+          if (!activeMission) return state;
+
+          // Block if drone battery is below 20%
+          if (drone.telemetry.batteryPercent < 20) return state;
+
+          // Block if route has collision
+          if (hasMissionRouteCollision(activeMission.waypoints)) return state;
 
           return {
             drones: state.drones.map((d) =>
@@ -742,45 +749,10 @@ export const useDroneStore = create<DroneStore>()(
           };
         }
 
-        // If drone is idle with no mission, find its last completed mission and restart it
-        if (willTrack && !drone.currentMissionId && drone.status === "idle") {
-          const lastMission = [...state.missions]
-            .filter((m) => m.droneId === id && m.status === "completed")
-            .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))[0];
-
-          if (lastMission) {
-            // Block if route has collision
-            if (hasMissionRouteCollision(lastMission.waypoints)) return state;
-            const startWp = lastMission.waypoints[0];
-            const hasMultipleWps = lastMission.waypoints.length > 1;
-            return {
-              missions: state.missions.map((m) =>
-                m.id === lastMission.id
-                  ? { ...m, status: "active" as MissionStatus, startedAt: Date.now(), currentWaypointIndex: hasMultipleWps ? 1 : 0 }
-                  : m,
-              ),
-              drones: state.drones.map((d) =>
-                d.id === id
-                  ? {
-                      ...d,
-                      isTracking: true,
-                      status: "flying" as DroneStatus,
-                      currentMissionId: lastMission.id,
-                      telemetry: startWp
-                        ? { ...d.telemetry, latitude: startWp.latitude, longitude: startWp.longitude, altitude: startWp.altitude, altitudeMSL: startWp.mslAltitude ?? startWp.altitude, groundSpeed: 15, timestamp: Date.now() }
-                        : { ...d.telemetry, groundSpeed: 15 },
-                    }
-                  : d,
-              ),
-              activeMissionId: lastMission.id,
-            };
-          }
-        }
-
-        // Default: just toggle tracking
+        // Stopping tracking
         return {
           drones: state.drones.map((d) =>
-            d.id === id ? { ...d, isTracking: willTrack } : d,
+            d.id === id ? { ...d, isTracking: false } : d,
           ),
         };
       }),
@@ -812,6 +784,10 @@ export const useDroneStore = create<DroneStore>()(
       set((state) => {
         const mission = state.missions.find((m) => m.id === missionId);
         if (!mission) return state;
+
+        // Block if drone battery is below 20%
+        const drone = state.drones.find((d) => d.id === droneId);
+        if (drone && drone.telemetry.batteryPercent < 20) return state;
 
         // Block if the route has collision
         if (hasMissionRouteCollision(mission.waypoints)) return state;
@@ -995,9 +971,14 @@ export const useDroneStore = create<DroneStore>()(
   }),
   {
     name: "drone-store",
+    version: 2,
     partialize: (state) => ({
       drones: state.drones,
       missions: state.missions,
+    }),
+    migrate: () => ({
+      drones: initialDrones,
+      missions: initialMissions,
     }),
   },
   )),

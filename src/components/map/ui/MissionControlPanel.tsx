@@ -151,21 +151,8 @@ export function MissionControlPanel() {
       const isIdle = !drone.isTracking || !drone.currentMissionId;
       const isPlanned = ["planned", "queued"].includes(mission.status);
 
-      if (isIdle && isPlanned) {
-        // Drone not flying — start the mission (sets currentMissionId + begins flight)
-        if (hasMissionRouteCollision(mission.waypoints)) {
-          addAlert({
-            droneId: drone.id,
-            severity: "critical",
-            title: "Route Collision Detected",
-            message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
-          });
-        } else {
-          clearAllPathCaches();
-          startMission(missionId, drone.id);
-        }
-      } else if (!drone.isTracking) {
-        // Drone not flying — switch displayed route
+      if (!drone.isTracking) {
+        // Drone not flying — switch displayed route (no auto-start)
         updateDrone(drone.id, { currentMissionId: missionId });
       }
 
@@ -725,6 +712,15 @@ export function MissionControlPanel() {
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  if (drone.telemetry.batteryPercent < 20) {
+                                    addAlert({
+                                      droneId: drone.id,
+                                      severity: "critical",
+                                      title: "Low Battery",
+                                      message: `Cannot start "${mission.name}". Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required for flight.`,
+                                    });
+                                    return;
+                                  }
                                   if (hasMissionRouteCollision(mission.waypoints)) {
                                     addAlert({
                                       droneId: drone.id,
@@ -839,9 +835,7 @@ export function MissionControlPanel() {
                               className="w-full flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-primary/70 hover:text-primary rounded-lg hover:bg-primary/5 transition-all"
                             >
                               <Navigation className="w-3 h-3" />
-                              {drone && !drone.isTracking && isPlanned
-                                ? "Start Mission & Zoom"
-                                : "Zoom to Route"}
+                              Zoom to Route
                             </button>
                           </div>
                         </div>

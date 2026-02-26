@@ -1042,6 +1042,13 @@ export default function MissionsPage() {
     const dst = stations.find((s) => s.id === Number(destStationId));
     if (!src || !dst || !simDroneId) return;
 
+    // Block if drone battery is below 20%
+    const simDrone = drones.find((d) => d.id === simDroneId);
+    if (simDrone && simDrone.telemetry.batteryPercent < 20) {
+      alert(`Cannot start flight. Drone battery is at ${simDrone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required.`);
+      return;
+    }
+
     addMission({
       name: `Flight: ${src.name} → ${dst.name}`,
       description: `Simulated flight from ${src.name} to ${dst.name}`,
