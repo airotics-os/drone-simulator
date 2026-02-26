@@ -514,8 +514,9 @@ export default function StationMap({
     });
   }, [selectedDroneId, drones]);
 
-  // Zoom to selected route
+  // Zoom to selected route (skip during editing to preserve user zoom)
   useEffect(() => {
+    if (routeEditing) return;
     const map = mapRef.current;
     if (!map || !selectedRouteId) return;
     const route = routes.find((r) => r.id === selectedRouteId);
@@ -531,7 +532,7 @@ export default function StationMap({
       maxZoom: 16,
       duration: 1000,
     });
-  }, [selectedRouteId, routes]);
+  }, [selectedRouteId, routes, routeEditing]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
