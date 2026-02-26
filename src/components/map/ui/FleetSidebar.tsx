@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useDroneStore, Drone, DroneStatus, MissionStatus } from "@/context/droneStore";
+import { useDroneStore, Drone, DroneStatus } from "@/context/droneStore";
 import {
   Battery,
   Signal,
@@ -10,13 +10,7 @@ import {
   ChevronLeft,
   Radio,
   Target,
-  Play,
-  Square,
-  RotateCcw,
 } from "lucide-react";
-import { StationSelectPopup } from "./StationSelectPopup";
-import { useMapStore } from "@/context/mapStore";
-import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 
 interface FleetSidebarProps {
   isCollapsed: boolean;
@@ -70,16 +64,10 @@ function DroneCard({
   drone,
   isSelected,
   onSelect,
-  onStart,
-  onStop,
-  onReset,
 }: {
   drone: Drone;
   isSelected: boolean;
   onSelect: () => void;
-  onStart: () => void;
-  onStop: () => void;
-  onReset: () => void;
 }) {
   const config = statusConfig[drone.status];
   const { telemetry } = drone;
@@ -198,41 +186,7 @@ function DroneCard({
         </div>
       )}
 
-      {/* Action buttons - visible on selection */}
-      {isSelected && (
-        <div className="flex gap-0.5 mt-2 pt-1.5 border-t border-border/50">
-          <button
-            onClick={(e) => { e.stopPropagation(); onStart(); }}
-            disabled={drone.isTracking}
-            className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md transition-all bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Start"
-          >
-            <Play className="w-2.5 h-2.5 fill-current" />
-            Start
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); onStop(); }}
-            disabled={!drone.isTracking}
-            className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md transition-all bg-rose-500/15 text-rose-400 hover:bg-rose-500/30 border border-rose-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Stop"
-          >
-            <Square className="w-2.5 h-2.5 fill-current" />
-            Stop
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); onReset(); }}
-            disabled={drone.isTracking}
-            className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md transition-all bg-sky-500/15 text-sky-400 hover:bg-sky-500/30 border border-sky-500/30 disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Reset to start"
-          >
-            <RotateCcw className="w-2.5 h-2.5" />
-            Reset
-          </button>
-        </div>
-      )}
 
-      {/* Station route assignment */}
-      {isSelected && <StationSelectPopup droneId={drone.id} />}
     </div>
   );
 }
@@ -248,16 +202,6 @@ export function FleetSidebar({
   const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const selectDrone = useDroneStore((state) => state.selectDrone);
-  const updateDrone = useDroneStore((state) => state.updateDrone);
-  const updateDroneTelemetry = useDroneStore((state) => state.updateDroneTelemetry);
-  const missions = useDroneStore((state) => state.missions);
-  const updateMission = useDroneStore((state) => state.updateMission);
-  const addAlert = useDroneStore((state) => state.addAlert);
-  const droneRoutes = useDroneStore((state) => state.droneRoutes);
-  const stations = useMapStore((state) => state.station);
-  const toggleDroneTracking = useDroneStore(
-    (state) => state.toggleDroneTracking,
-  );
 
   const activeDroneStatuses: DroneStatus[] = [
     "flying",
@@ -346,55 +290,6 @@ export function FleetSidebar({
                 drone={drone}
                 isSelected={selectedDroneId === drone.id}
                 onSelect={() => selectDrone(drone.id)}
-                onStart={() => {
-                  if (!drone.isTracking) {
-                    // Check if drone's mission route has collision before starting
-                    const mission = drone.currentMissionId
-                      ? missions.find((m) => m.id === drone.currentMissionId)
-                      : [...missions].reverse().find((m) => m.droneId === drone.id && m.status === "completed");
-                    if (mission && hasMissionRouteCollision(mission.waypoints)) {
-                      addAlert({
-                        droneId: drone.id,
-                        severity: "critical",
-                        title: "Route Collision Detected",
-                        message: `Cannot start ${drone.name}. The assigned route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
-                      });
-                      return;
-                    }
-                    toggleDroneTracking(drone.id);
-                  }
-                }}
-                onStop={() => {
-                  if (drone.isTracking) {
-                    updateDrone(drone.id, { isTracking: false, status: "idle" as DroneStatus });
-                  }
-                }}
-                onReset={() => {
-                  // Find mission and reset drone to first waypoint
-                  const mission = drone.currentMissionId
-                    ? missions.find((m) => m.id === drone.currentMissionId)
-                    : [...missions].reverse().find((m) => m.droneId === drone.id);
-
-                  if (mission && mission.waypoints.length > 0) {
-                    const startWp = mission.waypoints[0];
-                    updateDroneTelemetry(drone.id, {
-                      latitude: startWp.latitude,
-                      longitude: startWp.longitude,
-                      altitude: startWp.altitude,
-                      groundSpeed: 0,
-                      verticalSpeed: 0,
-                    });
-                    updateMission(mission.id, {
-                      currentWaypointIndex: mission.waypoints.length > 1 ? 1 : 0,
-                      status: "active" as MissionStatus,
-                    });
-                    updateDrone(drone.id, {
-                      status: "idle" as DroneStatus,
-                      currentMissionId: mission.id,
-                      isTracking: false,
-                    });
-                  }
-                }}
               />
             ))
           )}
