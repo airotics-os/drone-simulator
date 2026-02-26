@@ -22,6 +22,7 @@ import {
   Building2,
   ArrowRight,
   AlertTriangle,
+  Rocket,
 } from "lucide-react";
 import { LngLatBounds } from "maplibre-gl";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
@@ -86,7 +87,6 @@ export function MissionControlPanel() {
   const [selectedRouteId, setSelectedRouteId] = useState("");
   const [startId, setStartId] = useState<number | "">("");
   const [endId, setEndId] = useState<number | "">("");
-  const [expandedMissionId, setExpandedMissionId] = useState<string | null>(null);
 
   const missions = useDroneStore((state) => state.missions);
   const drones = useDroneStore((state) => state.drones);
@@ -101,6 +101,7 @@ export function MissionControlPanel() {
   const addAlert = useDroneStore((state) => state.addAlert);
   const removeMission = useDroneStore((state) => state.removeMission);
   const addMission = useDroneStore((state) => state.addMission);
+  const updateMission = useDroneStore((state) => state.updateMission);
   const startMission = useDroneStore((state) => state.startMission);
 
   const flightRoutes = useRouteStore((state) => state.routes);
@@ -529,13 +530,12 @@ export function MissionControlPanel() {
                 const drone = drones.find((d) => d.id === mission.droneId);
                 const wpCurrent = (mission.currentWaypointIndex ?? 0) + 1;
                 const wpTotal = mission.waypoints.length;
-                const progress = (wpCurrent / wpTotal) * 100;
                 const isPaused = mission.status === "paused";
                 const isCompleted = mission.status === "completed";
                 const isFlying = drone?.isTracking && !isPaused;
                 const isCurrentMission = drone?.currentMissionId === mission.id;
                 const isPlanned = ["planned", "queued"].includes(mission.status);
-                const isMissionExpanded = expandedMissionId === mission.id;
+                const isMissionExpanded = isCurrentMission;
 
                 // Route details
                 const shapeLabel = SHAPE_LABELS[mission.shapeType ?? ""] ?? "Route";
@@ -580,21 +580,44 @@ export function MissionControlPanel() {
 
                       {/* ── Accordion Header ── */}
                       <div
-                        onClick={() =>
-                          setExpandedMissionId(isMissionExpanded ? null : mission.id)
-                        }
-                        className="flex items-center gap-2.5 pl-4 pr-3 py-2.5 cursor-pointer select-none"
+                        onClick={() => {
+                          if (!drone || drone.isTracking) return;
+                          updateDrone(drone.id, {
+                            currentMissionId: isCurrentMission ? undefined : mission.id,
+                          });
+                        }}
+                        className={`flex items-center gap-2.5 pl-3 pr-3 py-2.5 select-none ${
+                          drone?.isTracking && !isCurrentMission ? "cursor-default" : "cursor-pointer"
+                        }`}
                       >
-                        {/* Route status orb */}
-                        <div
-                          className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                          style={{
-                            background: `linear-gradient(135deg, ${accentColor}, ${accentColor}aa)`,
-                            boxShadow: `0 3px 10px ${accentColor}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                        {/* Radio button — select active route */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!drone || isCurrentMission || drone.isTracking) return;
+                            updateDrone(drone.id, { currentMissionId: mission.id });
                           }}
+                          disabled={!!drone?.isTracking && !isCurrentMission}
+                          className="flex-shrink-0 group/radio disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={isCurrentMission ? "Active route" : drone?.isTracking ? "Cannot change while flying" : "Select this route"}
                         >
-                          <Route className="w-3.5 h-3.5 text-white" />
-                        </div>
+                          <div
+                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+                              isCurrentMission
+                                ? "border-emerald-400 bg-emerald-400/10"
+                                : drone?.isTracking
+                                  ? "border-muted-foreground/20 bg-transparent"
+                                  : "border-muted-foreground/30 hover:border-primary/60 bg-transparent"
+                            }`}
+                          >
+                            {isCurrentMission && (
+                              <div
+                                className="w-2.5 h-2.5 rounded-full bg-emerald-400"
+                                style={{ boxShadow: "0 0 6px #34d399" }}
+                              />
+                            )}
+                          </div>
+                        </button>
 
                         {/* Mission info */}
                         <div className="flex-1 min-w-0">
@@ -642,21 +665,6 @@ export function MissionControlPanel() {
                             {statusLabel}
                           </span>
                         </div>
-
-                        {/* Inline progress bar (collapsed view) */}
-                        {!isMissionExpanded && (
-                          <div className="w-10 flex-shrink-0">
-                            <div className="h-1 bg-white/[0.06] rounded-full overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-500"
-                                style={{
-                                  width: `${progress}%`,
-                                  backgroundColor: accentColor,
-                                }}
-                              />
-                            </div>
-                          </div>
-                        )}
 
                         {/* Animated chevron */}
                         <div
@@ -710,29 +718,40 @@ export function MissionControlPanel() {
                               </div>
                             )}
 
-                            {/* Progress bar */}
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] text-muted-foreground font-medium">
-                                  Progress
-                                </span>
-                                <span
-                                  className="text-[10px] font-bold tabular-nums"
-                                  style={{ color: accentColor }}
-                                >
-                                  {progress.toFixed(0)}%
-                                </span>
-                              </div>
-                              <div className="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
-                                <div
-                                  className="h-full rounded-full transition-all duration-500"
-                                  style={{
-                                    width: `${progress}%`,
-                                    backgroundColor: accentColor,
-                                  }}
-                                />
-                              </div>
-                            </div>
+                            {/* Fly / Re-fly button — for planned/queued or completed missions with idle drone */}
+                            {(isPlanned || isCompleted) && drone && !drone.isTracking && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (hasMissionRouteCollision(mission.waypoints)) {
+                                    addAlert({
+                                      droneId: drone.id,
+                                      severity: "critical",
+                                      title: "Route Collision Detected",
+                                      message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+                                    });
+                                    return;
+                                  }
+                                  if (isCompleted) {
+                                    updateMission(mission.id, {
+                                      status: "planned",
+                                      currentWaypointIndex: 0,
+                                      completedAt: undefined,
+                                    });
+                                  }
+                                  clearAllPathCaches();
+                                  startMission(mission.id, drone.id);
+                                }}
+                                className={`w-full flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-lg transition-all duration-200 border ${
+                                  isCompleted
+                                    ? "bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-blue-400 hover:from-blue-500/30 hover:to-cyan-500/30 border-blue-500/30 hover:border-blue-500/50 hover:shadow-[0_0_16px_rgba(59,130,246,0.15)]"
+                                    : "bg-gradient-to-r from-emerald-500/20 to-green-500/20 text-emerald-400 hover:from-emerald-500/30 hover:to-green-500/30 border-emerald-500/30 hover:border-emerald-500/50 hover:shadow-[0_0_16px_rgba(52,211,153,0.15)]"
+                                }`}
+                              >
+                                <Rocket className="w-3.5 h-3.5" />
+                                {isCompleted ? "Re-fly" : "Fly"} {selectedDrone?.name || "Drone"}
+                              </button>
+                            )}
 
                             {/* Action buttons */}
                             <div className="flex items-center gap-1 pt-0.5">
