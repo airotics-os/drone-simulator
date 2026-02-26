@@ -245,9 +245,14 @@ export function RouteLayer() {
     }
     for (const id of prevIds.current) {
       const layers = [
-        `route-outer-${id}`,
-        `route-inner-${id}`,
-        `route-glow-${id}`,
+        `route-shadow-${id}`,
+        `route-atmo-glow-${id}`,
+        `route-inner-glow-${id}`,
+        `route-corridor-${id}`,
+        `route-edge-glow-${id}`,
+        `route-edge-${id}`,
+        `route-highlight-${id}`,
+        `route-shadow-edge-${id}`,
         `route-flow-${id}`,
         `survey-boundary-fill-${id}`,
         `survey-boundary-line-${id}`,
@@ -294,49 +299,124 @@ export function RouteLayer() {
         },
       });
 
-      // Shadow underneath for 3D lift
+      // 1. Ground shadow — offset below for 3D lift
       map.addLayer({
-        id: `route-outer-${droneId}`,
+        id: `route-shadow-${droneId}`,
         type: "line",
         source: sourceId,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": "#000000",
-          "line-width": 16,
-          "line-opacity": 0.25,
-          "line-blur": 6,
-          "line-translate": [2, 3],
+          "line-width": 30,
+          "line-opacity": 0.2,
+          "line-blur": 12,
+          "line-translate": [3, 5],
         },
       });
 
-      // Pipe body — sky blue tube
+      // 2. Outermost atmospheric glow
       map.addLayer({
-        id: `route-inner-${droneId}`,
+        id: `route-atmo-glow-${droneId}`,
         type: "line",
         source: sourceId,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": "#7dd3fc",
-          "line-width": 10,
-          "line-opacity": 0.7,
+          "line-width": 56,
+          "line-opacity": 0.08,
+          "line-blur": 16,
         },
       });
 
-      // Top highlight — bright sky blue for 3D rounded top
+      // 3. Inner soft glow
       map.addLayer({
-        id: `route-glow-${droneId}`,
+        id: `route-inner-glow-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#7dd3fc",
+          "line-width": 36,
+          "line-opacity": 0.1,
+          "line-blur": 8,
+        },
+      });
+
+      // 4. Faint translucent corridor body
+      map.addLayer({
+        id: `route-corridor-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#7dd3fc",
+          "line-width": 24,
+          "line-opacity": 0.07,
+        },
+      });
+
+      // 5. Blurred edge glow
+      map.addLayer({
+        id: `route-edge-glow-${droneId}`,
         type: "line",
         source: sourceId,
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
           "line-color": "#bae6fd",
           "line-width": 4,
-          "line-opacity": 0.9,
-          "line-translate": [-1, -1],
+          "line-gap-width": 22,
+          "line-opacity": 0.25,
+          "line-blur": 4,
         },
       });
 
-      // Animated flow dashes inside pipe
+      // 6. Pipeline wall edges
+      map.addLayer({
+        id: `route-edge-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#bae6fd",
+          "line-width": 2,
+          "line-gap-width": 22,
+          "line-opacity": 0.6,
+        },
+      });
+
+      // 7. Top-edge highlight — bright, shifted up-left to simulate light
+      map.addLayer({
+        id: `route-highlight-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#e0f2fe",
+          "line-width": 2.5,
+          "line-gap-width": 22,
+          "line-opacity": 0.5,
+          "line-blur": 2,
+          "line-translate": [-2, -2],
+        },
+      });
+
+      // 8. Bottom-edge shadow — dark, shifted down-right for depth
+      map.addLayer({
+        id: `route-shadow-edge-${droneId}`,
+        type: "line",
+        source: sourceId,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#0c4a6e",
+          "line-width": 3,
+          "line-gap-width": 22,
+          "line-opacity": 0.35,
+          "line-blur": 3,
+          "line-translate": [2, 2],
+        },
+      });
+
+      // 9. Animated flow dashes along edges
       map.addLayer({
         id: `route-flow-${droneId}`,
         type: "line",
@@ -344,9 +424,10 @@ export function RouteLayer() {
         layout: { "line-cap": "butt", "line-join": "round" },
         paint: {
           "line-color": "#e0f2fe",
-          "line-width": 2,
+          "line-width": 1.5,
+          "line-gap-width": 22,
           "line-dasharray": [1.5, 4],
-          "line-opacity": 0.85,
+          "line-opacity": 0.7,
         },
       });
 
