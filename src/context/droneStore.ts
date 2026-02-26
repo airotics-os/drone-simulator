@@ -916,7 +916,6 @@ export const useDroneStore = create<DroneStore>()(
             ? {
                 ...d,
                 status: "returning" as DroneStatus,
-                currentMissionId: undefined,
               }
             : d,
         ),

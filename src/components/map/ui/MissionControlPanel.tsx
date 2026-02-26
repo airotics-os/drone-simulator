@@ -12,7 +12,6 @@ import {
   ChevronUp,
   ChevronDown,
   Gauge,
-  MapPin,
   Navigation,
   Route,
   ArrowUp,
@@ -87,6 +86,7 @@ export function MissionControlPanel() {
   const [selectedRouteId, setSelectedRouteId] = useState("");
   const [startId, setStartId] = useState<number | "">("");
   const [endId, setEndId] = useState<number | "">("");
+  const [expandedMissionId, setExpandedMissionId] = useState<string | null>(null);
 
   const missions = useDroneStore((state) => state.missions);
   const drones = useDroneStore((state) => state.drones);
@@ -120,7 +120,7 @@ export function MissionControlPanel() {
     ? missions.filter(
         (m) =>
           m.droneId === selectedDroneId &&
-          ["active", "paused", "planned", "queued"].includes(m.status),
+          ["active", "paused", "planned", "queued", "completed"].includes(m.status),
       )
     : [];
   const completedCount = selectedDroneId
@@ -507,7 +507,7 @@ export function MissionControlPanel() {
           )}
 
           {/* Active Missions List */}
-          <div className="max-h-[400px] overflow-y-auto p-2 space-y-2">
+          <div className="max-h-[400px] overflow-y-auto p-2 space-y-1.5">
             {!selectedDroneId ? (
               <div className="text-center py-6 text-muted-foreground">
                 <Navigation className="w-8 h-8 mx-auto mb-2 opacity-40" />
@@ -531,8 +531,11 @@ export function MissionControlPanel() {
                 const wpTotal = mission.waypoints.length;
                 const progress = (wpCurrent / wpTotal) * 100;
                 const isPaused = mission.status === "paused";
+                const isCompleted = mission.status === "completed";
                 const isFlying = drone?.isTracking && !isPaused;
                 const isCurrentMission = drone?.currentMissionId === mission.id;
+                const isPlanned = ["planned", "queued"].includes(mission.status);
+                const isMissionExpanded = expandedMissionId === mission.id;
 
                 // Route details
                 const shapeLabel = SHAPE_LABELS[mission.shapeType ?? ""] ?? "Route";
@@ -540,217 +543,288 @@ export function MissionControlPanel() {
                 const altitudes = mission.waypoints.map((wp) => wp.altitude);
                 const minAlt = Math.min(...altitudes);
                 const maxAlt = Math.max(...altitudes);
+                const distance = mission.estimatedDistance || calcRouteDistance(mission.waypoints);
                 const targetWp = mission.waypoints[mission.currentWaypointIndex ?? 0];
                 const targetAction = targetWp?.action && targetWp.action !== "none"
                   ? targetWp.action.replace("_", " ")
                   : null;
 
+                const statusLabel = isCompleted
+                  ? "Completed" : isPaused
+                  ? "Paused" : isFlying
+                  ? "In Flight" : isPlanned
+                  ? "Ready" : "Idle";
+
+                // Status accent color for the left bar
+                const accentColor = isCompleted
+                  ? "#34d399" : isPaused
+                  ? "#facc15" : isFlying
+                  ? "#4ade80" : isCurrentMission
+                  ? "hsl(var(--primary))" : "#6b7280";
+
                 return (
-                  <div
-                    key={mission.id}
-                    className={`relative p-3 rounded-lg border transition-all cursor-pointer ${
-                      isPaused
-                        ? "bg-yellow-500/5 border-yellow-500/30"
-                        : isCurrentMission
-                          ? "bg-primary/10 border-primary/60 ring-1 ring-primary/30"
-                          : "bg-card border-border hover:border-primary/50"
-                    }`}
-                    onClick={() => handleMissionClick(mission.id)}
-                    title={
-                      drone && !drone.isTracking && ["planned", "queued"].includes(mission.status)
-                        ? "Click to start mission & zoom"
-                        : "Click to zoom to route"
-                    }
-                  >
-                    {/* Status dot */}
+                  <div key={mission.id}>
+                    {/* ═══ ACCORDION ROUTE CARD ═══ */}
                     <div
-                      className={`absolute top-2.5 right-2.5 w-2 h-2 rounded-full ${
-                        isPaused
-                          ? "bg-yellow-400"
-                          : isFlying
-                            ? "bg-green-400 animate-pulse"
-                            : "bg-gray-400"
+                      className={`relative rounded-xl overflow-hidden transition-all duration-300 ${
+                        isMissionExpanded
+                          ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-white/[0.08]"
+                          : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
                       }`}
-                      style={{
-                        boxShadow: isPaused
-                          ? "0 0 6px #facc15"
-                          : isFlying
-                            ? "0 0 6px #4ade80"
-                            : "none",
-                      }}
-                    />
-
-                    {/* Route name + type badges */}
-                    <div className="mb-2 pr-4">
-                      <div className="flex items-center gap-1.5">
-                        <Route className="w-3.5 h-3.5 text-primary flex-shrink-0" />
-                        <span className="font-bold text-sm text-foreground truncate">
-                          {mission.name}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1 ml-5">
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-primary/15 text-primary tracking-wide">
-                          {typeLabel}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-secondary text-muted-foreground tracking-wide">
-                          {shapeLabel}
-                        </span>
-                        {isPaused && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-yellow-500/20 text-yellow-400 tracking-wide">
-                            Paused
-                          </span>
-                        )}
-                        {isCurrentMission && !isPaused && (
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-primary/20 text-primary tracking-wide">
-                            Active
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Assigned drone */}
-                    {drone && (
-                      <div className="flex items-center gap-1.5 mb-2.5 ml-0.5 text-xs text-muted-foreground">
-                        <Navigation className="w-3 h-3" />
-                        <span>Drone:</span>
-                        <span className="font-semibold text-foreground">
-                          {drone.name}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Route details grid */}
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mb-3 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <Waypoints className="w-3 h-3 text-muted-foreground" />
-                        <span className="text-muted-foreground">Waypoints</span>
-                        <span className="font-mono font-semibold text-foreground ml-auto">
-                          {wpTotal}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Ruler className="w-3 h-3 text-muted-foreground" />
-                        <span className="text-muted-foreground">Distance</span>
-                        <span className="font-mono font-semibold text-foreground ml-auto">
-                          {formatDistance(
-                            mission.estimatedDistance || calcRouteDistance(mission.waypoints),
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <ArrowUp className="w-3 h-3 text-muted-foreground" />
-                        <span className="text-muted-foreground">Alt range</span>
-                        <span className="font-mono font-semibold text-foreground ml-auto">
-                          {minAlt}–{maxAlt}
-                          <span className="text-muted-foreground font-normal ml-0.5">m</span>
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="w-3 h-3 text-muted-foreground" />
-                        <span className="text-muted-foreground">Target WP</span>
-                        <span className="font-mono font-semibold text-foreground ml-auto">
-                          {wpCurrent}
-                          {targetAction && (
-                            <span className="text-primary font-normal text-[10px] ml-1">
-                              {targetAction}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="mb-3">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] text-muted-foreground font-medium">
-                          WP {wpCurrent} of {wpTotal}
-                        </span>
-                        <span className="text-[10px] font-bold text-foreground">
-                          {progress.toFixed(0)}%
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            isPaused
-                              ? "bg-yellow-400"
-                              : "bg-gradient-to-r from-primary to-green-400"
-                          }`}
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div
-                      className="flex gap-1"
-                      onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        onClick={() => {
-                          // Check collision before starting/resuming
-                          if (hasMissionRouteCollision(mission.waypoints)) {
-                            addAlert({
-                              droneId: drone?.id,
-                              severity: "critical",
-                              title: "Route Collision Detected",
-                              message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
-                            });
-                            return;
-                          }
-                          if (isPaused) {
-                            resumeMission(mission.id);
-                          } else if (drone && !drone.isTracking) {
-                            toggleDroneTracking(drone.id);
-                          }
-                        }}
-                        disabled={!isPaused && drone?.isTracking}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold rounded-md transition-all bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/25 disabled:opacity-25 disabled:cursor-not-allowed"
-                        title="Play"
+                      {/* Left accent bar */}
+                      <div
+                        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
+                        style={{ backgroundColor: accentColor }}
+                      />
+
+                      {/* ── Accordion Header ── */}
+                      <div
+                        onClick={() =>
+                          setExpandedMissionId(isMissionExpanded ? null : mission.id)
+                        }
+                        className="flex items-center gap-2.5 pl-4 pr-3 py-2.5 cursor-pointer select-none"
                       >
-                        <Play className="w-3 h-3 fill-current" />
-                        Play
-                      </button>
-                      <button
-                        onClick={() => pauseMission(mission.id)}
-                        disabled={isPaused}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold rounded-md transition-all bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 border border-amber-500/25 disabled:opacity-25 disabled:cursor-not-allowed"
-                        title="Pause"
-                      >
-                        <Pause className="w-3 h-3" />
-                        Pause
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (drone) {
-                            updateDrone(drone.id, {
-                              isTracking: false,
-                              status: "idle" as DroneStatus,
-                            });
-                          }
-                        }}
-                        className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold rounded-md transition-all bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 border border-rose-500/25"
-                        title="Stop"
-                      >
-                        <Square className="w-3 h-3 fill-current" />
-                        Stop
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (drone && drone.currentMissionId === mission.id) {
-                            updateDrone(drone.id, {
-                              isTracking: false,
-                              status: "idle" as DroneStatus,
-                              currentMissionId: undefined,
-                            });
-                          }
-                          removeMission(mission.id);
-                        }}
-                        className="flex items-center justify-center p-1.5 text-[10px] font-semibold rounded-md transition-all bg-gray-500/15 text-gray-400 hover:bg-rose-500/25 hover:text-rose-400 border border-gray-500/25 hover:border-rose-500/25"
-                        title="Remove mission"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                        {/* Route status orb */}
+                        <div
+                          className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                          style={{
+                            background: `linear-gradient(135deg, ${accentColor}, ${accentColor}aa)`,
+                            boxShadow: `0 3px 10px ${accentColor}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                          }}
+                        >
+                          <Route className="w-3.5 h-3.5 text-white" />
+                        </div>
+
+                        {/* Mission info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[13px] font-bold text-foreground truncate">
+                            {mission.name}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span
+                              className="px-1.5 py-px rounded text-[9px] font-semibold"
+                              style={{
+                                backgroundColor: accentColor + "18",
+                                color: accentColor,
+                              }}
+                            >
+                              {wpTotal} wp{wpTotal !== 1 ? "s" : ""}
+                            </span>
+                            <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
+                              {typeLabel}
+                            </span>
+                            {mission.shapeType && mission.shapeType !== "line" && (
+                              <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
+                                {shapeLabel}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Status indicator */}
+                        <div className="flex items-center gap-1.5 flex-shrink-0 mr-1">
+                          <div
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isFlying ? "animate-pulse" : ""
+                            }`}
+                            style={{
+                              backgroundColor: accentColor,
+                              boxShadow: isFlying || isCompleted || isPaused
+                                ? `0 0 6px ${accentColor}`
+                                : "none",
+                            }}
+                          />
+                          <span
+                            className="text-[9px] font-bold uppercase tracking-wider"
+                            style={{ color: accentColor }}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        {/* Inline progress bar (collapsed view) */}
+                        {!isMissionExpanded && (
+                          <div className="w-10 flex-shrink-0">
+                            <div className="h-1 bg-white/[0.06] rounded-full overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                  width: `${progress}%`,
+                                  backgroundColor: accentColor,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Animated chevron */}
+                        <div
+                          className={`transition-transform duration-300 flex-shrink-0 ${
+                            isMissionExpanded ? "rotate-180" : ""
+                          }`}
+                        >
+                          <ChevronDown className="w-4 h-4 text-muted-foreground/40" />
+                        </div>
+                      </div>
+
+                      {/* ── Expanded Content ── */}
+                      {isMissionExpanded && (
+                        <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                          <div className="px-3 py-2.5 space-y-2.5">
+                            {/* Drone assignment */}
+                            {drone && (
+                              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                <Navigation className="w-3 h-3" />
+                                <span>Assigned to</span>
+                                <span className="font-semibold text-foreground">{drone.name}</span>
+                              </div>
+                            )}
+
+                            {/* Stats grid */}
+                            <div className="grid grid-cols-3 gap-1.5">
+                              <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
+                                <Waypoints className="w-3 h-3 text-muted-foreground mb-0.5" />
+                                <span className="font-mono text-[11px] font-bold text-foreground">{wpCurrent}/{wpTotal}</span>
+                                <span className="text-[8px] text-muted-foreground uppercase tracking-wider">Waypoint</span>
+                              </div>
+                              <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
+                                <Ruler className="w-3 h-3 text-muted-foreground mb-0.5" />
+                                <span className="font-mono text-[11px] font-bold text-foreground">{formatDistance(distance)}</span>
+                                <span className="text-[8px] text-muted-foreground uppercase tracking-wider">Distance</span>
+                              </div>
+                              <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
+                                <ArrowUp className="w-3 h-3 text-muted-foreground mb-0.5" />
+                                <span className="font-mono text-[11px] font-bold text-foreground">{minAlt}–{maxAlt}m</span>
+                                <span className="text-[8px] text-muted-foreground uppercase tracking-wider">Altitude</span>
+                              </div>
+                            </div>
+
+                            {/* Target action */}
+                            {targetAction && (
+                              <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/10 border border-primary/20">
+                                <Target className="w-3 h-3 text-primary" />
+                                <span className="text-[10px] text-primary font-semibold capitalize">
+                                  WP {wpCurrent}: {targetAction}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Progress bar */}
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="text-[10px] text-muted-foreground font-medium">
+                                  Progress
+                                </span>
+                                <span
+                                  className="text-[10px] font-bold tabular-nums"
+                                  style={{ color: accentColor }}
+                                >
+                                  {progress.toFixed(0)}%
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all duration-500"
+                                  style={{
+                                    width: `${progress}%`,
+                                    backgroundColor: accentColor,
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Action buttons */}
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (hasMissionRouteCollision(mission.waypoints)) {
+                                    addAlert({
+                                      droneId: drone?.id,
+                                      severity: "critical",
+                                      title: "Route Collision Detected",
+                                      message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+                                    });
+                                    return;
+                                  }
+                                  if (isPaused) {
+                                    resumeMission(mission.id);
+                                  } else if (drone && !drone.isTracking) {
+                                    toggleDroneTracking(drone.id);
+                                  }
+                                }}
+                                disabled={isCompleted || (!isPaused && drone?.isTracking)}
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
+                                title="Play"
+                              >
+                                <Play className="w-3 h-3 fill-current" />
+                                Play
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  pauseMission(mission.id);
+                                }}
+                                disabled={isCompleted || isPaused}
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
+                                title="Pause"
+                              >
+                                <Pause className="w-3 h-3" />
+                                Pause
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (drone) {
+                                    updateDrone(drone.id, {
+                                      isTracking: false,
+                                      status: "idle" as DroneStatus,
+                                    });
+                                  }
+                                }}
+                                disabled={isCompleted}
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 hover:border-rose-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
+                                title="Stop"
+                              >
+                                <Square className="w-3 h-3 fill-current" />
+                                Stop
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (drone && drone.currentMissionId === mission.id) {
+                                    updateDrone(drone.id, {
+                                      isTracking: false,
+                                      status: "idle" as DroneStatus,
+                                      currentMissionId: undefined,
+                                    });
+                                  }
+                                  removeMission(mission.id);
+                                }}
+                                className="flex items-center justify-center p-1.5 rounded-lg transition-all text-muted-foreground/50 hover:bg-destructive/15 hover:text-destructive border border-transparent hover:border-destructive/25"
+                                title="Remove mission"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            {/* Zoom to route link */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMissionClick(mission.id);
+                              }}
+                              className="w-full flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-primary/70 hover:text-primary rounded-lg hover:bg-primary/5 transition-all"
+                            >
+                              <Navigation className="w-3 h-3" />
+                              {drone && !drone.isTracking && isPlanned
+                                ? "Start Mission & Zoom"
+                                : "Zoom to Route"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
