@@ -514,7 +514,7 @@ export default function StationMap({
     });
   }, [selectedDroneId, drones]);
 
-  // Zoom to selected route (skip during editing to preserve user zoom)
+  // Zoom to selected route (only when selection changes, not on waypoint edits/reorder)
   useEffect(() => {
     if (routeEditing) return;
     const map = mapRef.current;
@@ -532,7 +532,8 @@ export default function StationMap({
       maxZoom: 16,
       duration: 1000,
     });
-  }, [selectedRouteId, routes, routeEditing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRouteId]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">

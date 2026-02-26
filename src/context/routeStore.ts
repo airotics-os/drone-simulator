@@ -19,6 +19,8 @@ export interface RouteWaypoint {
   holdTime?: number;
   camera?: CameraAction;
   cameraEnabled?: boolean;
+  /** Stable display number assigned at creation, persists across reorder */
+  waypointNumber?: number;
 }
 
 export type RouteShapeType = "point" | "line" | "circle" | "polygon" | "curve";
@@ -149,7 +151,22 @@ export const useRouteStore = create<RouteStore>()(
     }),
     {
       name: "route-store",
+      version: 1,
       partialize: (state) => ({ routes: state.routes }),
+      migrate: (persisted: unknown, version: number) => {
+        const state = persisted as { routes: FlightRoute[] };
+        if (version === 0) {
+          // Backfill waypointNumber for existing waypoints
+          state.routes = state.routes.map((r) => ({
+            ...r,
+            waypoints: r.waypoints.map((wp, i) => ({
+              ...wp,
+              waypointNumber: wp.waypointNumber ?? i + 1,
+            })),
+          }));
+        }
+        return state;
+      },
     },
   ),
   { name: "RouteStore" },

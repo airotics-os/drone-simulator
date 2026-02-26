@@ -32,7 +32,7 @@ interface RouteDrawingLayerProps {
 }
 
 function createWaypointMarkerEl(
-  index: number,
+  label: number,
   color: string,
   isActive: boolean,
 ): HTMLDivElement {
@@ -68,10 +68,10 @@ function createWaypointMarkerEl(
   text.setAttribute("text-anchor", "middle");
   text.setAttribute("dominant-baseline", "central");
   text.setAttribute("fill", "#fff");
-  text.setAttribute("font-size", index + 1 > 9 ? "6.5" : "7.5");
+  text.setAttribute("font-size", label > 9 ? "6.5" : "7.5");
   text.setAttribute("font-weight", "700");
   text.setAttribute("font-family", "system-ui, sans-serif");
-  text.textContent = String(index + 1);
+  text.textContent = String(label);
   svg.appendChild(text);
 
   wrapper.appendChild(svg);
@@ -704,9 +704,9 @@ export function RouteDrawingLayer({
 
         }
 
-        // Waypoint markers
+        // Waypoint markers — use persisted waypointNumber for label
         route.waypoints.forEach((wp, i) => {
-          const el = createWaypointMarkerEl(i, route.color, isSelected);
+          const el = createWaypointMarkerEl(wp.waypointNumber ?? i + 1, route.color, isSelected);
           if (isEditable) {
             el.style.cursor = "grab";
             addDeleteButton(el, () => {
@@ -839,7 +839,7 @@ export function RouteDrawingLayer({
 
       // Waypoint markers (draggable with delete + real-time line update)
       activeDrawingWaypoints.forEach((wp, i) => {
-        const el = createWaypointMarkerEl(i, "#f97316", true);
+        const el = createWaypointMarkerEl(wp.waypointNumber ?? i + 1, "#f97316", true);
         el.style.cursor = "grab";
         addDeleteButton(el, () => {
           onWaypointDelete?.(i);

@@ -15,10 +15,9 @@ import {
   Battery,
   Signal,
   Navigation,
-  GripHorizontal,
+  GripVertical,
   Route,
   ChevronDown,
-  ChevronUp,
   MapPin,
   Mountain,
   Gauge,
@@ -130,6 +129,7 @@ function generateCircleWaypointsFromCenterEdge(
       longitude: toDeg(newLng),
       altitude: center.altitude,
       speed: center.speed,
+      waypointNumber: i + 1,
     });
   }
   return waypoints;
@@ -309,6 +309,19 @@ export default function MissionsPage() {
   const setRouteEditMode = useUIStore((s) => s.setRouteEditMode);
   const cancelDrawing = useUIStore((s) => s.cancelDrawing);
 
+  // Waypoint drag-and-drop state
+  const dragWpRef = useRef<{ routeId: string; fromIdx: number } | null>(null);
+  const [dragOverWpIdx, setDragOverWpIdx] = useState<number | null>(null);
+
+  // Helper: get the next waypoint number for a route
+  const getNextWpNumber = useCallback((route: FlightRoute) => {
+    let max = 0;
+    route.waypoints.forEach((wp) => {
+      if (wp.waypointNumber && wp.waypointNumber > max) max = wp.waypointNumber;
+    });
+    return max + 1;
+  }, []);
+
   // Pick up drone selected from another page (e.g. fleet "View on Map")
   useEffect(() => {
     if (storeSelectedDroneId) {
@@ -428,6 +441,7 @@ export default function MissionsPage() {
           longitude: lng,
           altitude: 50,
           speed: 10,
+          waypointNumber: getNextWpNumber(route),
         };
         const wps = route.waypoints;
         if (wps.length < 2) {
@@ -493,6 +507,7 @@ export default function MissionsPage() {
           longitude: lng,
           altitude: 50,
           speed: 10,
+          waypointNumber: prev.length + 1,
         };
         return [...prev, newWp];
       });
@@ -660,16 +675,15 @@ export default function MissionsPage() {
       setTimeout(() => { justDraggedRef.current = false; }, 400);
 
       const wpId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-      const newWp: RouteWaypoint = {
-        id: wpId,
-        latitude: lat,
-        longitude: lng,
-        altitude: 50,
-        speed: 10,
-      };
 
       if (routeDrawMode) {
         setActiveDrawingWaypoints((prev) => {
+          let maxNum = 0;
+          prev.forEach((w) => { if (w.waypointNumber && w.waypointNumber > maxNum) maxNum = w.waypointNumber; });
+          const newWp: RouteWaypoint = {
+            id: wpId, latitude: lat, longitude: lng, altitude: 50, speed: 10,
+            waypointNumber: maxNum + 1,
+          };
           const updated = [...prev];
           updated.splice(afterIndex + 1, 0, newWp);
           return updated;
@@ -696,6 +710,11 @@ export default function MissionsPage() {
           }
         });
       } else if (selectedRouteId) {
+        const route = routes.find((r) => r.id === selectedRouteId);
+        const newWp: RouteWaypoint = {
+          id: wpId, latitude: lat, longitude: lng, altitude: 50, speed: 10,
+          waypointNumber: route ? getNextWpNumber(route) : 1,
+        };
         insertWaypointInRoute(selectedRouteId, afterIndex + 1, newWp);
 
         getElevation(lat, lng).then((elevation) => {
@@ -716,7 +735,7 @@ export default function MissionsPage() {
         });
       }
     },
-    [routeDrawMode, selectedRouteId, insertWaypointInRoute, updateWaypointInRoute, addNotification],
+    [routeDrawMode, selectedRouteId, routes, getNextWpNumber, insertWaypointInRoute, updateWaypointInRoute, addNotification],
   );
 
   // Active drawing OR selected route: delete wrong waypoint
@@ -809,12 +828,18 @@ export default function MissionsPage() {
       }
     }
 
+    // Assign stable waypointNumber before saving
+    const numberedWaypoints = waypointsToSave.map((wp, i) => ({
+      ...wp,
+      waypointNumber: wp.waypointNumber ?? i + 1,
+    }));
+
     addRoute({
       name: routeForm.name.trim(),
       description: routeForm.description.trim() || undefined,
       color: routeForm.color,
       shapeType: shapeType as FlightRoute["shapeType"],
-      waypoints: waypointsToSave,
+      waypoints: numberedWaypoints,
     });
     setModalMode(null);
     cancelDrawing();
@@ -2146,7 +2171,28 @@ export default function MissionsPage() {
 
                                 <div className="space-y-1.5">
                                   {route.waypoints.map((wp, idx) => (
-                                    <div key={wp.id} className="relative flex">
+                                    <div
+                                      key={wp.id}
+                                      className={`relative flex transition-all duration-150 ${dragOverWpIdx === idx && dragWpRef.current?.routeId === route.id ? "border-t-2 border-primary/60" : "border-t-2 border-transparent"}`}
+                                      onDragOver={(e) => {
+                                        e.preventDefault();
+                                        e.dataTransfer.dropEffect = "move";
+                                        if (dragWpRef.current?.routeId === route.id) setDragOverWpIdx(idx);
+                                      }}
+                                      onDragLeave={() => setDragOverWpIdx(null)}
+                                      onDrop={(e) => {
+                                        e.preventDefault();
+                                        setDragOverWpIdx(null);
+                                        if (!dragWpRef.current || dragWpRef.current.routeId !== route.id) return;
+                                        const fromIdx = dragWpRef.current.fromIdx;
+                                        if (fromIdx === idx) return;
+                                        const wps = [...route.waypoints];
+                                        const [moved] = wps.splice(fromIdx, 1);
+                                        wps.splice(idx, 0, moved);
+                                        reorderWaypoints(route.id, wps);
+                                        dragWpRef.current = null;
+                                      }}
+                                    >
                                       {/* Horizontal branch from trunk */}
                                       {route.waypoints.length > 1 && (
                                         <div
@@ -2177,6 +2223,25 @@ export default function MissionsPage() {
                                             }
                                             className="flex items-center gap-2 pl-2.5 pr-2 py-2 cursor-pointer select-none"
                                           >
+                                            {/* Drag handle */}
+                                            <div
+                                              draggable
+                                              onDragStart={(e) => {
+                                                e.stopPropagation();
+                                                dragWpRef.current = { routeId: route.id, fromIdx: idx };
+                                                e.dataTransfer.effectAllowed = "move";
+                                              }}
+                                              onDragEnd={() => {
+                                                dragWpRef.current = null;
+                                                setDragOverWpIdx(null);
+                                              }}
+                                              className="flex-shrink-0 cursor-grab active:cursor-grabbing p-0.5 rounded text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors"
+                                              title="Drag to reorder"
+                                              onClick={(e) => e.stopPropagation()}
+                                            >
+                                              <GripVertical className="w-3.5 h-3.5" />
+                                            </div>
+
                                             {/* Numbered badge */}
                                             <div
                                               className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black text-white flex-shrink-0"
@@ -2185,7 +2250,7 @@ export default function MissionsPage() {
                                                 boxShadow: `0 1px 4px ${route.color}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
                                               }}
                                             >
-                                              {idx + 1}
+                                              {wp.waypointNumber ?? idx + 1}
                                             </div>
 
                                             {/* Info */}
@@ -2193,7 +2258,7 @@ export default function MissionsPage() {
                                               <div className="flex items-center gap-1.5">
                                                 <span className="text-[10px] font-semibold text-foreground/90 truncate">
                                                   {wp.name ||
-                                                    `Waypoint ${idx + 1}`}
+                                                    `Waypoint ${wp.waypointNumber ?? idx + 1}`}
                                                 </span>
                                                 {idx === 0 && (
                                                   <span
@@ -2284,7 +2349,7 @@ export default function MissionsPage() {
                                                         },
                                                       )
                                                     }
-                                                    placeholder={`Waypoint ${idx + 1}`}
+                                                    placeholder={`Waypoint ${wp.waypointNumber ?? idx + 1}`}
                                                     className={INPUT_3D}
                                                   />
                                                 </div>
