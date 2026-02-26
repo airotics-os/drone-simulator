@@ -92,7 +92,7 @@ interface DensePath {
   cumDist: number[]; // cumulative distance at each coord index
   totalLength: number;
   waypointDistances: number[]; // distance along path for each original waypoint
-  originalWaypoints: { latitude: number; longitude: number; altitude: number; mslAltitude?: number }[];
+  originalWaypoints: { latitude: number; longitude: number; altitude: number; mslAltitude?: number; speed?: number }[];
 }
 
 const pathCache = new Map<string, DensePath>();
@@ -166,6 +166,7 @@ function buildDensePath(mission: Mission): DensePath {
         longitude: wp.longitude,
         altitude: wp.altitude,
         mslAltitude: safeMsl,
+        speed: wp.speed,
       };
     }),
   };
@@ -232,6 +233,26 @@ function altitudeAtDistance(path: DensePath, dist: number): { altitude: number; 
   return { altitude: lastAlt, mslAltitude: wps[wps.length - 1].mslAltitude ?? lastAlt };
 }
 
+const DEFAULT_SPEED = 15; // m/s fallback when waypoint has no speed set
+
+/** Get the constant speed for the current segment (waypoint-to-waypoint).
+ *  Speed stays fixed until the drone reaches the next waypoint, then switches. */
+function speedAtDistance(path: DensePath, dist: number): number {
+  const wpDists = path.waypointDistances;
+  const wps = path.originalWaypoints;
+
+  if (wps.length === 0) return DEFAULT_SPEED;
+  if (wps.length === 1) return wps[0].speed ?? DEFAULT_SPEED;
+
+  // Find which segment we are on and use that waypoint's speed (no interpolation)
+  for (let i = 0; i < wpDists.length - 1; i++) {
+    if (dist <= wpDists[i + 1]) {
+      return wps[i].speed ?? DEFAULT_SPEED;
+    }
+  }
+  return wps[wps.length - 1].speed ?? DEFAULT_SPEED;
+}
+
 function clearPathCacheForMission(missionId: string) {
   pathCache.delete(missionId);
 }
@@ -292,6 +313,7 @@ function simulateDrone(
         if (mission.waypoints.length <= 1) {
           const targetWp = mission.waypoints[0];
           if (targetWp) {
+            telemetry.groundSpeed = targetWp.speed ?? DEFAULT_SPEED;
             const targetHeading = calculateHeading(
               telemetry.latitude, telemetry.longitude,
               targetWp.latitude, targetWp.longitude,
@@ -345,8 +367,9 @@ function simulateDrone(
           dronePathProgress.set(drone.id, bestCum);
         }
 
-        // Advance along the path
+        // Advance along the path — use per-waypoint speed
         let progress = dronePathProgress.get(drone.id)!;
+        telemetry.groundSpeed = speedAtDistance(densePath, progress);
         progress += telemetry.groundSpeed * adjustedDeltaTime;
 
         // Clamp to total length

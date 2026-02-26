@@ -1,44 +1,6 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  ReactNode,
-} from "react";
-
-// Safe storage wrapper
-const safeStorage = {
-  getItem: (key: string): string | null => {
-    try {
-      if (typeof window !== "undefined" && window.localStorage) {
-        return window.localStorage.getItem(key);
-      }
-    } catch (error) {
-      console.warn("localStorage.getItem failed:", error);
-    }
-    return null;
-  },
-  setItem: (key: string, value: string): void => {
-    try {
-      if (typeof window !== "undefined" && window.localStorage) {
-        window.localStorage.setItem(key, value);
-      }
-    } catch (error) {
-      console.warn("localStorage.setItem failed:", error);
-    }
-  },
-  removeItem: (key: string): void => {
-    try {
-      if (typeof window !== "undefined" && window.localStorage) {
-        window.localStorage.removeItem(key);
-      }
-    } catch (error) {
-      console.warn("localStorage.removeItem failed:", error);
-    }
-  },
-};
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 
 interface User {
   id: string;
@@ -65,15 +27,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMounted(true);
-    // Try to load user from localStorage only on client side
-    const storedUser = safeStorage.getItem("drone_user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (error) {
-        console.error("Error parsing user from storage:", error);
-      }
-    }
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
@@ -88,28 +41,15 @@ export function UserProvider({ children }: { children: ReactNode }) {
       };
 
       setUser(mockUser);
-      safeStorage.setItem("drone_user", JSON.stringify(mockUser));
-
       return true;
     }
     return false;
   };
 
   const logout = () => {
-    try {
-      // Clear state first
-      setUser(null);
-      // Clear storage directly
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("drone_user");
-        localStorage.clear();
-        // Hard redirect with cache bust
-        window.location.replace("/");
-      }
-    } catch (e) {
-      console.error("Logout error:", e);
-      // Fallback - force reload
-      window.location.href = "/";
+    setUser(null);
+    if (typeof window !== "undefined") {
+      window.location.replace("/");
     }
   };
 

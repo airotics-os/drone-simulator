@@ -338,7 +338,7 @@ export const useDroneStore = create<DroneStore>()(
           return {
             drones: state.drones.map((d) =>
               d.id === id
-                ? { ...d, isTracking: true, status: "flying" as DroneStatus, telemetry: { ...d.telemetry, groundSpeed: 15 } }
+                ? { ...d, isTracking: true, status: "flying" as DroneStatus, telemetry: { ...d.telemetry, groundSpeed: activeMission.waypoints[0]?.speed ?? 15 } }
                 : d,
             ),
           };
@@ -417,7 +417,7 @@ export const useDroneStore = create<DroneStore>()(
                           longitude: startWp.longitude,
                           altitude: startWp.altitude,
                           altitudeMSL: startWp.mslAltitude ?? startWp.altitude,
-                          groundSpeed: 15,
+                          groundSpeed: startWp.speed ?? 15,
                           timestamp: Date.now(),
                         },
                       }
