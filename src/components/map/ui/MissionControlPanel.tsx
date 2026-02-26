@@ -234,6 +234,7 @@ export function MissionControlPanel() {
     }
 
     setSelectedRouteId("");
+    setShowAddRoute(false);
   }, [selectedDroneId, selectedRouteId, flightRoutes, drones, addMission, updateDrone, addAlert]);
 
   const handleAssignStation = useCallback(() => {
@@ -309,6 +310,7 @@ export function MissionControlPanel() {
 
     setStartId("");
     setEndId("");
+    setShowAddRoute(false);
   }, [selectedDroneId, canAssignStation, stations, startId, endId, drones, addMission, updateDrone]);
 
   return (
