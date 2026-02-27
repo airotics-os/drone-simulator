@@ -25,6 +25,7 @@ import { enableWaypointDrag } from "@/components/map/cesium/logic/dragHandler";
 import { checkCollisions } from "@/components/map/cesium/logic/collisionDetection";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
+import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
 import { cesiumBasemaps, CesiumBasemap } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 
@@ -366,6 +367,7 @@ export default function MainCesiumMap() {
             pitch={cameraPosition.pitch}
             onPositionChange={handleMiniMapPositionChange}
           />
+          <DroneFPVMinimap />
         </>
       )}
     </div>
