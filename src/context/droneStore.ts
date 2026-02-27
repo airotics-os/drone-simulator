@@ -137,6 +137,7 @@ export interface Drone {
   nextMaintenance: number;
   totalFlightTime: number; // hours
   totalFlights: number;
+  collisionRadius: number; // safety buffer in meters for drone-to-drone collision detection
   isSelected: boolean;
   isTracking: boolean;
 }

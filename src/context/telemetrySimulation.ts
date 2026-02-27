@@ -4,6 +4,7 @@ import { useDroneStore, Drone, DroneStatus, Mission } from "./droneStore";
 import { useRouteStore } from "./routeStore";
 import { computeLineCoords } from "@/lib/pathInterpolation";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
+import { checkDroneCollisions, type CollisionPair } from "@/lib/droneCollision";
 
 const BUILDING_CLEARANCE = 50; // metres above building rooftop — must match CesiumRouteLayer
 
@@ -579,6 +580,32 @@ function simulateDrone(
   return { telemetry, reachedWaypoint };
 }
 
+// Throttle map for drone-to-drone collision alerts: "droneA|droneB" → last alert timestamp
+const collisionAlertThrottle = new Map<string, number>();
+const COLLISION_ALERT_INTERVAL = 5000; // ms — max 1 alert per drone pair per 5s
+
+// Current active collision pairs (exported for UI consumption)
+let _activeCollisionPairs: CollisionPair[] = [];
+let _collisionListeners: Array<(pairs: CollisionPair[]) => void> = [];
+
+export function getActiveCollisionPairs(): CollisionPair[] {
+  return _activeCollisionPairs;
+}
+
+export function subscribeCollisionPairs(
+  listener: (pairs: CollisionPair[]) => void,
+): () => void {
+  _collisionListeners.push(listener);
+  return () => {
+    _collisionListeners = _collisionListeners.filter((l) => l !== listener);
+  };
+}
+
+function setActiveCollisionPairs(pairs: CollisionPair[]) {
+  _activeCollisionPairs = pairs;
+  _collisionListeners.forEach((l) => l(pairs));
+}
+
 export function useTelemetrySimulation() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const lastUpdateRef = useRef<number>(Date.now());
@@ -691,6 +718,30 @@ export function useTelemetrySimulation() {
           });
         }
       });
+
+      // ─── Drone-to-drone collision detection ───
+      const freshDrones = useDroneStore.getState().drones;
+      const collisionPairs = checkDroneCollisions(freshDrones);
+      setActiveCollisionPairs(collisionPairs);
+
+      const now2 = Date.now();
+      for (const pair of collisionPairs) {
+        const key = [pair.droneA, pair.droneB].sort().join("|");
+        const lastAlerted = collisionAlertThrottle.get(key) ?? 0;
+        if (now2 - lastAlerted < COLLISION_ALERT_INTERVAL) continue;
+        collisionAlertThrottle.set(key, now2);
+
+        addAlert({
+          severity: pair.severity,
+          title: pair.severity === "critical" ? "Drone Collision" : "Collision Warning",
+          message: `${pair.droneAName} and ${pair.droneBName} are ${pair.distance}m apart${pair.severity === "critical" ? " — in collision zone!" : " — approaching each other."}`,
+        });
+      }
+
+      // Clean up stale throttle entries
+      for (const [key, ts] of collisionAlertThrottle) {
+        if (now2 - ts > COLLISION_ALERT_INTERVAL * 3) collisionAlertThrottle.delete(key);
+      }
     }, SIMULATION_INTERVAL);
 
     return () => {

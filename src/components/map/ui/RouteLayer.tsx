@@ -151,65 +151,69 @@ interface RouteInfo {
   surveyBoundary?: [number, number][]; // original polygon boundary for survey missions
 }
 
+const ACTIVE_DRONE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
+
 export function RouteLayer() {
   const { mainMapRef } = useMapLibreContext();
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  // Narrow selectors: only re-render when the selected drone's missionId changes
-  const currentMissionId = useDroneStore((state) => {
-    const drone = state.drones.find((d) => d.id === state.selectedDroneId);
-    return drone?.currentMissionId ?? null;
+
+  // Stable key: only changes when active drone/mission assignments change, NOT on telemetry ticks
+  const activeDroneKey = useDroneStore((state) => {
+    const parts: string[] = [];
+    for (const drone of state.drones) {
+      if (ACTIVE_DRONE_STATUSES.has(drone.status) && drone.currentMissionId) {
+        parts.push(`${drone.id}:${drone.currentMissionId}`);
+      }
+    }
+    if (state.selectedDroneId) {
+      const sel = state.drones.find((d) => d.id === state.selectedDroneId);
+      if (sel?.currentMissionId && !ACTIVE_DRONE_STATUSES.has(sel.status)) {
+        parts.push(`${sel.id}:${sel.currentMissionId}`);
+      }
+    }
+    return parts.sort().join(",");
   });
-  const missionWaypoints = useDroneStore((state) => {
-    if (!currentMissionId) return null;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.waypoints ?? null;
-  });
-  const missionType = useDroneStore((state) => {
-    if (!currentMissionId) return null;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.type ?? null;
-  });
-  const missionShapeType = useDroneStore((state) => {
-    if (!currentMissionId) return undefined;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.shapeType;
-  });
-  const missionSurveyBoundary = useDroneStore((state) => {
-    if (!currentMissionId) return undefined;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.surveyBoundary;
-  });
+
   const stations = useMapStore((state) => state.station);
   const prevIds = useRef<string[]>([]);
   const markersRef = useRef<maplibregl.Marker[]>([]);
 
-  // Build the effective routes — only recalculates when mission/route/selection changes
+  // Build routes for ALL active drones + selected drone
+  // Only recomputes when drone/mission assignments change (activeDroneKey), NOT on every telemetry tick
   const effectiveRoutes = useMemo(() => {
     const routes: Record<string, RouteInfo> = {};
+    const state = useDroneStore.getState();
 
-    if (!selectedDroneId) return routes;
+    for (const drone of state.drones) {
+      const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
+      const isSelected = drone.id === selectedDroneId;
+      if (!isActive && !isSelected) continue;
+      if (!drone.currentMissionId) continue;
 
-    if (missionWaypoints && missionWaypoints.length >= 2) {
-      const coords: [number, number][] = missionWaypoints.map((wp) => [wp.longitude, wp.latitude]);
-      const firstWp = missionWaypoints[0];
-      const lastWp = missionWaypoints[missionWaypoints.length - 1];
+      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+      if (!mission || !mission.waypoints || mission.waypoints.length < 2) continue;
+
+      const coords: [number, number][] = mission.waypoints.map((wp) => [wp.longitude, wp.latitude]);
+      const firstWp = mission.waypoints[0];
+      const lastWp = mission.waypoints[mission.waypoints.length - 1];
       const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
       const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
 
-      // Densify coordinates based on shape type (circle, polygon, curve)
-      const denseCoords = computeLineCoords(coords, missionShapeType);
+      const denseCoords = computeLineCoords(coords, mission.shapeType);
 
-      routes[selectedDroneId] = {
+      routes[drone.id] = {
         coordinates: coords,
         denseCoordinates: denseCoords,
         startLabel: startStation?.name ?? "Start",
         endLabel: endStation?.name ?? "End",
-        isFlightRoute: missionType === "custom",
-        surveyBoundary: missionSurveyBoundary,
+        isFlightRoute: mission.type === "custom",
+        surveyBoundary: mission.surveyBoundary,
       };
-    } else {
-      // Fallback: explicit drone route (2-point line)
+    }
+
+    // Fallback: explicit drone route for selected drone (2-point line)
+    if (selectedDroneId && !routes[selectedDroneId]) {
       const explicitRoute = droneRoutes[selectedDroneId];
       if (explicitRoute) {
         const start = stations.find((s) => s.id === explicitRoute.startStationId);
@@ -231,7 +235,8 @@ export function RouteLayer() {
     }
 
     return routes;
-  }, [droneRoutes, selectedDroneId, currentMissionId, missionWaypoints, missionType, missionShapeType, missionSurveyBoundary, stations]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDroneKey, droneRoutes, selectedDroneId, stations]);
 
   // Imperative cleanup helper — safe to call any time
   const animFrameRef = useRef<number | null>(null);

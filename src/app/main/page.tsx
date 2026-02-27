@@ -10,7 +10,8 @@ import { TelemetryHUD } from "@/components/map/ui/TelemetryHUD";
 import { AlertsPanel, AlertsBadge } from "@/components/map/ui/AlertsPanel";
 import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
-import { useTelemetrySimulation } from "@/context/telemetrySimulation";
+import { useTelemetrySimulation, subscribeCollisionPairs } from "@/context/telemetrySimulation";
+import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
 import {
@@ -24,6 +25,7 @@ import {
   Minimize2,
   Grid3X3,
   Square,
+  ShieldAlert,
 } from "lucide-react";
 
 const MainCesiumMap = dynamic(
@@ -49,9 +51,10 @@ export default function Home() {
 
 // Live clock component
 function LiveClock() {
-  const [time, setTime] = useState(new Date());
+  const [time, setTime] = useState<Date | null>(null);
 
   useEffect(() => {
+    setTime(new Date());
     const timer = setInterval(() => setTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -60,10 +63,10 @@ function LiveClock() {
     <div className="flex items-center gap-1.5 text-xs font-mono whitespace-nowrap">
       <Clock className="w-3.5 h-3.5 text-primary" />
       <span className="text-foreground font-semibold">
-        {time.toLocaleTimeString("en-US", { hour12: false })}
+        {time ? time.toLocaleTimeString("en-US", { hour12: false }) : "--:--:--"}
       </span>
       <span className="text-muted-foreground">
-        {time.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+        {time ? time.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "---"}
       </span>
     </div>
   );
@@ -118,6 +121,39 @@ function SystemStatus() {
           {loading ? "--" : `${temperature}°C`}
         </span>
       </div>
+    </div>
+  );
+}
+
+// Collision status indicator
+function CollisionIndicator() {
+  const [pairs, setPairs] = useState<CollisionPair[]>([]);
+
+  useEffect(() => {
+    return subscribeCollisionPairs(setPairs);
+  }, []);
+
+  if (pairs.length === 0) return null;
+
+  const criticalCount = pairs.filter((p) => p.severity === "critical").length;
+  const warningCount = pairs.filter((p) => p.severity === "warning").length;
+
+  return (
+    <div className="flex items-center gap-1.5 text-xs whitespace-nowrap" title={
+      pairs.map((p) => `${p.droneAName} <-> ${p.droneBName}: ${p.distance}m (${p.severity})`).join("\n")
+    }>
+      <ShieldAlert
+        className={`w-3.5 h-3.5 ${criticalCount > 0 ? "text-red-500 animate-pulse" : "text-yellow-500"}`}
+      />
+      <span className={criticalCount > 0 ? "text-red-400 font-semibold" : "text-yellow-400 font-semibold"}>
+        {pairs.length} {pairs.length === 1 ? "collision" : "collisions"}
+      </span>
+      {criticalCount > 0 && (
+        <span className="text-red-500 font-bold">{criticalCount} CRIT</span>
+      )}
+      {warningCount > 0 && (
+        <span className="text-yellow-500">{warningCount} WARN</span>
+      )}
     </div>
   );
 }
@@ -210,6 +246,7 @@ function HomeContent() {
               <LiveClock />
               <div className="h-5 w-px bg-border flex-shrink-0" />
               <SystemStatus />
+              <CollisionIndicator />
               <div className="h-5 w-px bg-border flex-shrink-0" />
               <MapEngineSwitcher
                 currentEngine={mapEngine}

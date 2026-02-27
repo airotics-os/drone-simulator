@@ -3,6 +3,8 @@ import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { useDroneStore } from "@/context/droneStore";
+import { subscribeCollisionPairs } from "@/context/telemetrySimulation";
+import type { CollisionPair } from "@/lib/droneCollision";
 
 const DRONE_STATUS_COLORS: Record<string, string> = {
   flying: "#22c55e",
@@ -17,6 +19,8 @@ const DRONE_STATUS_COLORS: Record<string, string> = {
   preflight: "#6b7280",
   offline: "#374151",
 };
+
+const ACTIVE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
 
 function getDroneColor(status: string): string {
   return DRONE_STATUS_COLORS[status] || "#6b7280";
@@ -37,7 +41,7 @@ function createDroneMarkerEl(color: string, label: string, status: string): HTML
   iconBox.style.cssText =
     "width:36px;height:36px;position:relative;display:flex;align-items:center;justify-content:center;";
 
-  const isActive = ["flying", "hovering", "returning", "takeoff", "landing"].includes(status);
+  const isActive = ACTIVE_STATUSES.has(status);
   if (isActive) {
     const pulse = document.createElement("div");
     pulse.className = "drone-pulse";
@@ -113,53 +117,174 @@ function ensureDronePulseCSS() {
       0%   { transform: scale(1);   opacity: .4; }
       100% { transform: scale(1.8); opacity: 0;  }
     }
+    @keyframes collisionPulse {
+      0%   { transform: scale(1);   opacity: .7; box-shadow: 0 0 8px 2px rgba(239,68,68,.5); }
+      50%  { transform: scale(1.3); opacity: .4; box-shadow: 0 0 16px 4px rgba(239,68,68,.3); }
+      100% { transform: scale(1);   opacity: .7; box-shadow: 0 0 8px 2px rgba(239,68,68,.5); }
+    }
   `;
   document.head.appendChild(style);
+}
+
+function toggleCollisionRing(el: HTMLElement, show: boolean) {
+  const existing = el.querySelector(".collision-ring") as HTMLElement | null;
+  if (show && !existing) {
+    const ring = document.createElement("div");
+    ring.className = "collision-ring";
+    ring.style.cssText =
+      "position:absolute;inset:-10px;border-radius:50%;border:2.5px solid #ef4444;animation:collisionPulse 1s ease-in-out infinite;pointer-events:none;z-index:0;";
+    const iconBox = el.querySelector("div:nth-child(2)") as HTMLElement | null;
+    if (iconBox) {
+      iconBox.insertBefore(ring, iconBox.firstChild);
+    }
+  } else if (!show && existing) {
+    existing.remove();
+  }
 }
 
 export function DroneMarkerLayer() {
   const { mainMapRef } = useMapLibreContext();
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const markerRef = useRef<maplibregl.Marker | null>(null);
-  const prevDroneIdRef = useRef<string | null>(null);
 
-  // Create/destroy marker only when selectedDroneId changes
+  // Refs for selected drone marker (with camera follow)
+  const selectedMarkerRef = useRef<maplibregl.Marker | null>(null);
+
+  // Refs for all other active drone markers (fleet view)
+  const fleetMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+
+  // ─── Effect 1: Manage ALL active drone markers (fleet view) ───
   useEffect(() => {
     const map = mainMapRef.current;
     if (!map) return;
 
     ensureDronePulseCSS();
 
-    // Remove old marker
-    if (markerRef.current) {
-      markerRef.current.remove();
-      markerRef.current = null;
-      prevDroneIdRef.current = null;
+    // Track collision state per drone
+    const collisionDroneIds = new Set<string>();
+
+    const unsubCollision = subscribeCollisionPairs((pairs: CollisionPair[]) => {
+      const newSet = new Set<string>();
+      for (const p of pairs) {
+        newSet.add(p.droneA);
+        newSet.add(p.droneB);
+      }
+
+      // Toggle collision rings for fleet markers
+      for (const [droneId, marker] of fleetMarkersRef.current) {
+        const wasInCollision = collisionDroneIds.has(droneId);
+        const isInCollision = newSet.has(droneId);
+        if (wasInCollision !== isInCollision) {
+          toggleCollisionRing(marker.getElement(), isInCollision);
+        }
+      }
+      // Also toggle for selected drone marker
+      if (selectedMarkerRef.current && selectedDroneId) {
+        const wasInCollision = collisionDroneIds.has(selectedDroneId);
+        const isInCollision = newSet.has(selectedDroneId);
+        if (wasInCollision !== isInCollision) {
+          toggleCollisionRing(selectedMarkerRef.current.getElement(), isInCollision);
+        }
+      }
+
+      collisionDroneIds.clear();
+      for (const id of newSet) collisionDroneIds.add(id);
+    });
+
+    const unsub = useDroneStore.subscribe((state) => {
+      const activeDrones = state.drones.filter(
+        (d) => ACTIVE_STATUSES.has(d.status) && d.id !== state.selectedDroneId,
+      );
+
+      const activeDroneIds = new Set(activeDrones.map((d) => d.id));
+
+      // Remove markers for drones that are no longer active
+      for (const [droneId, marker] of fleetMarkersRef.current) {
+        if (!activeDroneIds.has(droneId)) {
+          marker.remove();
+          fleetMarkersRef.current.delete(droneId);
+        }
+      }
+
+      // Create or update markers for active drones
+      for (const drone of activeDrones) {
+        const existing = fleetMarkersRef.current.get(drone.id);
+        const color = getDroneColor(drone.status);
+        const lngLat: [number, number] = [drone.telemetry.longitude, drone.telemetry.latitude];
+
+        if (existing) {
+          // Update position and appearance
+          existing.setLngLat(lngLat);
+          existing.setRotation(drone.telemetry.heading);
+          updateDroneMarkerEl(existing.getElement(), color, drone.status);
+        } else {
+          // Create new marker
+          const el = createDroneMarkerEl(color, drone.name, drone.status);
+          const marker = new maplibregl.Marker({ element: el, anchor: "center", rotationAlignment: "map" })
+            .setLngLat(lngLat)
+            .setRotation(drone.telemetry.heading)
+            .addTo(map);
+
+          // Add collision ring if needed
+          if (collisionDroneIds.has(drone.id)) {
+            toggleCollisionRing(el, true);
+          }
+
+          fleetMarkersRef.current.set(drone.id, marker);
+        }
+      }
+    });
+
+    return () => {
+      unsub();
+      unsubCollision();
+      for (const [, marker] of fleetMarkersRef.current) {
+        marker.remove();
+      }
+      fleetMarkersRef.current.clear();
+    };
+  }, [mainMapRef, selectedDroneId]);
+
+  // ─── Effect 2: Create/destroy selected drone marker ───
+  useEffect(() => {
+    const map = mainMapRef.current;
+    if (!map) return;
+
+    ensureDronePulseCSS();
+
+    // Remove old selected marker
+    if (selectedMarkerRef.current) {
+      selectedMarkerRef.current.remove();
+      selectedMarkerRef.current = null;
     }
 
     if (!selectedDroneId) return;
+
+    // Remove fleet marker for this drone (it becomes the selected marker)
+    const fleetMarker = fleetMarkersRef.current.get(selectedDroneId);
+    if (fleetMarker) {
+      fleetMarker.remove();
+      fleetMarkersRef.current.delete(selectedDroneId);
+    }
 
     const drone = useDroneStore.getState().drones.find((d) => d.id === selectedDroneId);
     if (!drone) return;
 
     const color = getDroneColor(drone.status);
     const el = createDroneMarkerEl(color, drone.name, drone.status);
-    markerRef.current = new maplibregl.Marker({ element: el, anchor: "center", rotationAlignment: "map" })
+    selectedMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "center", rotationAlignment: "map" })
       .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
       .setRotation(drone.telemetry.heading)
       .addTo(map);
-    prevDroneIdRef.current = drone.id;
 
     return () => {
-      if (markerRef.current) {
-        markerRef.current.remove();
-        markerRef.current = null;
-        prevDroneIdRef.current = null;
+      if (selectedMarkerRef.current) {
+        selectedMarkerRef.current.remove();
+        selectedMarkerRef.current = null;
       }
     };
   }, [selectedDroneId, mainMapRef]);
 
-  // Update position + camera follow via store subscription (no React re-render)
+  // ─── Effect 3: Update selected drone position + camera follow ───
   useEffect(() => {
     if (!selectedDroneId) return;
 
@@ -171,12 +296,12 @@ export function DroneMarkerLayer() {
     const unsub = useDroneStore.subscribe((state) => {
       const map = mainMapRef.current;
       const drone = state.drones.find((d) => d.id === selectedDroneId);
-      if (!drone || !markerRef.current) return;
+      if (!drone || !selectedMarkerRef.current) return;
 
       const lngLat: [number, number] = [drone.telemetry.longitude, drone.telemetry.latitude];
-      markerRef.current.setLngLat(lngLat);
-      markerRef.current.setRotation(drone.telemetry.heading);
-      updateDroneMarkerEl(markerRef.current.getElement(), getDroneColor(drone.status), drone.status);
+      selectedMarkerRef.current.setLngLat(lngLat);
+      selectedMarkerRef.current.setRotation(drone.telemetry.heading);
+      updateDroneMarkerEl(selectedMarkerRef.current.getElement(), getDroneColor(drone.status), drone.status);
 
       if (drone.isTracking && map) {
         const now = Date.now();
