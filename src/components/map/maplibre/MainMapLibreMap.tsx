@@ -7,6 +7,7 @@ import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { RouteLayer } from "@/components/map/ui/RouteLayer";
 import { DroneMarkerLayer } from "@/components/map/ui/DroneMarkerLayer";
+import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
 import { mapLibreStyles } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 
@@ -122,6 +123,7 @@ export default function MainMapLibreMap() {
           />
           <RouteLayer />
           <DroneMarkerLayer />
+          <DroneFPVMinimap />
         </>
       )}
     </div>
