@@ -11,7 +11,6 @@ import {
   Square,
   ChevronUp,
   ChevronDown,
-  Gauge,
   Navigation,
   Route,
   ArrowUp,
@@ -29,8 +28,6 @@ import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { hasRouteCollision } from "@/lib/collisionCheck";
 import { convertRouteToMission } from "@/lib/routeToMission";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
-
-const SPEED_OPTIONS = [1, 2, 5, 10] as const;
 
 const SHAPE_LABELS: Record<string, string> = {
   point: "Point",
@@ -91,8 +88,6 @@ export function MissionControlPanel() {
   const missions = useDroneStore((state) => state.missions);
   const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const simulationSpeed = useDroneStore((state) => state.simulationSpeed);
-  const setSimulationSpeed = useDroneStore((state) => state.setSimulationSpeed);
   const pauseMission = useDroneStore((state) => state.pauseMission);
   const resumeMission = useDroneStore((state) => state.resumeMission);
   const toggleDroneTracking = useDroneStore((state) => state.toggleDroneTracking);
@@ -331,31 +326,6 @@ export function MissionControlPanel() {
 
       {isExpanded && (
         <>
-          {/* Simulation Speed */}
-          <div className="px-3 py-2 border-b border-border">
-            <div className="flex items-center gap-2">
-              <Gauge className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
-              <span className="text-xs text-muted-foreground font-medium">
-                Sim Speed
-              </span>
-              <div className="flex gap-1 ml-auto">
-                {SPEED_OPTIONS.map((speed) => (
-                  <button
-                    key={speed}
-                    onClick={() => setSimulationSpeed(speed)}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
-                      simulationSpeed === speed
-                        ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
-                        : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80"
-                    }`}
-                  >
-                    {speed}x
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
           {/* Add Route Section — only when a drone is selected */}
           {selectedDroneId && (
             <div className="px-2 pt-2">
