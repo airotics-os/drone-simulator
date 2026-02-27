@@ -1,10 +1,14 @@
 import type { Drone } from "@/context/droneStore";
 
+export type MissionPriority = "low" | "normal" | "high" | "urgent";
+
 export interface CollisionPair {
   droneA: string; // drone id
   droneB: string; // drone id
   droneAName: string;
   droneBName: string;
+  droneAPriority: MissionPriority;
+  droneBPriority: MissionPriority;
   distance: number; // meters
   severity: "warning" | "critical";
 }
@@ -44,13 +48,28 @@ function distance3D(droneA: Drone, droneB: Drone): number {
 
 const ACTIVE_STATUSES = new Set(["flying", "hovering", "takeoff", "landing", "returning"]);
 
+interface MissionInfo {
+  id: string;
+  droneId?: string;
+  priority: MissionPriority;
+}
+
 /**
  * Check all active drones for potential collisions.
  * Returns pairs where 3D distance is less than 2x the sum of their collision radii (warning zone).
+ * When missions are provided, each pair includes the drones' mission priorities.
  */
-export function checkDroneCollisions(drones: Drone[]): CollisionPair[] {
+export function checkDroneCollisions(drones: Drone[], missions?: MissionInfo[]): CollisionPair[] {
   const activeDrones = drones.filter((d) => ACTIVE_STATUSES.has(d.status));
   if (activeDrones.length < 2) return [];
+
+  // Build drone→priority lookup from missions
+  const dronePriority = new Map<string, MissionPriority>();
+  if (missions) {
+    for (const m of missions) {
+      if (m.droneId) dronePriority.set(m.droneId, m.priority);
+    }
+  }
 
   const pairs: CollisionPair[] = [];
 
@@ -68,6 +87,8 @@ export function checkDroneCollisions(drones: Drone[]): CollisionPair[] {
           droneB: b.id,
           droneAName: a.name,
           droneBName: b.name,
+          droneAPriority: dronePriority.get(a.id) ?? "normal",
+          droneBPriority: dronePriority.get(b.id) ?? "normal",
           distance: Math.round(dist),
           severity: dist < combinedRadius ? "critical" : "warning",
         });

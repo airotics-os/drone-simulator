@@ -580,6 +580,10 @@ function simulateDrone(
   return { telemetry, reachedWaypoint };
 }
 
+// ─── Auto collision avoidance state ───
+const collisionPausedDrones = new Set<string>();
+const PRIORITY_VALUE: Record<string, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
+
 // Throttle map for drone-to-drone collision alerts: "droneA|droneB" → last alert timestamp
 const collisionAlertThrottle = new Map<string, number>();
 const COLLISION_ALERT_INTERVAL = 5000; // ms — max 1 alert per drone pair per 5s
@@ -623,6 +627,8 @@ export function useTelemetrySimulation() {
         updateDrone,
         updateMission,
         completeMission,
+        pauseMission,
+        resumeMission,
         addAlert,
       } = state;
 
@@ -641,6 +647,7 @@ export function useTelemetrySimulation() {
             // Stop the drone — route has terrain/building collision
             clearPathCacheForMission(drone.currentMissionId);
             clearDroneProgress(drone.id);
+            collisionPausedDrones.delete(drone.id);
             updateDrone(drone.id, { isTracking: false, status: "idle" as DroneStatus });
             addAlert({
               droneId: drone.id,
@@ -661,6 +668,7 @@ export function useTelemetrySimulation() {
             // Clean up path cache and progress on mission complete
             clearPathCacheForMission(missionId);
             clearDroneProgress(drone.id);
+            collisionPausedDrones.delete(drone.id);
             completeMission(missionId);
             updateDrone(drone.id, {
               status: "idle" as DroneStatus,
@@ -696,6 +704,7 @@ export function useTelemetrySimulation() {
             clearPathCacheForMission(drone.currentMissionId);
           }
           clearDroneProgress(drone.id);
+          collisionPausedDrones.delete(drone.id);
           updateDrone(drone.id, { status: "returning" as DroneStatus });
           addAlert({
             droneId: drone.id,
@@ -720,8 +729,10 @@ export function useTelemetrySimulation() {
       });
 
       // ─── Drone-to-drone collision detection ───
-      const freshDrones = useDroneStore.getState().drones;
-      const collisionPairs = checkDroneCollisions(freshDrones);
+      const freshState = useDroneStore.getState();
+      const freshDrones = freshState.drones;
+      const freshMissions = freshState.missions;
+      const collisionPairs = checkDroneCollisions(freshDrones, freshMissions);
       setActiveCollisionPairs(collisionPairs);
 
       const now2 = Date.now();
@@ -736,6 +747,82 @@ export function useTelemetrySimulation() {
           title: pair.severity === "critical" ? "Drone Collision" : "Collision Warning",
           message: `${pair.droneAName} and ${pair.droneBName} are ${pair.distance}m apart${pair.severity === "critical" ? " — in collision zone!" : " — approaching each other."}`,
         });
+      }
+
+      // ─── Auto collision avoidance: stop & wait ───
+
+      // A) Auto-pause: for each collision pair where both drones are actively flying
+      for (const pair of collisionPairs) {
+        const droneA = freshDrones.find((d) => d.id === pair.droneA);
+        const droneB = freshDrones.find((d) => d.id === pair.droneB);
+        if (!droneA || !droneB) continue;
+
+        // Only auto-pause when both are flying (not already paused/hovering)
+        if (droneA.status !== "flying" || droneB.status !== "flying") continue;
+
+        // Compare priorities — lower priority gets paused
+        const prioA = PRIORITY_VALUE[pair.droneAPriority] ?? 1;
+        const prioB = PRIORITY_VALUE[pair.droneBPriority] ?? 1;
+
+        let toPauseId: string;
+        let toPauseName: string;
+        let toPassName: string;
+
+        if (prioA < prioB) {
+          toPauseId = pair.droneA;
+          toPauseName = pair.droneAName;
+          toPassName = pair.droneBName;
+        } else if (prioB < prioA) {
+          toPauseId = pair.droneB;
+          toPauseName = pair.droneBName;
+          toPassName = pair.droneAName;
+        } else {
+          // Equal priority: pause lexicographically higher ID (deterministic)
+          if (pair.droneA > pair.droneB) {
+            toPauseId = pair.droneA;
+            toPauseName = pair.droneAName;
+            toPassName = pair.droneBName;
+          } else {
+            toPauseId = pair.droneB;
+            toPauseName = pair.droneBName;
+            toPassName = pair.droneAName;
+          }
+        }
+
+        // Pause if not already collision-paused
+        if (!collisionPausedDrones.has(toPauseId)) {
+          const pauseDrone = freshDrones.find((d) => d.id === toPauseId);
+          if (pauseDrone?.currentMissionId) {
+            pauseMission(pauseDrone.currentMissionId);
+            collisionPausedDrones.add(toPauseId);
+            addAlert({
+              droneId: toPauseId,
+              severity: "warning",
+              title: "Collision Avoidance",
+              message: `${toPauseName} paused — waiting for ${toPassName} to pass`,
+            });
+          }
+        }
+      }
+
+      // B) Auto-resume: check each collision-paused drone
+      for (const droneId of collisionPausedDrones) {
+        const stillInPair = collisionPairs.some(
+          (p) => p.droneA === droneId || p.droneB === droneId,
+        );
+        if (!stillInPair) {
+          const drone = freshDrones.find((d) => d.id === droneId);
+          if (drone?.currentMissionId) {
+            resumeMission(drone.currentMissionId);
+            addAlert({
+              droneId: droneId,
+              severity: "info",
+              title: "Collision Avoidance",
+              message: `${drone.name} resuming mission`,
+            });
+          }
+          collisionPausedDrones.delete(droneId);
+        }
       }
 
       // Clean up stale throttle entries
