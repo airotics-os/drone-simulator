@@ -58,7 +58,7 @@ export function checkDroneCollisions(drones: Drone[]): CollisionPair[] {
     for (let j = i + 1; j < activeDrones.length; j++) {
       const a = activeDrones[i];
       const b = activeDrones[j];
-      const combinedRadius = (a.collisionRadius ?? 50) + (b.collisionRadius ?? 50);
+      const combinedRadius = (a.collisionRadius ?? 200) + (b.collisionRadius ?? 200);
       const warningThreshold = combinedRadius * 2;
       const dist = distance3D(a, b);
 
