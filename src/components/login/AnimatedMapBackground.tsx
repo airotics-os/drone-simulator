@@ -1,515 +1,146 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
+import { useState, useEffect } from "react";
+import { Map } from "react-map-gl/maplibre";
+import { AmbientLight, PointLight, LightingEffect } from "@deck.gl/core";
+import DeckGL from "@deck.gl/react";
+import { PolygonLayer } from "@deck.gl/layers";
+import { TripsLayer } from "@deck.gl/geo-layers";
+import "maplibre-gl/dist/maplibre-gl.css";
 
-interface Point {
-  x: number;
-  y: number;
-  baseX: number;
-  baseY: number;
-  offset: number;
-}
+import type { MapViewState } from "@deck.gl/core";
 
-interface DroneRoute {
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-  progress: number;
-  speed: number;
-  color: string;
-}
+const DATA_URL = {
+  BUILDINGS:
+    "https://raw.githubusercontent.com/visgl/deck.gl-data/master/examples/trips/buildings.json",
+  TRIPS:
+    "https://raw.githubusercontent.com/visgl/deck.gl-data/master/examples/trips/trips-v7.json",
+};
 
-interface Hub {
-  x: number;
-  y: number;
-  pulseOffset: number;
-  size: number;
-}
+const ambientLight = new AmbientLight({
+  color: [255, 255, 255],
+  intensity: 1.0,
+});
+
+const pointLight = new PointLight({
+  color: [255, 255, 255],
+  intensity: 2.0,
+  position: [-74.05, 40.7, 8000],
+});
+
+const lightingEffect = new LightingEffect({ ambientLight, pointLight });
+
+const THEME = {
+  buildingColor: [74, 80, 87] as [number, number, number],
+  trailColor0: [253, 128, 93] as [number, number, number],
+  trailColor1: [23, 184, 190] as [number, number, number],
+  material: {
+    ambient: 0.1,
+    diffuse: 0.6,
+    shininess: 32,
+    specularColor: [60, 64, 70] as [number, number, number],
+  },
+};
+
+const INITIAL_VIEW_STATE: MapViewState = {
+  longitude: -74,
+  latitude: 40.72,
+  zoom: 13,
+  pitch: 45,
+  bearing: 0,
+};
+
+const MAP_STYLE =
+  "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json";
+
+const LOOP_LENGTH = 1800;
+const TRAIL_LENGTH = 180;
+const ANIMATION_SPEED = 1;
+
+const landCover = [
+  [
+    [-74.0, 40.7],
+    [-74.02, 40.7],
+    [-74.02, 40.72],
+    [-74.0, 40.72],
+  ],
+];
+
+type Building = {
+  polygon: [number, number][];
+  height: number;
+};
+
+type Trip = {
+  vendor: number;
+  path: [number, number][];
+  timestamps: number[];
+};
 
 export default function AnimatedMapBackground() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const mouseRef = useRef({ x: -1000, y: -1000 });
-  const mouseGlowRef = useRef<HTMLDivElement>(null);
+  const [time, setTime] = useState(0);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    const mouseGlow = mouseGlowRef.current;
-    if (!canvas || !container) return;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let width = (canvas.width = container.clientWidth);
-    let height = (canvas.height = container.clientHeight);
     let animationId: number;
-    let time = 0;
+    let currentTime = 0;
 
-    // Configuration
-    const gridSize = 60;
-    const mouseRadius = 150;
-    const points: Point[] = [];
-    const droneRoutes: DroneRoute[] = [];
-    const hubs: Hub[] = [];
-
-    // Initialize
-    const initialize = () => {
-      points.length = 0;
-      hubs.length = 0;
-      droneRoutes.length = 0;
-
-      // Create grid points
-      for (let x = 0; x < width + gridSize; x += gridSize) {
-        for (let y = 0; y < height + gridSize; y += gridSize) {
-          points.push({
-            x: x,
-            y: y,
-            baseX: x,
-            baseY: y,
-            offset: Math.random() * Math.PI * 2
-          });
-        }
-      }
-
-      // Auto-calculate drone count based on screen size
-      // Minimum 20 drones, scales up for larger screens
-      const screenArea = width * height;
-      const baseDrones = 20;
-      const extraDrones = Math.floor(screenArea / 200000); // Add more for larger screens
-      const droneCount = Math.max(20, Math.min(40, baseDrones + extraDrones));
-
-      // Calculate grid for even distribution (5 columns x 5 rows = 25 cells)
-      const cols = 5;
-      const rows = 5;
-
-      // Auto-calculate hub count (roughly 1 hub per 2 drones)
-      const numHubs = Math.max(8, Math.floor(droneCount / 2.5));
-
-      // Create hub points spread evenly across screen in a grid pattern
-      for (let i = 0; i < numHubs; i++) {
-        const hubCol = i % 4;
-        const hubRow = Math.floor(i / 4);
-        hubs.push({
-          x: (hubCol + 0.5) * (width / 4) + (Math.random() - 0.5) * (width / 8),
-          y: (hubRow + 0.5) * (height / 3) + (Math.random() - 0.5) * (height / 6),
-          pulseOffset: Math.random() * Math.PI * 2,
-          size: 18 + Math.random() * 14
-        });
-      }
-
-      // Create drones spread evenly across entire screen
-      const cellWidth = width / cols;
-      const cellHeight = height / rows;
-
-      for (let i = 0; i < droneCount; i++) {
-        // Calculate grid position for even distribution
-        const gridX = i % cols;
-        const gridY = Math.floor(i / cols) % rows;
-
-        // Start position within the grid cell (centered with randomness)
-        const startX = (gridX * cellWidth) + (cellWidth * 0.5) + (Math.random() - 0.5) * (cellWidth * 0.6);
-        const startY = (gridY * cellHeight) + (cellHeight * 0.5) + (Math.random() - 0.5) * (cellHeight * 0.6);
-
-        // End point in a different area of the screen (cross the screen)
-        const endGridX = (gridX + 2 + Math.floor(Math.random() * 2)) % cols;
-        const endGridY = (gridY + 2 + Math.floor(Math.random() * 2)) % rows;
-
-        const endX = (endGridX * cellWidth) + (cellWidth * 0.5) + (Math.random() - 0.5) * (cellWidth * 0.6);
-        const endY = (endGridY * cellHeight) + (cellHeight * 0.5) + (Math.random() - 0.5) * (cellHeight * 0.6);
-
-        droneRoutes.push({
-          startX: startX,
-          startY: startY,
-          endX: endX,
-          endY: endY,
-          progress: i / droneCount, // Stagger starting positions
-          speed: 0.0006 + Math.random() * 0.001,
-          color: ["#06b6d4", "#8b5cf6", "#22c55e"][i % 3]
-        });
-      }
-
-      // Animate hubs entrance with GSAP
-      hubs.forEach((hub, i) => {
-        const originalSize = hub.size;
-        hub.size = 0;
-        gsap.to(hub, {
-          size: originalSize,
-          duration: 0.8,
-          delay: 0.1 * i,
-          ease: "elastic.out(1, 0.5)"
-        });
-      });
+    const animate = () => {
+      currentTime = (currentTime + ANIMATION_SPEED) % LOOP_LENGTH;
+      setTime(currentTime);
+      animationId = requestAnimationFrame(animate);
     };
 
-    initialize();
-
-    // Mouse move handler
-    const handleMouseMove = (e: MouseEvent) => {
-      const rect = container.getBoundingClientRect();
-      mouseRef.current.x = e.clientX - rect.left;
-      mouseRef.current.y = e.clientY - rect.top;
-
-      // Animate mouse glow
-      if (mouseGlow) {
-        gsap.to(mouseGlow, {
-          left: mouseRef.current.x,
-          top: mouseRef.current.y,
-          duration: 0.3,
-          ease: "power2.out"
-        });
-      }
-    };
-
-    const handleMouseLeave = () => {
-      mouseRef.current.x = -1000;
-      mouseRef.current.y = -1000;
-      if (mouseGlow) {
-        gsap.to(mouseGlow, {
-          opacity: 0,
-          duration: 0.3
-        });
-      }
-    };
-
-    const handleMouseEnter = () => {
-      if (mouseGlow) {
-        gsap.to(mouseGlow, {
-          opacity: 1,
-          duration: 0.3
-        });
-      }
-    };
-
-    // Draw function
-    const draw = () => {
-      time += 0.016;
-      ctx.clearRect(0, 0, width, height);
-
-      const mouse = mouseRef.current;
-      const cols = Math.ceil(width / gridSize) + 1;
-
-      // Update point positions
-      points.forEach((point) => {
-        point.x = point.baseX + Math.sin(time * 0.5 + point.offset) * 6;
-        point.y = point.baseY + Math.cos(time * 0.4 + point.offset) * 6;
-      });
-
-      // Draw grid connections with mouse interaction
-      points.forEach((point, i) => {
-        const dx = point.x - mouse.x;
-        const dy = point.y - mouse.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const isNearMouse = dist < mouseRadius;
-
-        // Base opacity increases near mouse - more visible overall
-        const baseOpacity = isNearMouse ? 0.2 + (1 - dist / mouseRadius) * 0.3 : 0.1;
-        ctx.strokeStyle = `rgba(6, 182, 212, ${baseOpacity})`;
-        ctx.lineWidth = isNearMouse ? 2 : 1;
-
-        // Connect to right neighbor
-        if ((i + 1) % cols !== 0 && points[i + 1]) {
-          ctx.beginPath();
-          ctx.moveTo(point.x, point.y);
-          ctx.lineTo(points[i + 1].x, points[i + 1].y);
-          ctx.stroke();
-        }
-        // Connect to bottom neighbor
-        if (points[i + cols]) {
-          ctx.beginPath();
-          ctx.moveTo(point.x, point.y);
-          ctx.lineTo(points[i + cols].x, points[i + cols].y);
-          ctx.stroke();
-        }
-      });
-
-      // Draw grid points with mouse highlight
-      points.forEach((point) => {
-        const dx = point.x - mouse.x;
-        const dy = point.y - mouse.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const isNearMouse = dist < mouseRadius;
-
-        if (isNearMouse) {
-          // Highlighted point near mouse
-          const intensity = 1 - dist / mouseRadius;
-          const size = 2 + intensity * 4;
-
-          // Glow effect
-          ctx.beginPath();
-          const gradient = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, size * 3);
-          gradient.addColorStop(0, `rgba(6, 182, 212, ${0.5 * intensity})`);
-          gradient.addColorStop(1, "rgba(6, 182, 212, 0)");
-          ctx.fillStyle = gradient;
-          ctx.arc(point.x, point.y, size * 3, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Point
-          ctx.beginPath();
-          ctx.fillStyle = `rgba(6, 182, 212, ${0.4 + intensity * 0.6})`;
-          ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // Normal point - more visible
-          ctx.beginPath();
-          ctx.fillStyle = "rgba(6, 182, 212, 0.25)";
-          ctx.arc(point.x, point.y, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      });
-
-      // Draw drone routes
-      droneRoutes.forEach((route) => {
-        // Dashed route line
-        ctx.beginPath();
-        const routeGradient = ctx.createLinearGradient(
-          route.startX, route.startY,
-          route.endX, route.endY
-        );
-        routeGradient.addColorStop(0, "rgba(6, 182, 212, 0.2)");
-        routeGradient.addColorStop(0.5, "rgba(139, 92, 246, 0.3)");
-        routeGradient.addColorStop(1, "rgba(6, 182, 212, 0.2)");
-        ctx.strokeStyle = routeGradient;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 10]);
-        ctx.moveTo(route.startX, route.startY);
-        ctx.lineTo(route.endX, route.endY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Update drone position
-        route.progress += route.speed;
-        if (route.progress > 1) route.progress = 0;
-
-        const droneX = route.startX + (route.endX - route.startX) * route.progress;
-        const droneY = route.startY + (route.endY - route.startY) * route.progress;
-
-        // Calculate drone rotation based on direction
-        const angle = Math.atan2(route.endY - route.startY, route.endX - route.startX);
-
-        // Drone glow
-        const glowGradient = ctx.createRadialGradient(droneX, droneY, 0, droneX, droneY, 30);
-        glowGradient.addColorStop(0, `${route.color}66`);
-        glowGradient.addColorStop(1, `${route.color}00`);
-        ctx.fillStyle = glowGradient;
-        ctx.beginPath();
-        ctx.arc(droneX, droneY, 30, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Drone trail
-        for (let t = 1; t <= 8; t++) {
-          const trailProgress = route.progress - t * 0.012;
-          if (trailProgress > 0) {
-            const tx = route.startX + (route.endX - route.startX) * trailProgress;
-            const ty = route.startY + (route.endY - route.startY) * trailProgress;
-            ctx.beginPath();
-            ctx.fillStyle = `rgba(6, 182, 212, ${0.35 - t * 0.04})`;
-            ctx.arc(tx, ty, 3 - t * 0.3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
-        // Draw drone shape
-        ctx.save();
-        ctx.translate(droneX, droneY);
-        ctx.rotate(angle);
-
-        const droneSize = 16;
-
-        // Drone arms (X shape)
-        ctx.strokeStyle = route.color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(-droneSize, -droneSize);
-        ctx.lineTo(droneSize, droneSize);
-        ctx.moveTo(droneSize, -droneSize);
-        ctx.lineTo(-droneSize, droneSize);
-        ctx.stroke();
-
-        // Propellers (spinning effect with time)
-        const propellerAngle = time * 25;
-        const propPositions = [
-          { x: -droneSize, y: -droneSize },
-          { x: droneSize, y: -droneSize },
-          { x: -droneSize, y: droneSize },
-          { x: droneSize, y: droneSize }
-        ];
-
-        propPositions.forEach((pos, idx) => {
-          ctx.save();
-          ctx.translate(pos.x, pos.y);
-          ctx.rotate(propellerAngle + idx * Math.PI / 2);
-
-          // Propeller blur circle (glow)
-          ctx.beginPath();
-          ctx.fillStyle = `rgba(6, 182, 212, 0.4)`;
-          ctx.arc(0, 0, 8, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Propeller blades
-          ctx.fillStyle = `rgba(6, 182, 212, 0.8)`;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 10, 3, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.restore();
-        });
-
-        // Drone body
-        ctx.beginPath();
-        ctx.fillStyle = route.color;
-        ctx.arc(0, 0, 6, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Center light
-        ctx.beginPath();
-        ctx.fillStyle = "#ffffff";
-        ctx.arc(0, 0, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Front indicator (green light)
-        ctx.beginPath();
-        ctx.fillStyle = "#22c55e";
-        ctx.arc(8, 0, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Rear indicator (red light)
-        ctx.beginPath();
-        ctx.fillStyle = "#ef4444";
-        ctx.arc(-8, 0, 2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-      });
-
-      // Draw hubs
-      hubs.forEach((hub) => {
-        // Skip if hub size is too small (during entrance animation)
-        if (hub.size < 5) return;
-
-        const dx = hub.x - mouse.x;
-        const dy = hub.y - mouse.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const isNearMouse = dist < mouseRadius * 1.5;
-        const intensity = isNearMouse ? 1 - dist / (mouseRadius * 1.5) : 0;
-
-        // Outer glow (enhanced when near mouse)
-        const glowSize = Math.max(10, hub.size * 2 + (isNearMouse ? intensity * 30 : 0));
-        const glowGradient = ctx.createRadialGradient(hub.x, hub.y, 0, hub.x, hub.y, glowSize);
-        glowGradient.addColorStop(0, `rgba(6, 182, 212, ${0.35 + intensity * 0.3})`);
-        glowGradient.addColorStop(0.5, `rgba(139, 92, 246, ${0.15 + intensity * 0.2})`);
-        glowGradient.addColorStop(1, "rgba(6, 182, 212, 0)");
-        ctx.fillStyle = glowGradient;
-        ctx.beginPath();
-        ctx.arc(hub.x, hub.y, glowSize, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Pulsing ring
-        const pulseRadius = Math.max(5, hub.size * 0.7 + Math.sin(time * 2.5 + hub.pulseOffset) * 5);
-        ctx.beginPath();
-        ctx.strokeStyle = `rgba(6, 182, 212, ${0.5 + intensity * 0.3})`;
-        ctx.lineWidth = 2;
-        ctx.arc(hub.x, hub.y, pulseRadius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Second pulsing ring
-        const pulse2Radius = Math.max(3, hub.size * 0.5 + Math.sin(time * 3 + hub.pulseOffset + 1) * 3);
-        ctx.beginPath();
-        ctx.strokeStyle = `rgba(139, 92, 246, ${0.3 + intensity * 0.2})`;
-        ctx.lineWidth = 1;
-        ctx.arc(hub.x, hub.y, pulse2Radius, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Hexagon shape
-        ctx.beginPath();
-        ctx.strokeStyle = `rgba(6, 182, 212, ${0.4 + intensity * 0.4})`;
-        ctx.lineWidth = 1.5;
-        for (let j = 0; j < 6; j++) {
-          const angle = (Math.PI / 3) * j - Math.PI / 6 + time * 0.2;
-          const hx = hub.x + Math.cos(angle) * hub.size;
-          const hy = hub.y + Math.sin(angle) * hub.size;
-          if (j === 0) ctx.moveTo(hx, hy);
-          else ctx.lineTo(hx, hy);
-        }
-        ctx.closePath();
-        ctx.stroke();
-
-        // Inner circle
-        ctx.beginPath();
-        ctx.fillStyle = "#06b6d4";
-        ctx.arc(hub.x, hub.y, 6 + intensity * 2, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Center dot
-        ctx.beginPath();
-        ctx.fillStyle = "#ffffff";
-        ctx.arc(hub.x, hub.y, 3, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      // Scanning effect - more prominent
-      const scanY = (time * 50) % (height + 150) - 75;
-      const scanGradient = ctx.createLinearGradient(0, scanY - 80, 0, scanY + 80);
-      scanGradient.addColorStop(0, "rgba(6, 182, 212, 0)");
-      scanGradient.addColorStop(0.5, "rgba(6, 182, 212, 0.12)");
-      scanGradient.addColorStop(1, "rgba(6, 182, 212, 0)");
-      ctx.fillStyle = scanGradient;
-      ctx.fillRect(0, scanY - 80, width, 160);
-
-      // Second scan line (purple, opposite direction)
-      const scanY2 = height - ((time * 35) % (height + 150) - 75);
-      const scanGradient2 = ctx.createLinearGradient(0, scanY2 - 60, 0, scanY2 + 60);
-      scanGradient2.addColorStop(0, "rgba(139, 92, 246, 0)");
-      scanGradient2.addColorStop(0.5, "rgba(139, 92, 246, 0.08)");
-      scanGradient2.addColorStop(1, "rgba(139, 92, 246, 0)");
-      ctx.fillStyle = scanGradient2;
-      ctx.fillRect(0, scanY2 - 60, width, 120);
-
-      animationId = requestAnimationFrame(draw);
-    };
-
-    // Handle resize
-    const handleResize = () => {
-      width = canvas.width = container.clientWidth;
-      height = canvas.height = container.clientHeight;
-      initialize();
-    };
-
-    container.addEventListener("mousemove", handleMouseMove);
-    container.addEventListener("mouseleave", handleMouseLeave);
-    container.addEventListener("mouseenter", handleMouseEnter);
-    window.addEventListener("resize", handleResize);
-
-    draw();
-
-    return () => {
-      cancelAnimationFrame(animationId);
-      container.removeEventListener("mousemove", handleMouseMove);
-      container.removeEventListener("mouseleave", handleMouseLeave);
-      container.removeEventListener("mouseenter", handleMouseEnter);
-      window.removeEventListener("resize", handleResize);
-    };
+    animationId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(animationId);
   }, []);
 
+  const layers = [
+    new PolygonLayer({
+      id: "ground",
+      data: landCover,
+      getPolygon: (f: number[][]) => f,
+      stroked: false,
+      getFillColor: [0, 0, 0, 0],
+    }),
+    new TripsLayer<Trip>({
+      id: "trips",
+      data: DATA_URL.TRIPS,
+      getPath: (d) => d.path,
+      getTimestamps: (d) => d.timestamps,
+      getColor: (d) =>
+        d.vendor === 0 ? THEME.trailColor0 : THEME.trailColor1,
+      opacity: 0.3,
+      widthMinPixels: 2,
+      rounded: true,
+      trailLength: TRAIL_LENGTH,
+      currentTime: time,
+    }),
+    new PolygonLayer<Building>({
+      id: "buildings",
+      data: DATA_URL.BUILDINGS,
+      extruded: true,
+      wireframe: false,
+      opacity: 0.5,
+      getPolygon: (f) => f.polygon,
+      getElevation: (f) => f.height,
+      getFillColor: THEME.buildingColor,
+      material: THEME.material,
+    }),
+  ];
+
   return (
-    <div ref={containerRef} className="fixed inset-0 overflow-hidden z-0">
-      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+    <div className="fixed inset-0 overflow-hidden z-0">
+      <DeckGL
+        layers={layers}
+        effects={[lightingEffect]}
+        initialViewState={INITIAL_VIEW_STATE}
+        controller={false}
+      >
+        <Map reuseMaps mapStyle={MAP_STYLE} attributionControl={false} />
+      </DeckGL>
 
-      {/* Mouse glow follower - larger and more visible */}
-      <div
-        ref={mouseGlowRef}
-        className="absolute w-[400px] h-[400px] pointer-events-none opacity-0"
-        style={{
-          background: "radial-gradient(circle, rgba(6,182,212,0.2) 0%, rgba(139,92,246,0.12) 40%, transparent 70%)",
-          transform: "translate(-50%, -50%)",
-          filter: "blur(30px)"
-        }}
-      />
-
-      {/* Very subtle vignette only - let animation show fully */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(3,7,18,0.3)_100%)] pointer-events-none" />
+      {/* Dark overlay to ensure login form readability */}
+      <div className="absolute inset-0 bg-black/40 pointer-events-none" />
     </div>
   );
 }
