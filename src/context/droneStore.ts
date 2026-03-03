@@ -100,6 +100,7 @@ export interface Mission {
   priority: "low" | "normal" | "high" | "urgent";
   shapeType?: "point" | "line" | "circle" | "polygon" | "curve";
   surveyBoundary?: [number, number][]; // original polygon [lng,lat][] for survey visualization
+  sourceRouteId?: string; // links back to routeStore route for live sync
 }
 
 // Drone structure
@@ -213,6 +214,9 @@ interface DroneStore {
   updateGeofence: (id: string, updates: Partial<Geofence>) => void;
   removeGeofence: (id: string) => void;
   toggleGeofence: (id: string) => void;
+
+  // Route sync
+  syncRouteToMissions: (routeId: string, missionData: Pick<Mission, "waypoints" | "shapeType" | "surveyBoundary" | "name" | "type">) => void;
 
   // Simulation
   isSimulationRunning: boolean;
@@ -557,6 +561,23 @@ export const useDroneStore = create<DroneStore>()(
       set((state) => ({
         geofences: state.geofences.map((g) =>
           g.id === id ? { ...g, enabled: !g.enabled } : g,
+        ),
+      })),
+
+    // Route sync — update all missions linked to a given routeStore route
+    syncRouteToMissions: (routeId, missionData) =>
+      set((state) => ({
+        missions: state.missions.map((m) =>
+          m.sourceRouteId === routeId
+            ? {
+                ...m,
+                waypoints: missionData.waypoints,
+                shapeType: missionData.shapeType,
+                surveyBoundary: missionData.surveyBoundary,
+                name: missionData.name,
+                type: missionData.type,
+              }
+            : m,
         ),
       })),
 

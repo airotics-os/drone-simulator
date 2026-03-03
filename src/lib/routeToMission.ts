@@ -17,6 +17,7 @@ export interface ConvertedMission {
   type: "custom" | "survey";
   shapeType?: MissionShapeType;
   surveyBoundary?: [number, number][];
+  sourceRouteId?: string;
 }
 
 /**
@@ -25,6 +26,7 @@ export interface ConvertedMission {
  */
 export function convertRouteToMission(
   route: {
+    id?: string;
     name: string;
     shapeType?: MissionShapeType;
     waypoints: RouteWaypoint[];
@@ -69,6 +71,7 @@ export function convertRouteToMission(
       surveyBoundary: route.waypoints.map(
         (wp) => [wp.longitude, wp.latitude] as [number, number],
       ),
+      sourceRouteId: route.id,
     };
   }
 
@@ -100,5 +103,6 @@ export function convertRouteToMission(
     waypoints,
     type: "custom",
     shapeType: route.shapeType,
+    sourceRouteId: route.id,
   };
 }

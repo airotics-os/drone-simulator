@@ -6,6 +6,10 @@ import "./globals.css";
 import NavigationSidebar from "@/components/navigation/NavigationSidebar";
 import { usePathname } from "next/navigation";
 import { UserProvider } from "@/context/UserContext";
+import { initRouteStoreSync } from "@/lib/routeStoreSync";
+
+// Initialize route→mission sync once at module load (before any component renders)
+initRouteStoreSync();
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

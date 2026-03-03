@@ -175,6 +175,22 @@ export function RouteLayer() {
     return parts.sort().join(",");
   });
 
+  // Track mission waypoint changes so effectiveRoutes recomputes when routes are edited
+  const missionWaypointKey = useDroneStore((state) => {
+    const parts: string[] = [];
+    for (const drone of state.drones) {
+      if (!drone.currentMissionId) continue;
+      const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
+      const isSelected = drone.id === state.selectedDroneId;
+      if (!isActive && !isSelected) continue;
+      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+      if (mission) {
+        parts.push(`${mission.id}:${mission.waypoints.length}:${mission.waypoints.map((w) => `${w.latitude.toFixed(6)},${w.longitude.toFixed(6)},${w.altitude}`).join(";")}`);
+      }
+    }
+    return parts.join("|");
+  });
+
   const stations = useMapStore((state) => state.station);
   const prevIds = useRef<string[]>([]);
   const markersRef = useRef<maplibregl.Marker[]>([]);
@@ -236,7 +252,7 @@ export function RouteLayer() {
 
     return routes;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDroneKey, droneRoutes, selectedDroneId, stations]);
+  }, [activeDroneKey, missionWaypointKey, droneRoutes, selectedDroneId, stations]);
 
   // Imperative cleanup helper — safe to call any time
   const animFrameRef = useRef<number | null>(null);
