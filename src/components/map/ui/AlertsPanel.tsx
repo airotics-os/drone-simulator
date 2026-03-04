@@ -1,8 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   useDroneStore,
-  useActiveDrones,
   useCriticalAlerts,
   Alert,
   AlertSeverity,
@@ -14,8 +13,6 @@ import {
   Info,
   X,
   Check,
-  ChevronDown,
-  ChevronUp,
   Trash2,
 } from "lucide-react";
 
@@ -114,8 +111,10 @@ function AlertItem({
   );
 }
 
-export function AlertsPanel() {
-  const [isExpanded, setIsExpanded] = useState(true);
+
+// Alerts dropdown for header
+export function AlertsDropdown() {
+  const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("unread");
 
   const alerts = useDroneStore((state) => state.alerts);
@@ -125,48 +124,57 @@ export function AlertsPanel() {
   const acknowledgeAlert = useDroneStore((state) => state.acknowledgeAlert);
   const clearAlert = useDroneStore((state) => state.clearAlert);
   const clearAllAlerts = useDroneStore((state) => state.clearAllAlerts);
+  const criticalAlerts = useCriticalAlerts();
+
+  const hasAlerts = unacknowledgedCount > 0;
 
   const filteredAlerts =
     filter === "unread" ? alerts.filter((a) => !a.acknowledged) : alerts;
 
-  const criticalCount = alerts.filter(
-    (a) => !a.acknowledged && ["critical", "emergency"].includes(a.severity),
-  ).length;
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest("[data-alerts-dropdown]")) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
 
   return (
-    <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
-      {/* Header */}
-      <div
-        className="px-3 py-2 border-b border-border flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors"
-        onClick={() => setIsExpanded(!isExpanded)}
+    <div className="relative" data-alerts-dropdown>
+      <button
+        onClick={() => setOpen(!open)}
+        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border whitespace-nowrap transition-colors ${
+          hasAlerts && criticalAlerts.length > 0
+            ? "bg-red-500/10 border-red-500/30 text-red-500"
+            : hasAlerts
+              ? "bg-yellow-500/10 border-yellow-500/30 text-yellow-500"
+              : open
+                ? "bg-primary/20 border-primary/30 text-primary"
+                : "border-border text-muted-foreground hover:bg-accent"
+        }`}
+        title="Toggle Alerts"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="relative flex-shrink-0">
-            <Bell
-              className={`w-4 h-4 ${criticalCount > 0 ? "text-red-500" : "text-primary"}`}
-            />
-            {unacknowledgedCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-destructive text-destructive-foreground text-[10px] rounded-full flex items-center justify-center font-bold">
-                {unacknowledgedCount > 9 ? "9+" : unacknowledgedCount}
-              </span>
-            )}
-          </div>
-          <span className="text-sm font-semibold text-foreground whitespace-nowrap">Alerts</span>
-          {criticalCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-red-500/20 text-red-500 font-bold animate-pulse whitespace-nowrap">
-              {criticalCount} Critical
-            </span>
-          )}
-        </div>
-        {isExpanded ? (
-          <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+        <Bell
+          className={`w-4 h-4 ${hasAlerts && criticalAlerts.length > 0 ? "animate-pulse" : ""}`}
+        />
+        {hasAlerts && (
+          <span className="text-sm font-semibold">{unacknowledgedCount}</span>
         )}
-      </div>
+      </button>
 
-      {isExpanded && (
-        <>
+      {open && (
+        <div className="absolute top-full right-0 mt-2 w-[360px] max-h-[420px] flex flex-col bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl z-50 overflow-hidden">
+          {/* Header */}
+          <div className="px-3 py-2 border-b border-border flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-primary" />
+              <span className="text-sm font-semibold text-foreground">Alerts</span>
+            </div>
+          </div>
+
           {/* Filter tabs */}
           <div className="px-3 py-1.5 border-b border-border flex items-center justify-between">
             <div className="flex gap-1">
@@ -202,7 +210,7 @@ export function AlertsPanel() {
           </div>
 
           {/* Alert list */}
-          <div className="max-h-48 overflow-y-auto p-2 space-y-2">
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {filteredAlerts.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground">
                 <Bell className="w-6 h-6 mx-auto mb-1 opacity-50" />
@@ -219,41 +227,8 @@ export function AlertsPanel() {
               ))
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
-  );
-}
-
-// Compact alerts badge for header
-export function AlertsBadge({ onClick, active }: { onClick?: () => void; active?: boolean }) {
-  const unacknowledgedCount = useDroneStore(
-    (state) => state.unacknowledgedCount,
-  );
-  const criticalAlerts = useCriticalAlerts();
-
-  const hasAlerts = unacknowledgedCount > 0;
-
-  return (
-    <button
-      onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border whitespace-nowrap transition-colors ${
-        hasAlerts && criticalAlerts.length > 0
-          ? "bg-red-500/10 border-red-500/30 text-red-500"
-          : hasAlerts
-            ? "bg-yellow-500/10 border-yellow-500/30 text-yellow-500"
-            : active
-              ? "bg-primary/20 border-primary/30 text-primary"
-              : "border-border text-muted-foreground hover:bg-accent"
-      }`}
-      title="Toggle Alerts"
-    >
-      <Bell
-        className={`w-4 h-4 ${hasAlerts && criticalAlerts.length > 0 ? "animate-pulse" : ""}`}
-      />
-      {hasAlerts && (
-        <span className="text-sm font-semibold">{unacknowledgedCount}</span>
-      )}
-    </button>
   );
 }
