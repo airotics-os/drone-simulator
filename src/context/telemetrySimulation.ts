@@ -674,8 +674,28 @@ export function useTelemetrySimulation() {
               status: "idle" as DroneStatus,
               isTracking: false,
             });
+            addAlert({
+              droneId: drone.id,
+              severity: "info",
+              title: "Mission Complete",
+              message: `${drone.name} has completed its route.`,
+            });
           } else {
             updateMission(missionId, { currentWaypointIndex: waypointIndex + 1 });
+
+            // Auto-pause at recharge waypoints — drone stops, speed becomes 0
+            const mission = missions.find((m) => m.id === missionId);
+            const reachedWp = mission?.waypoints[waypointIndex];
+            if (reachedWp?.isRechargePoint) {
+              pauseMission(missionId);
+              updateDroneTelemetry(drone.id, { groundSpeed: 0 });
+              addAlert({
+                droneId: drone.id,
+                severity: "info",
+                title: "Recharge Point",
+                message: `${drone.name} stopped at recharge waypoint ${waypointIndex + 1}. Press Play to resume flight.`,
+              });
+            }
           }
         }
 

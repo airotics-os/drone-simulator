@@ -94,6 +94,7 @@ export function convertRouteToMission(
       action: (i === route.waypoints.length - 1 ? "hover" : "none") as
         | "none"
         | "hover",
+      isRechargePoint: wp.isRechargePoint,
     };
   });
 
