@@ -29,6 +29,7 @@ import {
   Radar,
   Drone as DroneIcon,
   PlaneTakeoff,
+  BatteryCharging,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -2263,8 +2264,8 @@ export default function MissionsPage() {
 
                                             {/* Info */}
                                             <div className="flex-1 min-w-0">
-                                              <div className="flex items-center gap-1.5">
-                                                <span className="text-[10px] font-semibold text-foreground/90 truncate">
+                                              <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-[10px] font-semibold text-foreground/90 truncate max-w-[80px]">
                                                   {wp.name ||
                                                     `Waypoint ${wp.waypointNumber ?? idx + 1}`}
                                                 </span>
@@ -2278,6 +2279,12 @@ export default function MissionsPage() {
                                                   >
                                                     <PlaneTakeoff className="w-2.5 h-2.5" />
                                                     Takeoff
+                                                  </span>
+                                                )}
+                                                {wp.isRechargePoint && (
+                                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-emerald-500/20 text-emerald-400">
+                                                    <BatteryCharging className="w-2.5 h-2.5" />
+                                                    Recharge
                                                   </span>
                                                 )}
                                               </div>
@@ -2690,6 +2697,41 @@ export default function MissionsPage() {
                                                       sec
                                                     </span>
                                                   </div>
+                                                  {/* Recharge Point toggle (not for takeoff waypoint) */}
+                                                  {idx !== 0 && <div className="flex items-center gap-2">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        updateWaypointInRoute(
+                                                          route.id,
+                                                          wp.id,
+                                                          {
+                                                            isRechargePoint: !(
+                                                              wp.isRechargePoint ??
+                                                              false
+                                                            ),
+                                                          },
+                                                        )
+                                                      }
+                                                      className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
+                                                        wp.isRechargePoint
+                                                          ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
+                                                          : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                                                      }`}
+                                                    >
+                                                      <div
+                                                        className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                          wp.isRechargePoint
+                                                            ? "left-[16px]"
+                                                            : "left-[2px]"
+                                                        }`}
+                                                      />
+                                                    </button>
+                                                    <BatteryCharging className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
+                                                    <label className="text-[9px] text-muted-foreground flex-shrink-0">
+                                                      Recharge Point
+                                                    </label>
+                                                  </div>}
                                                 </div>
                                               </div>
                                             </div>

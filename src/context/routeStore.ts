@@ -19,6 +19,7 @@ export interface RouteWaypoint {
   holdTime?: number;
   camera?: CameraAction;
   cameraEnabled?: boolean;
+  isRechargePoint?: boolean;
   /** Stable display number assigned at creation, persists across reorder */
   waypointNumber?: number;
 }
