@@ -11,6 +11,7 @@ import { AlertsDropdown } from "@/components/map/ui/AlertsPanel";
 import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
 import { useTelemetrySimulation, subscribeCollisionPairs } from "@/context/telemetrySimulation";
+import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
@@ -168,6 +169,9 @@ function HomeContent() {
 
   // Initialize telemetry simulation
   useTelemetrySimulation();
+
+  // Auto-start scheduled missions
+  useScheduledMissions();
 
   // Handle fullscreen toggle
   const toggleFullscreen = () => {

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useDroneStore, type DroneStatus } from "@/context/droneStore";
 import { useRouteStore } from "@/context/routeStore";
 import { useMapStore } from "@/context/mapStore";
@@ -22,6 +22,8 @@ import {
   ArrowRight,
   AlertTriangle,
   Rocket,
+  Clock,
+  X,
 } from "lucide-react";
 import { LngLatBounds } from "maplibre-gl";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
@@ -48,6 +50,37 @@ const TYPE_LABELS: Record<string, string> = {
 function formatDistance(meters: number): string {
   if (meters >= 1000) return `${(meters / 1000).toFixed(1)} km`;
   return `${meters.toFixed(0)} m`;
+}
+
+const SCHEDULE_PRESETS = [
+  { label: "30m", ms: 30 * 60_000 },
+  { label: "1h", ms: 60 * 60_000 },
+  { label: "1.5h", ms: 90 * 60_000 },
+  { label: "2h", ms: 120 * 60_000 },
+];
+
+function formatCountdown(ms: number): string {
+  if (ms <= 0) return "now";
+  const totalMin = Math.ceil(ms / 60_000);
+  if (totalMin < 60) return `in ${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `in ${h}h ${m}m` : `in ${h}h`;
+}
+
+function formatScheduleTime(ts: number): string {
+  const d = new Date(ts);
+  const hh = d.getHours().toString().padStart(2, "0");
+  const mm = d.getMinutes().toString().padStart(2, "0");
+  const dd = d.getDate().toString().padStart(2, "0");
+  const mo = (d.getMonth() + 1).toString().padStart(2, "0");
+  return `${hh}:${mm} ${dd}/${mo}`;
+}
+
+/** Convert a Date to a `datetime-local` input value (YYYY-MM-DDTHH:MM). */
+function toLocalInput(d: Date): string {
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const EARTH_RADIUS = 6371000;
@@ -84,6 +117,13 @@ export function MissionControlPanel() {
   const [selectedRouteId, setSelectedRouteId] = useState("");
   const [startId, setStartId] = useState<number | "">("");
   const [endId, setEndId] = useState<number | "">("");
+  const [now, setNow] = useState(Date.now());
+
+  // Tick every second for countdown display
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const missions = useDroneStore((state) => state.missions);
   const drones = useDroneStore((state) => state.drones);
@@ -719,6 +759,70 @@ export function MissionControlPanel() {
                                 <Rocket className="w-3.5 h-3.5" />
                                 {isCompleted ? "Re-fly" : "Fly"} {selectedDrone?.name || "Drone"}
                               </button>
+                            )}
+
+                            {/* Schedule section — for planned/queued/completed missions with idle drone */}
+                            {(isPlanned || isCompleted) && drone && !drone.isTracking && (
+                              <div className="space-y-1.5">
+                                {mission.scheduledAt ? (
+                                  /* ── Scheduled — show time + countdown + cancel ── */
+                                  <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/25">
+                                    <Clock className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" />
+                                    <div className="flex-1 min-w-0">
+                                      <span className="text-[10px] font-semibold text-violet-300">
+                                        Scheduled: {formatScheduleTime(mission.scheduledAt)}
+                                      </span>
+                                      <span className="text-[10px] text-violet-400/70 ml-1">
+                                        ({formatCountdown(mission.scheduledAt - now)})
+                                      </span>
+                                    </div>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        updateMission(mission.id, { scheduledAt: undefined });
+                                      }}
+                                      className="p-0.5 rounded hover:bg-violet-500/20 text-violet-400 transition-colors flex-shrink-0"
+                                      title="Cancel schedule"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  /* ── Not scheduled — preset buttons + custom input ── */
+                                  <div className="flex items-center gap-1">
+                                    <Clock className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+                                    {SCHEDULE_PRESETS.map((p) => (
+                                      <button
+                                        key={p.label}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          updateMission(mission.id, {
+                                            scheduledAt: Date.now() + p.ms,
+                                          });
+                                        }}
+                                        className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-violet-500/10 text-violet-400 hover:bg-violet-500/20 border border-violet-500/20 hover:border-violet-500/40 transition-all"
+                                      >
+                                        {p.label}
+                                      </button>
+                                    ))}
+                                    <input
+                                      type="datetime-local"
+                                      defaultValue={toLocalInput(new Date())}
+                                      min={toLocalInput(new Date())}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onChange={(e) => {
+                                        e.stopPropagation();
+                                        const ts = new Date(e.target.value).getTime();
+                                        if (!isNaN(ts) && ts > Date.now()) {
+                                          updateMission(mission.id, { scheduledAt: ts });
+                                        }
+                                      }}
+                                      className="flex-1 min-w-0 px-1 py-0.5 text-[10px] rounded bg-secondary border border-border text-foreground focus:border-violet-500/50 focus:outline-none"
+                                      title="Custom schedule time"
+                                    />
+                                  </div>
+                                )}
+                              </div>
                             )}
 
                             {/* Action buttons */}

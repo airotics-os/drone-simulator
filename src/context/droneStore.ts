@@ -94,6 +94,7 @@ export interface Mission {
   createdAt: number;
   startedAt?: number;
   completedAt?: number;
+  scheduledAt?: number;
   currentWaypointIndex?: number;
   estimatedDuration?: number; // seconds
   estimatedDistance?: number; // meters
