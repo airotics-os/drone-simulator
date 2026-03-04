@@ -571,7 +571,7 @@ export function ElevationProfileChart({
 
       for (const pt of terrainPts) {
         const mslAtDist = interpolateMsl(pt.distance, data, mslValues);
-        if (mslAtDist <= pt.elevation) {
+        if (mslAtDist < pt.elevation) {
           currentTerrainZone.push({
             distance: pt.distance,
             elevation: pt.elevation,
@@ -600,7 +600,7 @@ export function ElevationProfileChart({
           const mslAtDist = interpolateMsl(pt.distance, data, mslValues);
 
           // Building collision: drone below surface but above terrain
-          if (mslAtDist > pt.elevation && mslAtDist <= surfaceH) {
+          if (mslAtDist > pt.elevation && mslAtDist < surfaceH) {
             currentBuildingZone.push({
               distance: pt.distance,
               surface: surfaceH,
@@ -693,9 +693,9 @@ export function ElevationProfileChart({
             hasBuildingData && surfacePts
               ? interpolateSurface(d.distance, surfacePts)
               : terrainElev;
-          const isTerrainCollision = msl <= terrainElev;
+          const isTerrainCollision = msl < terrainElev;
           const isBuildingCollision =
-            !isTerrainCollision && msl <= Math.max(surfaceH, terrainElev);
+            !isTerrainCollision && msl < Math.max(surfaceH, terrainElev);
           const isCollision = isTerrainCollision || isBuildingCollision;
 
           d3.select(this)

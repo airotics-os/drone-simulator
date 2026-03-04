@@ -61,13 +61,13 @@ export function hasRouteCollision(routeId: string): boolean {
       const pt = terrainProfile[i];
       const mslAtDist = interpolateMsl(pt.distance, dists, mslValues);
 
-      // Terrain collision: MSL <= terrain
-      if (mslAtDist <= pt.elevation) return true;
+      // Terrain collision: MSL < terrain (equal means no collision)
+      if (mslAtDist < pt.elevation) return true;
 
-      // Building collision: terrain < MSL <= surface
+      // Building collision: terrain < MSL < surface (equal means no collision)
       if (surfaceProfile && i < surfaceProfile.length) {
         const surfaceH = Math.max(surfaceProfile[i].surfaceHeight, pt.elevation);
-        if (mslAtDist > pt.elevation && mslAtDist <= surfaceH) return true;
+        if (mslAtDist > pt.elevation && mslAtDist < surfaceH) return true;
       }
     }
   }
@@ -79,8 +79,8 @@ export function hasRouteCollision(routeId: string): boolean {
     const terrain = wp.elevation ?? 0;
     const surface = wp.surfaceHeight ?? terrain;
 
-    if (terrain > 0 && msl <= terrain) return true;
-    if (surface > terrain && msl <= surface) return true;
+    if (terrain > 0 && msl < terrain) return true;
+    if (surface > terrain && msl < surface) return true;
   }
 
   return false;
