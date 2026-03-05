@@ -220,6 +220,11 @@ interface DroneStore {
   // Route sync
   syncRouteToMissions: (routeId: string, missionData: Pick<Mission, "waypoints" | "shapeType" | "surveyBoundary" | "name" | "type">) => void;
 
+  // CCTV
+  cctvDroneIds: string[];
+  toggleCctvDrone: (id: string) => void;
+  clearCctvDrones: () => void;
+
   // Simulation
   isSimulationRunning: boolean;
   simulationSpeed: number;
@@ -267,6 +272,7 @@ export const useDroneStore = create<DroneStore>()(
     alerts: initialAlerts,
     unacknowledgedCount: initialAlerts.filter((a) => !a.acknowledged).length,
     geofences: [],
+    cctvDroneIds: [],
     isSimulationRunning: false,
     simulationSpeed: 1,
 
@@ -583,6 +589,18 @@ export const useDroneStore = create<DroneStore>()(
         ),
       })),
 
+    // CCTV actions
+    toggleCctvDrone: (id) =>
+      set((state) => ({
+        cctvDroneIds: state.cctvDroneIds.includes(id)
+          ? state.cctvDroneIds.filter((did) => did !== id)
+          : state.cctvDroneIds.length < 16
+            ? [...state.cctvDroneIds, id]
+            : state.cctvDroneIds,
+      })),
+
+    clearCctvDrones: () => set({ cctvDroneIds: [] }),
+
     // Simulation actions
     startSimulation: () => set({ isSimulationRunning: true }),
     stopSimulation: () => set({ isSimulationRunning: false }),
@@ -590,14 +608,16 @@ export const useDroneStore = create<DroneStore>()(
   }),
   {
     name: "drone-store",
-    version: 3,
+    version: 4,
     partialize: (state) => ({
       drones: state.drones,
       missions: state.missions,
+      cctvDroneIds: state.cctvDroneIds,
     }),
     migrate: () => ({
       drones: [],
       missions: [],
+      cctvDroneIds: [],
     }),
   },
   )),
@@ -641,6 +661,15 @@ export const useQueuedMissions = () => {
   return useMemo(
     () => missions.filter((m) => m.status === "queued"),
     [missions],
+  );
+};
+
+export const useCctvDrones = () => {
+  const drones = useDroneStore((state) => state.drones);
+  const cctvDroneIds = useDroneStore((state) => state.cctvDroneIds);
+  return useMemo(
+    () => drones.filter((d) => cctvDroneIds.includes(d.id)),
+    [drones, cctvDroneIds],
   );
 };
 

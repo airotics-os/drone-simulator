@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   Radio,
   Target,
+  Video,
 } from "lucide-react";
 
 interface FleetSidebarProps {
@@ -64,10 +65,14 @@ function DroneCard({
   drone,
   isSelected,
   onSelect,
+  isCctvSelected,
+  onToggleCctv,
 }: {
   drone: Drone;
   isSelected: boolean;
   onSelect: () => void;
+  isCctvSelected: boolean;
+  onToggleCctv: () => void;
 }) {
   const config = statusConfig[drone.status];
   const { telemetry } = drone;
@@ -112,8 +117,22 @@ function DroneCard({
         >
           {drone.name}
         </span>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleCctv();
+          }}
+          className={`ml-auto p-1 rounded transition-colors ${
+            isCctvSelected
+              ? "bg-primary/20 text-primary"
+              : "text-muted-foreground hover:text-foreground hover:bg-accent"
+          }`}
+          title={isCctvSelected ? "Remove from CCTV" : "Add to CCTV"}
+        >
+          <Video className="w-3.5 h-3.5" />
+        </button>
         <span
-          className={`ml-auto px-2 py-0.5 rounded text-[10px] font-bold uppercase ${config.bg} ${config.color}`}
+          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${config.bg} ${config.color}`}
         >
           {config.label}
         </span>
@@ -202,6 +221,8 @@ export function FleetSidebar({
   const drones = useDroneStore((state) => state.drones);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const selectDrone = useDroneStore((state) => state.selectDrone);
+  const cctvDroneIds = useDroneStore((state) => state.cctvDroneIds);
+  const toggleCctvDrone = useDroneStore((state) => state.toggleCctvDrone);
 
   const activeDroneStatuses: DroneStatus[] = [
     "flying",
@@ -254,9 +275,17 @@ export function FleetSidebar({
             </div>
           </div>
 
-          <h2 className="text-sm font-bold text-foreground tracking-wide">
-            FLIGHT CONTROL
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-foreground tracking-wide">
+              FLIGHT CONTROL
+            </h2>
+            {cctvDroneIds.length > 0 && (
+              <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 border border-primary/30">
+                <Video className="w-3 h-3 text-primary" />
+                <span className="text-[10px] font-bold text-primary">{cctvDroneIds.length}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Filter tabs */}
@@ -290,6 +319,8 @@ export function FleetSidebar({
                 drone={drone}
                 isSelected={selectedDroneId === drone.id}
                 onSelect={() => selectDrone(drone.id)}
+                isCctvSelected={cctvDroneIds.includes(drone.id)}
+                onToggleCctv={() => toggleCctvDrone(drone.id)}
               />
             ))
           )}
