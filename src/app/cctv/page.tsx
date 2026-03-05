@@ -1,4 +1,7 @@
 "use client";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { GridLayout, Layout, LayoutItem, verticalCompactor } from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
 import ClientOnly from "@/components/ClientOnly";
 import { useTelemetrySimulation } from "@/context/telemetrySimulation";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
@@ -6,6 +9,20 @@ import { useDroneStore, useCctvDrones } from "@/context/droneStore";
 import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
 import { Video, Trash2, MonitorOff } from "lucide-react";
 import Link from "next/link";
+
+const COLS = 3;
+
+function buildInitialLayout(ids: string[]): LayoutItem[] {
+  return ids.map((id, i) => ({
+    i: id,
+    x: i % COLS,
+    y: Math.floor(i / COLS) * 2,
+    w: 1,
+    h: 2,
+    minW: 1,
+    minH: 1,
+  }));
+}
 
 function CCTVContent() {
   useTelemetrySimulation();
@@ -18,16 +35,60 @@ function CCTVContent() {
 
   const count = cctvDroneIds.length;
 
-  // Responsive grid class based on feed count
-  const getGridClass = () => {
-    if (count <= 1) return "grid-cols-1 grid-rows-1";
-    if (count <= 2) return "grid-cols-2 grid-rows-1";
-    if (count <= 4) return "grid-cols-2 grid-rows-2";
-    if (count <= 6) return "grid-cols-3 grid-rows-2";
-    if (count <= 9) return "grid-cols-3 grid-rows-3";
-    if (count <= 12) return "grid-cols-4 grid-rows-3";
-    return "grid-cols-4 grid-rows-4";
-  };
+  const [layout, setLayout] = useState<LayoutItem[]>(() => buildInitialLayout(cctvDroneIds));
+  const [containerWidth, setContainerWidth] = useState(900);
+  const gridContainerRef = useRef<HTMLDivElement>(null);
+
+  // Measure container width with ResizeObserver
+  useEffect(() => {
+    if (!gridContainerRef.current) return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) setContainerWidth(entry.contentRect.width);
+    });
+    ro.observe(gridContainerRef.current);
+    return () => ro.disconnect();
+  }, []);
+
+  // Rebuild layout when drone list changes (add/remove feeds)
+  useEffect(() => {
+    setLayout((prev) => {
+      const existingMap = new Map(prev.map((l) => [l.i, l]));
+      const newIds = cctvDroneIds.filter((id) => !existingMap.has(id));
+
+      // Keep items still in list
+      const kept = prev.filter((l) => cctvDroneIds.includes(l.i));
+
+      // Add new items
+      const maxY = kept.length > 0 ? Math.max(...kept.map((l) => l.y + l.h)) : 0;
+      newIds.forEach((id, i) => {
+        kept.push({
+          i: id,
+          x: (kept.length + i) % COLS,
+          y: maxY + Math.floor(i / COLS) * 2,
+          w: 1,
+          h: 2,
+          minW: 1,
+          minH: 1,
+        });
+      });
+
+      return kept;
+    });
+  }, [cctvDroneIds]);
+
+  const handleLayoutChange = useCallback((newLayout: Layout) => {
+    setLayout([...newLayout]);
+  }, []);
+
+
+  const rowHeight = Math.max(
+    80,
+    Math.floor(
+      ((gridContainerRef.current?.clientHeight ?? 600) - 8) /
+        Math.max(Math.ceil(count / COLS) * 2, 2)
+    ) - 8
+  );
 
   return (
     <div className="h-screen w-full bg-background text-foreground flex flex-col overflow-hidden">
@@ -78,12 +139,51 @@ function CCTVContent() {
           </div>
         </div>
       ) : (
-        <div className={`flex-1 grid ${getGridClass()} gap-1 p-1 min-h-0`}>
-          {cctvDroneIds.map((id) => (
-            <CCTVFeed key={id} droneId={id} onRemove={toggleCctvDrone} />
-          ))}
+        <div ref={gridContainerRef} className="flex-1 min-h-0 overflow-auto p-1">
+          <GridLayout
+            className="layout"
+            layout={layout}
+            width={containerWidth}
+            gridConfig={{
+              cols: COLS,
+              rowHeight,
+              margin: [4, 4] as const,
+              containerPadding: [0, 0] as const,
+            }}
+            dragConfig={{
+              enabled: true,
+              handle: ".cctv-drag-handle",
+            }}
+            resizeConfig={{
+              enabled: true,
+              handles: ["se"] as const,
+            }}
+            compactor={verticalCompactor}
+            onLayoutChange={handleLayoutChange}
+          >
+            {cctvDroneIds.map((id) => (
+              <div key={id}>
+                <CCTVFeed
+                  droneId={id}
+                  onRemove={toggleCctvDrone}
+                />
+              </div>
+            ))}
+          </GridLayout>
         </div>
       )}
+
+      <style>{`
+        .react-grid-item > .react-resizable-handle::after {
+          border-right-color: rgba(255, 255, 255, 0.3) !important;
+          border-bottom-color: rgba(255, 255, 255, 0.3) !important;
+        }
+        .react-grid-item.react-grid-placeholder {
+          background: rgba(59, 130, 246, 0.15) !important;
+          border: 1px dashed rgba(59, 130, 246, 0.4) !important;
+          border-radius: 8px;
+        }
+      `}</style>
     </div>
   );
 }

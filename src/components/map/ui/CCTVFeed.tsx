@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore, DroneStatus } from "@/context/droneStore";
@@ -60,6 +60,7 @@ interface CCTVFeedProps {
 }
 
 export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -121,6 +122,16 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
     };
   }, [droneId]);
 
+  // ResizeObserver to sync MapLibre canvas when grid item resizes
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.resize();
+    });
+    ro.observe(containerRef.current);
+    return () => ro.disconnect();
+  }, []);
+
   // Subscribe to telemetry updates
   useEffect(() => {
     const unsub = useDroneStore.subscribe((state) => {
@@ -179,9 +190,10 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
   };
 
   return (
-    <div className="relative w-full h-full rounded-lg overflow-hidden border border-border bg-black group">
-      {/* Header bar */}
+    <div ref={containerRef} className="relative w-full h-full rounded-lg overflow-hidden border border-border bg-black group">
+      {/* Header bar — drag handle */}
       <div
+        className="cctv-drag-handle"
         style={{
           position: "absolute",
           top: 0,
@@ -193,6 +205,7 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
           justifyContent: "space-between",
           padding: "4px 8px",
           background: "linear-gradient(to bottom, rgba(0,0,0,0.7), transparent)",
+          cursor: "grab",
           ...hudText,
         }}
       >
@@ -208,7 +221,8 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
           </div>
           {/* Remove button */}
           <button
-            onClick={() => onRemove(droneId)}
+            onClick={(e) => { e.stopPropagation(); onRemove(droneId); }}
+            onMouseDown={(e) => e.stopPropagation()}
             className="opacity-0 group-hover:opacity-100 transition-opacity"
             style={{
               background: "rgba(239,68,68,0.2)",
@@ -227,67 +241,70 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
         </div>
       </div>
 
-      {/* Map */}
-      <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
+      {/* Map + HUD overlays — hidden when minimized */}
+      <>
+          {/* Map */}
+          <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
 
-      {/* Vignette */}
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%)", zIndex: 1 }} />
+          {/* Vignette */}
+          <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%)", zIndex: 1 }} />
 
-      {/* Scan lines */}
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px)", zIndex: 1 }} />
+          {/* Scan lines */}
+          <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px)", zIndex: 1 }} />
 
-      {/* Crosshair */}
-      <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", pointerEvents: "none", zIndex: 2 }}>
-        <div style={{ position: "absolute", width: 20, height: 1, background: "rgba(255,255,255,0.3)", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }} />
-        <div style={{ position: "absolute", width: 1, height: 20, background: "rgba(255,255,255,0.3)", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }} />
-        <div style={{ position: "absolute", width: 3, height: 3, borderRadius: "50%", background: "rgba(255,255,255,0.4)", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }} />
-      </div>
-
-      {/* Compass tape */}
-      <div style={{ position: "absolute", top: 26, left: "50%", transform: "translateX(-50%)", zIndex: 3, pointerEvents: "none", ...pill, width: 120, overflow: "hidden", justifyContent: "center", padding: "3px 0" }}>
-        <div style={{ position: "absolute", top: 0, left: "50%", transform: "translateX(-50%)", width: 1, height: "100%", background: "rgba(34,197,94,0.6)", zIndex: 1 }} />
-        <div ref={compassRef} style={{ position: "relative", whiteSpace: "nowrap", height: 12, ...hudText }} dangerouslySetInnerHTML={{ __html: buildCompassTapeHTML() }} />
-      </div>
-
-      {/* Bottom HUD bar */}
-      <div
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          zIndex: 3,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "4px 6px",
-          background: "linear-gradient(to top, rgba(0,0,0,0.7), transparent)",
-          pointerEvents: "none",
-          ...hudText,
-          fontSize: "9px",
-        }}
-      >
-        <div style={{ display: "flex", gap: 6 }}>
-          <div style={pill}>
-            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>ALT</span>
-            <span ref={altRef}>--m</span>
+          {/* Crosshair */}
+          <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", pointerEvents: "none", zIndex: 2 }}>
+            <div style={{ position: "absolute", width: 20, height: 1, background: "rgba(255,255,255,0.3)", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }} />
+            <div style={{ position: "absolute", width: 1, height: 20, background: "rgba(255,255,255,0.3)", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }} />
+            <div style={{ position: "absolute", width: 3, height: 3, borderRadius: "50%", background: "rgba(255,255,255,0.4)", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }} />
           </div>
-          <div style={pill}>
-            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>GS</span>
-            <span ref={speedRef}>-- m/s</span>
+
+          {/* Compass tape */}
+          <div style={{ position: "absolute", top: 26, left: "50%", transform: "translateX(-50%)", zIndex: 3, pointerEvents: "none", ...pill, width: 120, overflow: "hidden", justifyContent: "center", padding: "3px 0" }}>
+            <div style={{ position: "absolute", top: 0, left: "50%", transform: "translateX(-50%)", width: 1, height: "100%", background: "rgba(34,197,94,0.6)", zIndex: 1 }} />
+            <div ref={compassRef} style={{ position: "relative", whiteSpace: "nowrap", height: 12, ...hudText }} dangerouslySetInnerHTML={{ __html: buildCompassTapeHTML() }} />
           </div>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <div style={pill}>
-            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>GPS</span>
-            <span ref={gpsRef}>-- SAT</span>
+
+          {/* Bottom HUD bar */}
+          <div
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              zIndex: 3,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "4px 6px",
+              background: "linear-gradient(to top, rgba(0,0,0,0.7), transparent)",
+              pointerEvents: "none",
+              ...hudText,
+              fontSize: "9px",
+            }}
+          >
+            <div style={{ display: "flex", gap: 6 }}>
+              <div style={pill}>
+                <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>ALT</span>
+                <span ref={altRef}>--m</span>
+              </div>
+              <div style={pill}>
+                <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>GS</span>
+                <span ref={speedRef}>-- m/s</span>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              <div style={pill}>
+                <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>GPS</span>
+                <span ref={gpsRef}>-- SAT</span>
+              </div>
+              <div style={pill}>
+                <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>BAT</span>
+                <span ref={batteryRef} style={{ fontWeight: 700 }}>--%</span>
+              </div>
+            </div>
           </div>
-          <div style={pill}>
-            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>BAT</span>
-            <span ref={batteryRef} style={{ fontWeight: 700 }}>--%</span>
-          </div>
-        </div>
-      </div>
+        </>
 
       <style>{`
         @keyframes cctvPulse {
