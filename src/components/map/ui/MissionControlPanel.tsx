@@ -228,6 +228,8 @@ export function MissionControlPanel() {
 
     const converted = convertRouteToMission(route);
 
+    clearAllPathCaches();
+
     addMission({
       ...converted,
       status: "planned",
@@ -299,6 +301,8 @@ export function MissionControlPanel() {
       speed: 15,
       action: "hover",
     });
+
+    clearAllPathCaches();
 
     addMission({
       name: `Flight: ${src.name} → ${dst.name}`,
@@ -868,6 +872,7 @@ export function MissionControlPanel() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (drone) {
+                                    clearAllPathCaches();
                                     updateDrone(drone.id, {
                                       isTracking: false,
                                       status: "idle" as DroneStatus,
@@ -891,6 +896,7 @@ export function MissionControlPanel() {
                                       currentMissionId: undefined,
                                     });
                                   }
+                                  clearAllPathCaches();
                                   removeMission(mission.id);
                                 }}
                                 className="flex items-center justify-center p-1.5 rounded-lg transition-all text-muted-foreground/50 hover:bg-destructive/15 hover:text-destructive border border-transparent hover:border-destructive/25"
