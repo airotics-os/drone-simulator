@@ -8,6 +8,7 @@ import {
   Cartographic,
   Color,
   HeightReference,
+  Math as CesiumMath,
   PolylineDashMaterialProperty,
   PolylineGlowMaterialProperty,
   BoundingSphere,
@@ -30,6 +31,8 @@ const COLOR_FLOW = Color.fromCssColorString("#e0f2fe");
 const DEFAULT_FLIGHT_ALT = 80; // fallback metres MSL
 const BUILDING_CLEARANCE = 50; // metres above building rooftop
 const SEGMENT_SAMPLE_INTERVAL = 50; // metres between intermediate samples
+
+const ACTIVE_DRONE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
 
 function findStationByCoord(
   stations: Station[],
@@ -74,9 +77,6 @@ interface RouteInfo {
 
 /**
  * Interpolate altitudes for densified coordinates based on shape type.
- * For circle: uniform altitude from edge waypoint.
- * For polygon: append first altitude to close the shape.
- * For curve: linear interpolation between original waypoints per Catmull-Rom segment.
  */
 function interpolateAltitudesForDense(
   rawCoords: [number, number][],
@@ -84,22 +84,18 @@ function interpolateAltitudesForDense(
   denseCoords: [number, number][],
   shapeType?: string | null,
 ): number[] {
-  // No densification happened
   if (denseCoords.length === rawCoords.length) return rawAltitudes;
 
   if (shapeType === "circle") {
-    // Circle: all points at the edge waypoint's altitude (index 1)
     const alt = rawAltitudes.length > 1 ? rawAltitudes[1] : rawAltitudes[0];
     return denseCoords.map(() => alt);
   }
 
   if (shapeType === "polygon") {
-    // Polygon closes the shape by appending the first point
     return [...rawAltitudes, rawAltitudes[0]];
   }
 
   if (shapeType === "curve") {
-    // Catmull-Rom uses 20 segments per pair (must match pathInterpolation.ts)
     const segmentsPerPair = 20;
     const result: number[] = [];
     for (let i = 0; i < rawCoords.length - 1; i++) {
@@ -124,58 +120,70 @@ export function CesiumRouteLayer({
 }) {
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
-  const currentMissionId = useDroneStore((state) => {
-    const drone = state.drones.find((d) => d.id === state.selectedDroneId);
-    return drone?.currentMissionId ?? null;
+
+  // Stable key: only changes when active drone/mission assignments change, NOT on telemetry ticks
+  const activeDroneKey = useDroneStore((state) => {
+    const parts: string[] = [];
+    for (const drone of state.drones) {
+      if (ACTIVE_DRONE_STATUSES.has(drone.status) && drone.currentMissionId) {
+        parts.push(`${drone.id}:${drone.currentMissionId}`);
+      }
+    }
+    if (state.selectedDroneId) {
+      const sel = state.drones.find((d) => d.id === state.selectedDroneId);
+      if (sel?.currentMissionId && !ACTIVE_DRONE_STATUSES.has(sel.status)) {
+        parts.push(`${sel.id}:${sel.currentMissionId}`);
+      }
+    }
+    return parts.sort().join(",");
   });
-  const missionWaypoints = useDroneStore((state) => {
-    if (!currentMissionId) return null;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.waypoints ?? null;
+
+  // Track mission waypoint changes so effectiveRoutes recomputes when routes are edited
+  const missionWaypointKey = useDroneStore((state) => {
+    const parts: string[] = [];
+    for (const drone of state.drones) {
+      if (!drone.currentMissionId) continue;
+      const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
+      const isSelected = drone.id === state.selectedDroneId;
+      if (!isActive && !isSelected) continue;
+      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+      if (mission) {
+        parts.push(`${mission.id}:${mission.waypoints.length}:${mission.waypoints.map((w) => `${w.latitude.toFixed(6)},${w.longitude.toFixed(6)},${w.altitude}`).join(";")}`);
+      }
+    }
+    return parts.join("|");
   });
-  const missionShapeType = useDroneStore((state) => {
-    if (!currentMissionId) return undefined;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.shapeType;
-  });
-  const missionSurveyBoundary = useDroneStore((state) => {
-    if (!currentMissionId) return undefined;
-    const mission = state.missions.find((m) => m.id === currentMissionId);
-    return mission?.surveyBoundary;
-  });
+
   const stations = useMapStore((state) => state.station);
   const flightRoutes = useRouteStore((state) => state.routes);
   const entitiesRef = useRef<Entity[]>([]);
-  const samplingRef = useRef(0); // generation counter to cancel stale async work
+  const samplingRef = useRef(0);
 
+  // Build routes for ALL active drones + selected drone (matches MapLibre RouteLayer)
   const effectiveRoutes = useMemo(() => {
     const routes: Record<string, RouteInfo> = {};
+    const state = useDroneStore.getState();
 
-    if (!selectedDroneId) return routes;
+    for (const drone of state.drones) {
+      const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
+      const isSelected = drone.id === selectedDroneId;
+      if (!isActive && !isSelected) continue;
+      if (!drone.currentMissionId) continue;
 
-    if (missionWaypoints && missionWaypoints.length >= 2) {
-      const coords: [number, number][] = missionWaypoints.map((wp) => [
-        wp.longitude,
-        wp.latitude,
-      ]);
-      const firstWp = missionWaypoints[0];
-      const lastWp = missionWaypoints[missionWaypoints.length - 1];
-      const startStation = findStationByCoord(
-        stations,
-        firstWp.latitude,
-        firstWp.longitude,
-      );
-      const endStation = findStationByCoord(
-        stations,
-        lastWp.latitude,
-        lastWp.longitude,
-      );
+      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+      if (!mission || !mission.waypoints || mission.waypoints.length < 2) continue;
+
+      const coords: [number, number][] = mission.waypoints.map((wp) => [wp.longitude, wp.latitude]);
+      const firstWp = mission.waypoints[0];
+      const lastWp = mission.waypoints[mission.waypoints.length - 1];
+      const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
+      const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
 
       // Try to find matching flight route from routeStore for per-waypoint altitudes
       const matchedRoute = flightRoutes.find((fr) => {
-        if (fr.waypoints.length !== missionWaypoints.length) return false;
+        if (fr.waypoints.length !== mission.waypoints.length) return false;
         return fr.waypoints.every((frWp, i) => {
-          const mWp = missionWaypoints[i];
+          const mWp = mission.waypoints[i];
           return (
             Math.abs(frWp.latitude - mWp.latitude) < 0.001 &&
             Math.abs(frWp.longitude - mWp.longitude) < 0.001
@@ -183,31 +191,23 @@ export function CesiumRouteLayer({
         });
       });
 
-      const altitudes = missionWaypoints.map((wp, i) => {
+      const altitudes = mission.waypoints.map((wp, i) => {
         let alt = wp.altitude ?? DEFAULT_FLIGHT_ALT;
-
-        // Use MSL altitude from route store if available
         if (matchedRoute?.waypoints[i]?.mslAltitude != null) {
           alt = matchedRoute.waypoints[i].mslAltitude!;
         }
-
-        // Ensure altitude clears building rooftops (surfaceHeight stored on waypoint)
         const surfaceH = matchedRoute?.waypoints[i]?.surfaceHeight;
         if (surfaceH != null && surfaceH + BUILDING_CLEARANCE > alt) {
           alt = surfaceH + BUILDING_CLEARANCE;
         }
-
         return alt;
       });
 
-      // Determine shape type from mission or matched flight route
-      const shapeType = missionShapeType ?? matchedRoute?.shapeType;
-
-      // Densify coordinates based on shape type (circle -> 48pts, polygon -> closed, curve -> spline)
+      const shapeType = mission.shapeType ?? matchedRoute?.shapeType;
       const denseCoords = computeLineCoords(coords, shapeType);
       const denseAlts = interpolateAltitudesForDense(coords, altitudes, denseCoords, shapeType);
 
-      routes[selectedDroneId] = {
+      routes[drone.id] = {
         coordinates: coords,
         altitudes,
         denseCoordinates: denseCoords,
@@ -215,14 +215,15 @@ export function CesiumRouteLayer({
         startLabel: startStation?.name ?? "Start",
         endLabel: endStation?.name ?? "End",
         shapeType,
-        surveyBoundary: missionSurveyBoundary,
+        surveyBoundary: mission.surveyBoundary,
       };
-    } else {
+    }
+
+    // Fallback: explicit drone route for selected drone (2-point line)
+    if (selectedDroneId && !routes[selectedDroneId]) {
       const explicitRoute = droneRoutes[selectedDroneId];
       if (explicitRoute) {
-        const start = stations.find(
-          (s) => s.id === explicitRoute.startStationId,
-        );
+        const start = stations.find((s) => s.id === explicitRoute.startStationId);
         const end = stations.find((s) => s.id === explicitRoute.endStationId);
         if (start && end) {
           const coords: [number, number][] = [
@@ -243,16 +244,8 @@ export function CesiumRouteLayer({
     }
 
     return routes;
-  }, [
-    droneRoutes,
-    selectedDroneId,
-    currentMissionId,
-    missionWaypoints,
-    missionShapeType,
-    missionSurveyBoundary,
-    stations,
-    flightRoutes,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDroneKey, missionWaypointKey, droneRoutes, selectedDroneId, stations, flightRoutes]);
 
   /* -- Helper: create all route entities from sky positions -- */
   function renderRouteEntities(
@@ -492,12 +485,28 @@ export function CesiumRouteLayer({
       entitiesRef.current.push(...entities);
     }
 
-    // Zoom to fit route
-    if (allPositions.length > 0) {
-      const boundingSphere = BoundingSphere.fromPoints(allPositions);
+    // Zoom to fit route — but only if no drone is being tracked,
+    // otherwise the drone follow camera in CesiumDroneLayer handles focus
+    const anyTracking = useDroneStore.getState().drones.some((d) => d.isTracking);
+    if (entries.length > 0 && !anyTracking) {
+      // Use ground-level positions for bounding sphere so altitude doesn't
+      // inflate the radius and push the camera too far away
+      const groundPositions: Cartesian3[] = [];
+      let maxAlt = DEFAULT_FLIGHT_ALT;
+      for (const [, route] of entries) {
+        for (const [lng, lat] of route.denseCoordinates) {
+          groundPositions.push(Cartesian3.fromDegrees(lng, lat, 0));
+        }
+        for (const a of route.denseAltitudes) {
+          if (a > maxAlt) maxAlt = a;
+        }
+      }
+      const boundingSphere = BoundingSphere.fromPoints(groundPositions);
+      // Distance: enough to see the full 2D extent + route altitude clearance
+      const distance = boundingSphere.radius * 2.2 + maxAlt;
       viewer.camera.flyToBoundingSphere(boundingSphere, {
         duration: 1,
-        offset: new HeadingPitchRange(0, -0.5, boundingSphere.radius * 3),
+        offset: new HeadingPitchRange(0, CesiumMath.toRadians(-45), distance),
       });
     }
 
