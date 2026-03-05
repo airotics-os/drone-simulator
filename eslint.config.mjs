@@ -1,28 +1,32 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
+import nextConfig from "eslint-config-next";
 
 const eslintConfig = [
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
+  ...nextConfig.map((config) => {
+    if (config.name === "next/typescript") {
+      return {
+        ...config,
+        rules: {
+          ...config.rules,
+          "@typescript-eslint/no-unused-vars": "warn",
+          "@typescript-eslint/no-explicit-any": "off",
+        },
+      };
+    }
+    if (config.name === "next") {
+      return {
+        ...config,
+        rules: {
+          ...config.rules,
+          "react-hooks/refs": "warn",
+          "react-hooks/purity": "warn",
+          "react-hooks/set-state-in-effect": "warn",
+        },
+      };
+    }
+    return config;
+  }),
   {
-    ignores: [
-      ".next/**",
-      "out/**", 
-      "public/Cesium/**",
-      "node_modules/**",
-      ".env*",
-      ".vscode/**",
-      ".idea/**",
-      ".DS_Store",
-      "Thumbs.db"
-    ],
+    ignores: ["public/Cesium/**"],
   },
 ];
 

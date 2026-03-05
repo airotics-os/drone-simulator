@@ -121,9 +121,9 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     if (!src || !dst) return;
 
     // Abort existing mission if any
-    const drone = drones.find((d) => d.id === droneId);
-    if (drone?.currentMissionId) {
-      abortMission(drone.currentMissionId);
+    const activeDrone = drones.find((d) => d.id === droneId);
+    if (activeDrone?.currentMissionId) {
+      abortMission(activeDrone.currentMissionId);
     }
 
     // Save route
