@@ -50,9 +50,11 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
 
     if (elevTimerRef.current) clearTimeout(elevTimerRef.current);
     elevTimerRef.current = setTimeout(() => {
-      getElevation(lat, lng).then((elev) => {
-        setState((prev) => ({ ...prev, pointerElevation: elev }));
-      }).catch(() => {});
+      getElevation(lat, lng)
+        .then((elev) => {
+          setState((prev) => ({ ...prev, pointerElevation: elev }));
+        })
+        .catch(() => {});
     }, 300);
   }, []);
 
@@ -232,7 +234,9 @@ function InfoCell({
       <span className="text-white/30 text-[9px] uppercase tracking-wider flex-shrink-0">
         {label}
       </span>
-      <span className={`${color} font-semibold tabular-nums tracking-tight whitespace-nowrap`}>
+      <span
+        className={`${color} font-semibold tabular-nums tracking-tight whitespace-nowrap`}
+      >
         {value}
       </span>
     </div>

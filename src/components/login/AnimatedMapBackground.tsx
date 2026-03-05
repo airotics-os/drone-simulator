@@ -107,8 +107,7 @@ export default function AnimatedMapBackground() {
       data: DATA_URL.TRIPS,
       getPath: (d) => d.path,
       getTimestamps: (d) => d.timestamps,
-      getColor: (d) =>
-        d.vendor === 0 ? THEME.trailColor0 : THEME.trailColor1,
+      getColor: (d) => (d.vendor === 0 ? THEME.trailColor0 : THEME.trailColor1),
       opacity: 0.3,
       widthMinPixels: 2,
       rounded: true,

@@ -54,7 +54,7 @@ Edit `docker-compose.yml` environment variables under the `sitl` service:
 
 ```yaml
 environment:
-  - LAT=28.6139    # New Delhi
+  - LAT=28.6139 # New Delhi
   - LON=77.2090
   - ALT=200
   - HEADING=0

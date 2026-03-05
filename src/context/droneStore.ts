@@ -178,7 +178,11 @@ interface DroneStore {
 
   // Route assignments
   droneRoutes: Record<string, { startStationId: number; endStationId: number }>;
-  setDroneRoute: (droneId: string, startStationId: number, endStationId: number) => void;
+  setDroneRoute: (
+    droneId: string,
+    startStationId: number,
+    endStationId: number,
+  ) => void;
   clearDroneRoute: (droneId: string) => void;
   addDrone: (drone: Omit<Drone, "isSelected" | "isTracking">) => void;
   updateDrone: (id: string, updates: Partial<Drone>) => void;
@@ -218,7 +222,13 @@ interface DroneStore {
   toggleGeofence: (id: string) => void;
 
   // Route sync
-  syncRouteToMissions: (routeId: string, missionData: Pick<Mission, "waypoints" | "shapeType" | "surveyBoundary" | "name" | "type">) => void;
+  syncRouteToMissions: (
+    routeId: string,
+    missionData: Pick<
+      Mission,
+      "waypoints" | "shapeType" | "surveyBoundary" | "name" | "type"
+    >,
+  ) => void;
 
   // CCTV
   cctvDroneIds: string[];
@@ -247,381 +257,415 @@ const initialAlerts: Alert[] = [];
 
 export const useDroneStore = create<DroneStore>()(
   devtools(
-  subscribeWithSelector(
-  persist((set, get) => ({
-    // Initial state
-    drones: initialDrones,
-    selectedDroneId: null,
-    droneRoutes: {},
+    subscribeWithSelector(
+      persist(
+        (set, get) => ({
+          // Initial state
+          drones: initialDrones,
+          selectedDroneId: null,
+          droneRoutes: {},
 
-    setDroneRoute: (droneId, startStationId, endStationId) =>
-      set((state) => ({
-        droneRoutes: {
-          ...state.droneRoutes,
-          [droneId]: { startStationId, endStationId },
-        },
-      })),
+          setDroneRoute: (droneId, startStationId, endStationId) =>
+            set((state) => ({
+              droneRoutes: {
+                ...state.droneRoutes,
+                [droneId]: { startStationId, endStationId },
+              },
+            })),
 
-    clearDroneRoute: (droneId) =>
-      set((state) => {
-        const { [droneId]: _, ...rest } = state.droneRoutes;
-        return { droneRoutes: rest };
-      }),
-    missions: initialMissions,
-    activeMissionId: null,
-    alerts: initialAlerts,
-    unacknowledgedCount: initialAlerts.filter((a) => !a.acknowledged).length,
-    geofences: [],
-    cctvDroneIds: [],
-    isSimulationRunning: false,
-    simulationSpeed: 1,
+          clearDroneRoute: (droneId) =>
+            set((state) => {
+              const { [droneId]: _, ...rest } = state.droneRoutes;
+              return { droneRoutes: rest };
+            }),
+          missions: initialMissions,
+          activeMissionId: null,
+          alerts: initialAlerts,
+          unacknowledgedCount: initialAlerts.filter((a) => !a.acknowledged)
+            .length,
+          geofences: [],
+          cctvDroneIds: [],
+          isSimulationRunning: false,
+          simulationSpeed: 1,
 
-    // Drone actions
-    addDrone: (drone) =>
-      set((state) => ({
-        drones: [
-          ...state.drones,
-          { ...drone, isSelected: false, isTracking: false },
-        ],
-      })),
+          // Drone actions
+          addDrone: (drone) =>
+            set((state) => ({
+              drones: [
+                ...state.drones,
+                { ...drone, isSelected: false, isTracking: false },
+              ],
+            })),
 
-    updateDrone: (id, updates) =>
-      set((state) => ({
-        drones: state.drones.map((d) =>
-          d.id === id ? { ...d, ...updates } : d,
-        ),
-      })),
+          updateDrone: (id, updates) =>
+            set((state) => ({
+              drones: state.drones.map((d) =>
+                d.id === id ? { ...d, ...updates } : d,
+              ),
+            })),
 
-    updateDroneTelemetry: (id, telemetry) =>
-      set((state) => ({
-        drones: state.drones.map((d) =>
-          d.id === id
-            ? {
-                ...d,
-                telemetry: {
-                  ...d.telemetry,
-                  ...telemetry,
-                  timestamp: Date.now(),
-                },
-              }
-            : d,
-        ),
-      })),
+          updateDroneTelemetry: (id, telemetry) =>
+            set((state) => ({
+              drones: state.drones.map((d) =>
+                d.id === id
+                  ? {
+                      ...d,
+                      telemetry: {
+                        ...d.telemetry,
+                        ...telemetry,
+                        timestamp: Date.now(),
+                      },
+                    }
+                  : d,
+              ),
+            })),
 
-    removeDrone: (id) =>
-      set((state) => ({
-        drones: state.drones.filter((d) => d.id !== id),
-        selectedDroneId:
-          state.selectedDroneId === id ? null : state.selectedDroneId,
-      })),
+          removeDrone: (id) =>
+            set((state) => ({
+              drones: state.drones.filter((d) => d.id !== id),
+              selectedDroneId:
+                state.selectedDroneId === id ? null : state.selectedDroneId,
+            })),
 
-    selectDrone: (id) =>
-      set((state) => {
-        const newSelectedId = state.selectedDroneId === id ? null : id;
-        return {
-          selectedDroneId: newSelectedId,
-          drones: state.drones.map((d) => ({
-            ...d,
-            isSelected: d.id === newSelectedId,
-          })),
-        };
-      }),
-
-    toggleDroneTracking: (id) =>
-      set((state) => {
-        const drone = state.drones.find((d) => d.id === id);
-        if (!drone) return state;
-
-        const willTrack = !drone.isTracking;
-
-        // Block: no flying without an assigned mission/route
-        if (willTrack) {
-          // Must have a current mission assigned
-          if (!drone.currentMissionId) return state;
-
-          const activeMission = state.missions.find((m) => m.id === drone.currentMissionId);
-          if (!activeMission) return state;
-
-          // Block if drone battery is below 20%
-          if (drone.telemetry.batteryPercent < 20) return state;
-
-          // Block if route has collision
-          if (hasMissionRouteCollision(activeMission.waypoints)) return state;
-
-          return {
-            drones: state.drones.map((d) =>
-              d.id === id
-                ? { ...d, isTracking: true, status: "flying" as DroneStatus, telemetry: { ...d.telemetry, groundSpeed: activeMission.waypoints[0]?.speed ?? 15 } }
-                : d,
-            ),
-          };
-        }
-
-        // Stopping tracking
-        return {
-          drones: state.drones.map((d) =>
-            d.id === id ? { ...d, isTracking: false } : d,
-          ),
-        };
-      }),
-
-    // Mission actions
-    addMission: (mission) =>
-      set((state) => ({
-        missions: [
-          ...state.missions,
-          { ...mission, id: `mission-${generateId()}`, createdAt: Date.now() },
-        ],
-      })),
-
-    updateMission: (id, updates) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.id === id ? { ...m, ...updates } : m,
-        ),
-      })),
-
-    removeMission: (id) =>
-      set((state) => ({
-        missions: state.missions.filter((m) => m.id !== id),
-        activeMissionId:
-          state.activeMissionId === id ? null : state.activeMissionId,
-      })),
-
-    startMission: (missionId, droneId) =>
-      set((state) => {
-        const mission = state.missions.find((m) => m.id === missionId);
-        if (!mission) return state;
-
-        // Block if drone battery is below 20%
-        const drone = state.drones.find((d) => d.id === droneId);
-        if (drone && drone.telemetry.batteryPercent < 20) return state;
-
-        // Block if the route has collision
-        if (hasMissionRouteCollision(mission.waypoints)) return state;
-
-        const startWp = mission.waypoints?.[0];
-        const hasMultipleWps = (mission.waypoints?.length ?? 0) > 1;
-
-        return {
-          missions: state.missions.map((m) =>
-            m.id === missionId
-              ? {
-                  ...m,
-                  status: "active" as MissionStatus,
-                  droneId,
-                  startedAt: Date.now(),
-                  currentWaypointIndex: hasMultipleWps ? 1 : 0,
-                }
-              : m,
-          ),
-          drones: state.drones.map((d) =>
-            d.id === droneId
-              ? {
+          selectDrone: (id) =>
+            set((state) => {
+              const newSelectedId = state.selectedDroneId === id ? null : id;
+              return {
+                selectedDroneId: newSelectedId,
+                drones: state.drones.map((d) => ({
                   ...d,
-                  status: "flying" as DroneStatus,
-                  currentMissionId: missionId,
-                  isTracking: true,
-                  ...(startWp
+                  isSelected: d.id === newSelectedId,
+                })),
+              };
+            }),
+
+          toggleDroneTracking: (id) =>
+            set((state) => {
+              const drone = state.drones.find((d) => d.id === id);
+              if (!drone) return state;
+
+              const willTrack = !drone.isTracking;
+
+              // Block: no flying without an assigned mission/route
+              if (willTrack) {
+                // Must have a current mission assigned
+                if (!drone.currentMissionId) return state;
+
+                const activeMission = state.missions.find(
+                  (m) => m.id === drone.currentMissionId,
+                );
+                if (!activeMission) return state;
+
+                // Block if drone battery is below 20%
+                if (drone.telemetry.batteryPercent < 20) return state;
+
+                // Block if route has collision
+                if (hasMissionRouteCollision(activeMission.waypoints))
+                  return state;
+
+                return {
+                  drones: state.drones.map((d) =>
+                    d.id === id
+                      ? {
+                          ...d,
+                          isTracking: true,
+                          status: "flying" as DroneStatus,
+                          telemetry: {
+                            ...d.telemetry,
+                            groundSpeed:
+                              activeMission.waypoints[0]?.speed ?? 15,
+                          },
+                        }
+                      : d,
+                  ),
+                };
+              }
+
+              // Stopping tracking
+              return {
+                drones: state.drones.map((d) =>
+                  d.id === id ? { ...d, isTracking: false } : d,
+                ),
+              };
+            }),
+
+          // Mission actions
+          addMission: (mission) =>
+            set((state) => ({
+              missions: [
+                ...state.missions,
+                {
+                  ...mission,
+                  id: `mission-${generateId()}`,
+                  createdAt: Date.now(),
+                },
+              ],
+            })),
+
+          updateMission: (id, updates) =>
+            set((state) => ({
+              missions: state.missions.map((m) =>
+                m.id === id ? { ...m, ...updates } : m,
+              ),
+            })),
+
+          removeMission: (id) =>
+            set((state) => ({
+              missions: state.missions.filter((m) => m.id !== id),
+              activeMissionId:
+                state.activeMissionId === id ? null : state.activeMissionId,
+            })),
+
+          startMission: (missionId, droneId) =>
+            set((state) => {
+              const mission = state.missions.find((m) => m.id === missionId);
+              if (!mission) return state;
+
+              // Block if drone battery is below 20%
+              const drone = state.drones.find((d) => d.id === droneId);
+              if (drone && drone.telemetry.batteryPercent < 20) return state;
+
+              // Block if the route has collision
+              if (hasMissionRouteCollision(mission.waypoints)) return state;
+
+              const startWp = mission.waypoints?.[0];
+              const hasMultipleWps = (mission.waypoints?.length ?? 0) > 1;
+
+              return {
+                missions: state.missions.map((m) =>
+                  m.id === missionId
                     ? {
-                        telemetry: {
-                          ...d.telemetry,
-                          latitude: startWp.latitude,
-                          longitude: startWp.longitude,
-                          altitude: startWp.altitude,
-                          altitudeMSL: startWp.mslAltitude ?? startWp.altitude,
-                          groundSpeed: startWp.speed ?? 15,
-                          timestamp: Date.now(),
-                        },
+                        ...m,
+                        status: "active" as MissionStatus,
+                        droneId,
+                        startedAt: Date.now(),
+                        currentWaypointIndex: hasMultipleWps ? 1 : 0,
                       }
-                    : {}),
-                }
-              : d,
-          ),
-          activeMissionId: missionId,
-        };
-      }),
+                    : m,
+                ),
+                drones: state.drones.map((d) =>
+                  d.id === droneId
+                    ? {
+                        ...d,
+                        status: "flying" as DroneStatus,
+                        currentMissionId: missionId,
+                        isTracking: true,
+                        ...(startWp
+                          ? {
+                              telemetry: {
+                                ...d.telemetry,
+                                latitude: startWp.latitude,
+                                longitude: startWp.longitude,
+                                altitude: startWp.altitude,
+                                altitudeMSL:
+                                  startWp.mslAltitude ?? startWp.altitude,
+                                groundSpeed: startWp.speed ?? 15,
+                                timestamp: Date.now(),
+                              },
+                            }
+                          : {}),
+                      }
+                    : d,
+                ),
+                activeMissionId: missionId,
+              };
+            }),
 
-    pauseMission: (missionId) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.id === missionId ? { ...m, status: "paused" as MissionStatus } : m,
-        ),
-        drones: state.drones.map((d) =>
-          d.currentMissionId === missionId
-            ? { ...d, status: "hovering" as DroneStatus, isTracking: false }
-            : d,
-        ),
-      })),
+          pauseMission: (missionId) =>
+            set((state) => ({
+              missions: state.missions.map((m) =>
+                m.id === missionId
+                  ? { ...m, status: "paused" as MissionStatus }
+                  : m,
+              ),
+              drones: state.drones.map((d) =>
+                d.currentMissionId === missionId
+                  ? {
+                      ...d,
+                      status: "hovering" as DroneStatus,
+                      isTracking: false,
+                    }
+                  : d,
+              ),
+            })),
 
-    resumeMission: (missionId) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.id === missionId ? { ...m, status: "active" as MissionStatus } : m,
-        ),
-        drones: state.drones.map((d) =>
-          d.currentMissionId === missionId
-            ? { ...d, status: "flying" as DroneStatus, isTracking: true }
-            : d,
-        ),
-      })),
+          resumeMission: (missionId) =>
+            set((state) => ({
+              missions: state.missions.map((m) =>
+                m.id === missionId
+                  ? { ...m, status: "active" as MissionStatus }
+                  : m,
+              ),
+              drones: state.drones.map((d) =>
+                d.currentMissionId === missionId
+                  ? { ...d, status: "flying" as DroneStatus, isTracking: true }
+                  : d,
+              ),
+            })),
 
-    abortMission: (missionId) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.id === missionId ? { ...m, status: "aborted" as MissionStatus } : m,
-        ),
-        drones: state.drones.map((d) =>
-          d.currentMissionId === missionId
-            ? {
-                ...d,
-                status: "returning" as DroneStatus,
-                currentMissionId: undefined,
-              }
-            : d,
-        ),
-        activeMissionId:
-          state.activeMissionId === missionId ? null : state.activeMissionId,
-      })),
+          abortMission: (missionId) =>
+            set((state) => ({
+              missions: state.missions.map((m) =>
+                m.id === missionId
+                  ? { ...m, status: "aborted" as MissionStatus }
+                  : m,
+              ),
+              drones: state.drones.map((d) =>
+                d.currentMissionId === missionId
+                  ? {
+                      ...d,
+                      status: "returning" as DroneStatus,
+                      currentMissionId: undefined,
+                    }
+                  : d,
+              ),
+              activeMissionId:
+                state.activeMissionId === missionId
+                  ? null
+                  : state.activeMissionId,
+            })),
 
-    completeMission: (missionId) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.id === missionId
-            ? {
-                ...m,
-                status: "completed" as MissionStatus,
-                completedAt: Date.now(),
-              }
-            : m,
-        ),
-        drones: state.drones.map((d) =>
-          d.currentMissionId === missionId
-            ? {
-                ...d,
-                status: "returning" as DroneStatus,
-              }
-            : d,
-        ),
-        activeMissionId:
-          state.activeMissionId === missionId ? null : state.activeMissionId,
-      })),
+          completeMission: (missionId) =>
+            set((state) => ({
+              missions: state.missions.map((m) =>
+                m.id === missionId
+                  ? {
+                      ...m,
+                      status: "completed" as MissionStatus,
+                      completedAt: Date.now(),
+                    }
+                  : m,
+              ),
+              drones: state.drones.map((d) =>
+                d.currentMissionId === missionId
+                  ? {
+                      ...d,
+                      status: "returning" as DroneStatus,
+                    }
+                  : d,
+              ),
+              activeMissionId:
+                state.activeMissionId === missionId
+                  ? null
+                  : state.activeMissionId,
+            })),
 
-    // Alert actions
-    addAlert: (alert) =>
-      set((state) => {
-        const newAlert = {
-          ...alert,
-          id: `alert-${generateId()}`,
-          timestamp: Date.now(),
-          acknowledged: false,
-        };
-        return {
-          alerts: [newAlert, ...state.alerts],
-          unacknowledgedCount: state.unacknowledgedCount + 1,
-        };
-      }),
+          // Alert actions
+          addAlert: (alert) =>
+            set((state) => {
+              const newAlert = {
+                ...alert,
+                id: `alert-${generateId()}`,
+                timestamp: Date.now(),
+                acknowledged: false,
+              };
+              return {
+                alerts: [newAlert, ...state.alerts],
+                unacknowledgedCount: state.unacknowledgedCount + 1,
+              };
+            }),
 
-    acknowledgeAlert: (id) =>
-      set((state) => ({
-        alerts: state.alerts.map((a) =>
-          a.id === id ? { ...a, acknowledged: true } : a,
-        ),
-        unacknowledgedCount: Math.max(0, state.unacknowledgedCount - 1),
-      })),
+          acknowledgeAlert: (id) =>
+            set((state) => ({
+              alerts: state.alerts.map((a) =>
+                a.id === id ? { ...a, acknowledged: true } : a,
+              ),
+              unacknowledgedCount: Math.max(0, state.unacknowledgedCount - 1),
+            })),
 
-    clearAlert: (id) =>
-      set((state) => {
-        const alert = state.alerts.find((a) => a.id === id);
-        return {
-          alerts: state.alerts.filter((a) => a.id !== id),
-          unacknowledgedCount:
-            alert && !alert.acknowledged
-              ? Math.max(0, state.unacknowledgedCount - 1)
-              : state.unacknowledgedCount,
-        };
-      }),
+          clearAlert: (id) =>
+            set((state) => {
+              const alert = state.alerts.find((a) => a.id === id);
+              return {
+                alerts: state.alerts.filter((a) => a.id !== id),
+                unacknowledgedCount:
+                  alert && !alert.acknowledged
+                    ? Math.max(0, state.unacknowledgedCount - 1)
+                    : state.unacknowledgedCount,
+              };
+            }),
 
-    clearAllAlerts: () => set({ alerts: [], unacknowledgedCount: 0 }),
+          clearAllAlerts: () => set({ alerts: [], unacknowledgedCount: 0 }),
 
-    // Geofence actions
-    addGeofence: (geofence) =>
-      set((state) => ({
-        geofences: [
-          ...state.geofences,
-          { ...geofence, id: `geofence-${generateId()}` },
-        ],
-      })),
+          // Geofence actions
+          addGeofence: (geofence) =>
+            set((state) => ({
+              geofences: [
+                ...state.geofences,
+                { ...geofence, id: `geofence-${generateId()}` },
+              ],
+            })),
 
-    updateGeofence: (id, updates) =>
-      set((state) => ({
-        geofences: state.geofences.map((g) =>
-          g.id === id ? { ...g, ...updates } : g,
-        ),
-      })),
+          updateGeofence: (id, updates) =>
+            set((state) => ({
+              geofences: state.geofences.map((g) =>
+                g.id === id ? { ...g, ...updates } : g,
+              ),
+            })),
 
-    removeGeofence: (id) =>
-      set((state) => ({
-        geofences: state.geofences.filter((g) => g.id !== id),
-      })),
+          removeGeofence: (id) =>
+            set((state) => ({
+              geofences: state.geofences.filter((g) => g.id !== id),
+            })),
 
-    toggleGeofence: (id) =>
-      set((state) => ({
-        geofences: state.geofences.map((g) =>
-          g.id === id ? { ...g, enabled: !g.enabled } : g,
-        ),
-      })),
+          toggleGeofence: (id) =>
+            set((state) => ({
+              geofences: state.geofences.map((g) =>
+                g.id === id ? { ...g, enabled: !g.enabled } : g,
+              ),
+            })),
 
-    // Route sync — update all missions linked to a given routeStore route
-    syncRouteToMissions: (routeId, missionData) =>
-      set((state) => ({
-        missions: state.missions.map((m) =>
-          m.sourceRouteId === routeId
-            ? {
-                ...m,
-                waypoints: missionData.waypoints,
-                shapeType: missionData.shapeType,
-                surveyBoundary: missionData.surveyBoundary,
-                name: missionData.name,
-                type: missionData.type,
-              }
-            : m,
-        ),
-      })),
+          // Route sync — update all missions linked to a given routeStore route
+          syncRouteToMissions: (routeId, missionData) =>
+            set((state) => ({
+              missions: state.missions.map((m) =>
+                m.sourceRouteId === routeId
+                  ? {
+                      ...m,
+                      waypoints: missionData.waypoints,
+                      shapeType: missionData.shapeType,
+                      surveyBoundary: missionData.surveyBoundary,
+                      name: missionData.name,
+                      type: missionData.type,
+                    }
+                  : m,
+              ),
+            })),
 
-    // CCTV actions
-    toggleCctvDrone: (id) =>
-      set((state) => ({
-        cctvDroneIds: state.cctvDroneIds.includes(id)
-          ? state.cctvDroneIds.filter((did) => did !== id)
-          : state.cctvDroneIds.length < 16
-            ? [...state.cctvDroneIds, id]
-            : state.cctvDroneIds,
-      })),
+          // CCTV actions
+          toggleCctvDrone: (id) =>
+            set((state) => ({
+              cctvDroneIds: state.cctvDroneIds.includes(id)
+                ? state.cctvDroneIds.filter((did) => did !== id)
+                : state.cctvDroneIds.length < 16
+                  ? [...state.cctvDroneIds, id]
+                  : state.cctvDroneIds,
+            })),
 
-    clearCctvDrones: () => set({ cctvDroneIds: [] }),
+          clearCctvDrones: () => set({ cctvDroneIds: [] }),
 
-    // Simulation actions
-    startSimulation: () => set({ isSimulationRunning: true }),
-    stopSimulation: () => set({ isSimulationRunning: false }),
-    setSimulationSpeed: (speed) => set({ simulationSpeed: speed }),
-  }),
-  {
-    name: "drone-store",
-    version: 4,
-    partialize: (state) => ({
-      drones: state.drones,
-      missions: state.missions,
-      cctvDroneIds: state.cctvDroneIds,
-    }),
-    migrate: () => ({
-      drones: [],
-      missions: [],
-      cctvDroneIds: [],
-    }),
-  },
-  )),
-  { name: "DroneStore" },
+          // Simulation actions
+          startSimulation: () => set({ isSimulationRunning: true }),
+          stopSimulation: () => set({ isSimulationRunning: false }),
+          setSimulationSpeed: (speed) => set({ simulationSpeed: speed }),
+        }),
+        {
+          name: "drone-store",
+          version: 4,
+          partialize: (state) => ({
+            drones: state.drones,
+            missions: state.missions,
+            cctvDroneIds: state.cctvDroneIds,
+          }),
+          migrate: () => ({
+            drones: [],
+            missions: [],
+            cctvDroneIds: [],
+          }),
+        },
+      ),
+    ),
+    { name: "DroneStore" },
   ),
 );
 

@@ -1,6 +1,11 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { GridLayout, Layout, LayoutItem, verticalCompactor } from "react-grid-layout";
+import {
+  GridLayout,
+  Layout,
+  LayoutItem,
+  verticalCompactor,
+} from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import ClientOnly from "@/components/ClientOnly";
 import { useTelemetrySimulation } from "@/context/telemetrySimulation";
@@ -35,7 +40,9 @@ function CCTVContent() {
 
   const count = cctvDroneIds.length;
 
-  const [layout, setLayout] = useState<LayoutItem[]>(() => buildInitialLayout(cctvDroneIds));
+  const [layout, setLayout] = useState<LayoutItem[]>(() =>
+    buildInitialLayout(cctvDroneIds),
+  );
   const [containerWidth, setContainerWidth] = useState(900);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
@@ -60,7 +67,8 @@ function CCTVContent() {
       const kept = prev.filter((l) => cctvDroneIds.includes(l.i));
 
       // Add new items
-      const maxY = kept.length > 0 ? Math.max(...kept.map((l) => l.y + l.h)) : 0;
+      const maxY =
+        kept.length > 0 ? Math.max(...kept.map((l) => l.y + l.h)) : 0;
       newIds.forEach((id, i) => {
         kept.push({
           i: id,
@@ -81,13 +89,12 @@ function CCTVContent() {
     setLayout([...newLayout]);
   }, []);
 
-
   const rowHeight = Math.max(
     80,
     Math.floor(
       ((gridContainerRef.current?.clientHeight ?? 600) - 8) /
-        Math.max(Math.ceil(count / COLS) * 2, 2)
-    ) - 8
+        Math.max(Math.ceil(count / COLS) * 2, 2),
+    ) - 8,
   );
 
   return (
@@ -106,7 +113,9 @@ function CCTVContent() {
             {count} {count === 1 ? "FEED" : "FEEDS"} ACTIVE
           </span>
           {count >= 16 && (
-            <span className="text-[10px] text-yellow-500 font-mono">MAX REACHED</span>
+            <span className="text-[10px] text-yellow-500 font-mono">
+              MAX REACHED
+            </span>
           )}
         </div>
         {count > 0 && (
@@ -125,9 +134,12 @@ function CCTVContent() {
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
             <MonitorOff className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
-            <h2 className="text-lg font-bold text-foreground mb-2">No Feeds Selected</h2>
+            <h2 className="text-lg font-bold text-foreground mb-2">
+              No Feeds Selected
+            </h2>
             <p className="text-sm text-muted-foreground mb-4 max-w-sm">
-              Select drones from the Fleet sidebar in Flight Control to add them to the CCTV monitor.
+              Select drones from the Fleet sidebar in Flight Control to add them
+              to the CCTV monitor.
             </p>
             <Link
               href="/main"
@@ -139,7 +151,10 @@ function CCTVContent() {
           </div>
         </div>
       ) : (
-        <div ref={gridContainerRef} className="flex-1 min-h-0 overflow-auto p-1">
+        <div
+          ref={gridContainerRef}
+          className="flex-1 min-h-0 overflow-auto p-1"
+        >
           <GridLayout
             className="layout"
             layout={layout}
@@ -163,10 +178,7 @@ function CCTVContent() {
           >
             {cctvDroneIds.map((id) => (
               <div key={id}>
-                <CCTVFeed
-                  droneId={id}
-                  onRemove={toggleCctvDrone}
-                />
+                <CCTVFeed droneId={id} onRemove={toggleCctvDrone} />
               </div>
             ))}
           </GridLayout>

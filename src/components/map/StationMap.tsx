@@ -365,7 +365,14 @@ export default function StationMap({
       map.off("dblclick", dblHandler);
       if (clickTimer) clearTimeout(clickTimer);
     };
-  }, [drawMode, onMapClick, routeDrawMode, routeEditMode, onRouteMapClick, onFinishDrawing]);
+  }, [
+    drawMode,
+    onMapClick,
+    routeDrawMode,
+    routeEditMode,
+    onRouteMapClick,
+    onFinishDrawing,
+  ]);
 
   // Update cursor for draw mode & disable doubleClickZoom during drawing
   useEffect(() => {

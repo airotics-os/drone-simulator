@@ -7,7 +7,7 @@
 
 :root {
   /* HEXAGON / HIGH-TECH THEME - Dark Mode Default (HSL) */
-  
+
   /* Background: Void Black/Blue #030712 -> 224 71% 4% */
   --background: 224 71% 4%;
   /* Foreground: Electric White #f8fafc -> 210 40% 98% */
@@ -84,7 +84,7 @@
 
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
-  
+
   --color-success: hsl(var(--success));
   --color-warning: hsl(var(--warning));
   --color-error: hsl(var(--error));
@@ -122,10 +122,18 @@
   @apply border-l-2 border-l-primary bg-primary/10 relative overflow-hidden;
 }
 .tech-card-active::after {
-  content: '';
+  content: "";
   position: absolute;
-  top: 0; right: 0; bottom: 0; width: 100px;
-  background: linear-gradient(90deg, transparent, hsl(var(--primary)/0.1), transparent);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 100px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    hsl(var(--primary) / 0.1),
+    transparent
+  );
   transform: skewX(-20deg) translateX(-150%);
   animation: card-shimmer 3s infinite;
 }
@@ -135,14 +143,26 @@
   position: relative;
 }
 .tech-border::before {
-  content: '';
+  content: "";
   position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(45deg, transparent, hsl(var(--primary)/0.5), transparent);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  background: linear-gradient(
+    45deg,
+    transparent,
+    hsl(var(--primary) / 0.5),
+    transparent
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
@@ -153,9 +173,9 @@ body {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
   /* Precision Grid background */
-  background-image: 
-    linear-gradient(rgba(6,182,212,0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(6,182,212,0.03) 1px, transparent 1px);
+  background-image:
+    linear-gradient(rgba(6, 182, 212, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 182, 212, 0.03) 1px, transparent 1px);
   background-size: 30px 30px;
   min-height: 100vh;
   overflow-x: hidden;
@@ -215,13 +235,19 @@ body::after {
 
 /* Card shimmer animation */
 @keyframes card-shimmer {
-  0% { transform: skewX(-20deg) translateX(-150%); }
-  50%, 100% { transform: skewX(-20deg) translateX(300%); }
+  0% {
+    transform: skewX(-20deg) translateX(-150%);
+  }
+  50%,
+  100% {
+    transform: skewX(-20deg) translateX(300%);
+  }
 }
 
 /* Float/hover animation for drone icons */
 @keyframes float {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0px);
   }
   50% {
@@ -230,10 +256,20 @@ body::after {
 }
 
 @keyframes scan {
-  0% { top: 0%; opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 1; }
-  100% { top: 100%; opacity: 0; }
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
 }
 .animate-scan {
   animation: scan 3s linear infinite;
@@ -255,13 +291,14 @@ body::after {
   display: none !important;
 }
 
-.mapboxgl-ctrl-bottom-left, .mapboxgl-ctrl-bottom-right {
-    display: none !important;
+.mapboxgl-ctrl-bottom-left,
+.mapboxgl-ctrl-bottom-right {
+  display: none !important;
 }
 
 /* Push MapLibre top-right controls (zoom +/-) below the info bar */
 .maplibregl-ctrl-top-right {
-    top: 36px !important;
+  top: 36px !important;
 }
 
 /* Clean up the scene mode picker */
@@ -278,7 +315,7 @@ body::after {
 }
 
 .cesium-sceneModePicker-wrapper button:hover {
-  background: hsl(var(--primary)/0.2) !important;
+  background: hsl(var(--primary) / 0.2) !important;
 }
 
 /* Style the selection indicator */

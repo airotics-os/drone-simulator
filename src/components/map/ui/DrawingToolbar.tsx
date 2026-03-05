@@ -1,8 +1,22 @@
 "use client";
 
-import { MapPin, Minus, Check, X, Circle, Pentagon, Spline } from "lucide-react";
+import {
+  MapPin,
+  Minus,
+  Check,
+  X,
+  Circle,
+  Pentagon,
+  Spline,
+} from "lucide-react";
 
-export type DrawingTool = "point" | "line" | "circle" | "polygon" | "curve" | null;
+export type DrawingTool =
+  | "point"
+  | "line"
+  | "circle"
+  | "polygon"
+  | "curve"
+  | null;
 
 interface DrawingToolbarProps {
   activeTool: DrawingTool;
@@ -16,7 +30,11 @@ interface DrawingToolbarProps {
   onTogglePathDrag?: () => void;
 }
 
-const tools: { id: Exclude<DrawingTool, null>; icon: typeof MapPin; tip: string }[] = [
+const tools: {
+  id: Exclude<DrawingTool, null>;
+  icon: typeof MapPin;
+  tip: string;
+}[] = [
   { id: "point", icon: MapPin, tip: "Point" },
   { id: "line", icon: Minus, tip: "Line" },
   { id: "circle", icon: Circle, tip: "Circle" },
@@ -39,10 +57,14 @@ export function DrawingToolbar({
   waypointCount,
   canFinish,
 }: DrawingToolbarProps) {
-  const isFinishDisabled = canFinish === undefined ? waypointCount < 2 : !canFinish;
+  const isFinishDisabled =
+    canFinish === undefined ? waypointCount < 2 : !canFinish;
 
   return (
-    <div className="absolute top-[160px] right-0 z-20 pointer-events-none" style={{ margin: "10px" }}>
+    <div
+      className="absolute top-[160px] right-0 z-20 pointer-events-none"
+      style={{ margin: "10px" }}
+    >
       <div className="maplibregl-ctrl maplibregl-ctrl-group pointer-events-auto">
         {tools.map((tool) => {
           const Icon = tool.icon;
@@ -50,7 +72,9 @@ export function DrawingToolbar({
           return (
             <button
               key={tool.id}
-              onClick={() => { if (!isActive) onToolChange(tool.id); }}
+              onClick={() => {
+                if (!isActive) onToolChange(tool.id);
+              }}
               title={tool.tip}
               style={{
                 ...btnBase,
@@ -83,8 +107,12 @@ export function DrawingToolbar({
           onClick={onCancelDrawing}
           title="Cancel"
           style={{ ...btnBase, color: "#999" }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = "#ef4444"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.color = "#999"; }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = "#ef4444";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = "#999";
+          }}
         >
           <X style={{ width: 18, height: 18 }} />
         </button>

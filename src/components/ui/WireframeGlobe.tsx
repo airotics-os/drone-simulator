@@ -11,9 +11,9 @@ export default function WireframeGlobe() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let width = canvas.width = canvas.parentElement?.clientWidth || 300;
-    let height = canvas.height = canvas.parentElement?.clientHeight || 300;
-    
+    let width = (canvas.width = canvas.parentElement?.clientWidth || 300);
+    let height = (canvas.height = canvas.parentElement?.clientHeight || 300);
+
     let angle = 0;
     const radius = Math.min(width, height) * 0.35;
 
@@ -30,7 +30,7 @@ export default function WireframeGlobe() {
         ctx.beginPath();
         const r = Math.cos((lat * Math.PI) / 180) * radius;
         const y = Math.sin((lat * Math.PI) / 180) * radius;
-        
+
         // Ellipse perspective
         ctx.ellipse(cx, cy + y, r, r * 0.3, 0, 0, Math.PI * 2);
         ctx.stroke();
@@ -41,7 +41,7 @@ export default function WireframeGlobe() {
         ctx.beginPath();
         const rotLon = (lon + angle) % 360;
         const rad = (rotLon * Math.PI) / 180;
-        
+
         // Simple longitude simulation via bezier
         // This is a stylistic approximation of a globe wireframe
         ctx.ellipse(cx, cy, radius * Math.sin(rad), radius, 0, 0, Math.PI * 2);
@@ -55,7 +55,7 @@ export default function WireframeGlobe() {
       ctx.moveTo(cx, cy - radius - 20);
       ctx.lineTo(cx, cy + radius + 20);
       ctx.stroke();
-      
+
       // Scanning Glow
       ctx.shadowBlur = 15;
       ctx.shadowColor = "rgba(99, 102, 241, 0.8)";
@@ -69,14 +69,14 @@ export default function WireframeGlobe() {
     const anim = requestAnimationFrame(drawGlobe);
 
     const handleResize = () => {
-       width = canvas.width = canvas.parentElement?.clientWidth || 300;
-       height = canvas.height = canvas.parentElement?.clientHeight || 300;
+      width = canvas.width = canvas.parentElement?.clientWidth || 300;
+      height = canvas.height = canvas.parentElement?.clientHeight || 300;
     };
-    window.addEventListener('resize', handleResize);
+    window.addEventListener("resize", handleResize);
 
     return () => {
-        cancelAnimationFrame(anim);
-        window.removeEventListener('resize', handleResize);
+      cancelAnimationFrame(anim);
+      window.removeEventListener("resize", handleResize);
     };
   }, []);
 

@@ -6,7 +6,14 @@ import { useRouteStore } from "@/context/routeStore";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { hasRouteCollision } from "@/lib/collisionCheck";
 import { convertRouteToMission } from "@/lib/routeToMission";
-import { Building2, Route, AlertTriangle, ArrowRight, Play, X } from "lucide-react";
+import {
+  Building2,
+  Route,
+  AlertTriangle,
+  ArrowRight,
+  Play,
+  X,
+} from "lucide-react";
 
 interface StationSelectPopupProps {
   droneId: string;
@@ -14,7 +21,11 @@ interface StationSelectPopupProps {
 
 const THRESHOLD = 0.001; // ~100m
 
-function findStationByCoord(stations: Station[], lat: number, lng: number): Station | undefined {
+function findStationByCoord(
+  stations: Station[],
+  lat: number,
+  lng: number,
+): Station | undefined {
   return stations.find(
     (s) =>
       Math.abs(s.location.latitude - lat) < THRESHOLD &&
@@ -38,7 +49,10 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
   const defaults = useMemo(() => {
     const existing = droneRoutes[droneId];
     if (existing) {
-      return { start: existing.startStationId as number | "", end: existing.endStationId as number | "" };
+      return {
+        start: existing.startStationId as number | "",
+        end: existing.endStationId as number | "",
+      };
     }
 
     // Try to infer from the drone's active mission
@@ -48,8 +62,16 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       if (mission && mission.waypoints.length >= 2) {
         const firstWp = mission.waypoints[0];
         const lastWp = mission.waypoints[mission.waypoints.length - 1];
-        const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
-        const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
+        const startStation = findStationByCoord(
+          stations,
+          firstWp.latitude,
+          firstWp.longitude,
+        );
+        const endStation = findStationByCoord(
+          stations,
+          lastWp.latitude,
+          lastWp.longitude,
+        );
         return {
           start: (startStation?.id ?? "") as number | "",
           end: (endStation?.id ?? "") as number | "",
@@ -70,16 +92,22 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     const drone = drones.find((d) => d.id === droneId);
     if (!drone?.currentMissionId) return "";
     const mission = missions.find((m) => m.id === drone.currentMissionId);
-    if (!mission || (mission.type !== "custom" && mission.type !== "survey")) return "";
-    const match = flightRoutes.find((r) => r.name === mission.name || `Survey: ${r.name}` === mission.name);
+    if (!mission || (mission.type !== "custom" && mission.type !== "survey"))
+      return "";
+    const match = flightRoutes.find(
+      (r) => r.name === mission.name || `Survey: ${r.name}` === mission.name,
+    );
     return match?.id ?? "";
   }, [droneId, drones, missions, flightRoutes]);
 
-  const [selectedRouteId, setSelectedRouteId] = useState<string>(activeRouteDefault);
-  const selectedRouteCollision = selectedRouteId ? hasRouteCollision(selectedRouteId) : false;
+  const [selectedRouteId, setSelectedRouteId] =
+    useState<string>(activeRouteDefault);
+  const selectedRouteCollision = selectedRouteId
+    ? hasRouteCollision(selectedRouteId)
+    : false;
   const hasStationAssignment = defaults.start !== "" && defaults.end !== "";
   const [mode, setMode] = useState<"station" | "route">(
-    hasStationAssignment ? "station" : "route"
+    hasStationAssignment ? "station" : "route",
   );
 
   const existing = droneRoutes[droneId];
@@ -103,7 +131,20 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
 
     // Build waypoints: start station → intermediate waypoints from start station groups → end station
     const now = Date.now();
-    const waypoints: { id: string; latitude: number; longitude: number; altitude: number; speed?: number; action?: "none" | "photo" | "video_start" | "video_stop" | "hover" | "land" }[] = [];
+    const waypoints: {
+      id: string;
+      latitude: number;
+      longitude: number;
+      altitude: number;
+      speed?: number;
+      action?:
+        | "none"
+        | "photo"
+        | "video_start"
+        | "video_stop"
+        | "hover"
+        | "land";
+    }[] = [];
 
     // Start station
     waypoints.push({
@@ -266,23 +307,31 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
           <div className="flex items-center gap-1">
             <select
               value={startId}
-              onChange={(e) => setStartId(e.target.value ? Number(e.target.value) : "")}
+              onChange={(e) =>
+                setStartId(e.target.value ? Number(e.target.value) : "")
+              }
               className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
             >
               <option value="">Start Station</option>
               {stations.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
               ))}
             </select>
             <ArrowRight className="w-3 h-3 text-muted-foreground flex-shrink-0" />
             <select
               value={endId}
-              onChange={(e) => setEndId(e.target.value ? Number(e.target.value) : "")}
+              onChange={(e) =>
+                setEndId(e.target.value ? Number(e.target.value) : "")
+              }
               className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
             >
               <option value="">End Station</option>
               {stations.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
               ))}
             </select>
           </div>
@@ -312,13 +361,16 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
             value={selectedRouteId}
             onChange={(e) => setSelectedRouteId(e.target.value)}
             className={`w-full px-1.5 py-1 text-[10px] rounded-md bg-secondary border text-foreground transition-all focus:outline-none ${
-              selectedRouteCollision ? "border-rose-500/60 focus:border-rose-500/80" : "border-border focus:border-primary/50"
+              selectedRouteCollision
+                ? "border-rose-500/60 focus:border-rose-500/80"
+                : "border-border focus:border-primary/50"
             }`}
           >
             <option value="">Select a flight route...</option>
             {flightRoutes.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.hasCollision ? "\u26A0 " : ""}{r.name} ({r.waypoints.length} pts)
+                {r.hasCollision ? "\u26A0 " : ""}
+                {r.name} ({r.waypoints.length} pts)
               </option>
             ))}
           </select>
@@ -326,7 +378,8 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
             <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/30">
               <AlertTriangle className="w-3 h-3 text-rose-400 flex-shrink-0" />
               <span className="text-[10px] text-rose-400 font-medium leading-tight">
-                Route has terrain/building collision. Adjust altitudes in Missions page.
+                Route has terrain/building collision. Adjust altitudes in
+                Missions page.
               </span>
             </div>
           )}

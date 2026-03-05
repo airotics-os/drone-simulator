@@ -42,11 +42,19 @@ function distance3D(droneA: Drone, droneB: Drone): number {
     droneB.telemetry.latitude,
     droneB.telemetry.longitude,
   );
-  const vertical = Math.abs(droneA.telemetry.altitudeMSL - droneB.telemetry.altitudeMSL);
+  const vertical = Math.abs(
+    droneA.telemetry.altitudeMSL - droneB.telemetry.altitudeMSL,
+  );
   return Math.sqrt(horizontal * horizontal + vertical * vertical);
 }
 
-const ACTIVE_STATUSES = new Set(["flying", "hovering", "takeoff", "landing", "returning"]);
+const ACTIVE_STATUSES = new Set([
+  "flying",
+  "hovering",
+  "takeoff",
+  "landing",
+  "returning",
+]);
 
 interface MissionInfo {
   id: string;
@@ -59,7 +67,10 @@ interface MissionInfo {
  * Returns pairs where 3D distance is less than 2x the sum of their collision radii (warning zone).
  * When missions are provided, each pair includes the drones' mission priorities.
  */
-export function checkDroneCollisions(drones: Drone[], missions?: MissionInfo[]): CollisionPair[] {
+export function checkDroneCollisions(
+  drones: Drone[],
+  missions?: MissionInfo[],
+): CollisionPair[] {
   const activeDrones = drones.filter((d) => ACTIVE_STATUSES.has(d.status));
   if (activeDrones.length < 2) return [];
 
@@ -77,7 +88,8 @@ export function checkDroneCollisions(drones: Drone[], missions?: MissionInfo[]):
     for (let j = i + 1; j < activeDrones.length; j++) {
       const a = activeDrones[i];
       const b = activeDrones[j];
-      const combinedRadius = (a.collisionRadius ?? 200) + (b.collisionRadius ?? 200);
+      const combinedRadius =
+        (a.collisionRadius ?? 200) + (b.collisionRadius ?? 200);
       const warningThreshold = combinedRadius * 2;
       const dist = distance3D(a, b);
 

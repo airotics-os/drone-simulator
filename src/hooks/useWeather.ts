@@ -59,7 +59,9 @@ export function useWeather(): UseWeatherReturn {
         setError(null);
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Failed to fetch weather");
+        setError(
+          err instanceof Error ? err.message : "Failed to fetch weather",
+        );
       } finally {
         if (!cancelled) setLoading(false);
       }

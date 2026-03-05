@@ -20,13 +20,23 @@ const DRONE_STATUS_COLORS: Record<string, string> = {
   offline: "#374151",
 };
 
-const ACTIVE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
+const ACTIVE_STATUSES = new Set([
+  "flying",
+  "hovering",
+  "returning",
+  "takeoff",
+  "landing",
+]);
 
 function getDroneColor(status: string): string {
   return DRONE_STATUS_COLORS[status] || "#6b7280";
 }
 
-function createDroneMarkerEl(color: string, label: string, status: string): HTMLDivElement {
+function createDroneMarkerEl(
+  color: string,
+  label: string,
+  status: string,
+): HTMLDivElement {
   const wrapper = document.createElement("div");
   wrapper.style.cssText =
     "display:flex;flex-direction:column;align-items:center;cursor:pointer;";
@@ -182,7 +192,10 @@ export function DroneMarkerLayer() {
         const wasInCollision = collisionDroneIds.has(selectedDroneId);
         const isInCollision = newSet.has(selectedDroneId);
         if (wasInCollision !== isInCollision) {
-          toggleCollisionRing(selectedMarkerRef.current.getElement(), isInCollision);
+          toggleCollisionRing(
+            selectedMarkerRef.current.getElement(),
+            isInCollision,
+          );
         }
       }
 
@@ -209,7 +222,10 @@ export function DroneMarkerLayer() {
       for (const drone of activeDrones) {
         const existing = fleetMarkersRef.current.get(drone.id);
         const color = getDroneColor(drone.status);
-        const lngLat: [number, number] = [drone.telemetry.longitude, drone.telemetry.latitude];
+        const lngLat: [number, number] = [
+          drone.telemetry.longitude,
+          drone.telemetry.latitude,
+        ];
 
         if (existing) {
           // Update position and appearance
@@ -219,7 +235,11 @@ export function DroneMarkerLayer() {
         } else {
           // Create new marker
           const el = createDroneMarkerEl(color, drone.name, drone.status);
-          const marker = new maplibregl.Marker({ element: el, anchor: "center", rotationAlignment: "map" })
+          const marker = new maplibregl.Marker({
+            element: el,
+            anchor: "center",
+            rotationAlignment: "map",
+          })
             .setLngLat(lngLat)
             .setRotation(drone.telemetry.heading)
             .addTo(map);
@@ -266,12 +286,18 @@ export function DroneMarkerLayer() {
       fleetMarkersRef.current.delete(selectedDroneId);
     }
 
-    const drone = useDroneStore.getState().drones.find((d) => d.id === selectedDroneId);
+    const drone = useDroneStore
+      .getState()
+      .drones.find((d) => d.id === selectedDroneId);
     if (!drone) return;
 
     const color = getDroneColor(drone.status);
     const el = createDroneMarkerEl(color, drone.name, drone.status);
-    selectedMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "center", rotationAlignment: "map" })
+    selectedMarkerRef.current = new maplibregl.Marker({
+      element: el,
+      anchor: "center",
+      rotationAlignment: "map",
+    })
       .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
       .setRotation(drone.telemetry.heading)
       .addTo(map);
@@ -298,10 +324,17 @@ export function DroneMarkerLayer() {
       const drone = state.drones.find((d) => d.id === selectedDroneId);
       if (!drone || !selectedMarkerRef.current) return;
 
-      const lngLat: [number, number] = [drone.telemetry.longitude, drone.telemetry.latitude];
+      const lngLat: [number, number] = [
+        drone.telemetry.longitude,
+        drone.telemetry.latitude,
+      ];
       selectedMarkerRef.current.setLngLat(lngLat);
       selectedMarkerRef.current.setRotation(drone.telemetry.heading);
-      updateDroneMarkerEl(selectedMarkerRef.current.getElement(), getDroneColor(drone.status), drone.status);
+      updateDroneMarkerEl(
+        selectedMarkerRef.current.getElement(),
+        getDroneColor(drone.status),
+        drone.status,
+      );
 
       if (drone.isTracking && map) {
         const now = Date.now();
@@ -353,7 +386,13 @@ export function DroneMarkerLayer() {
         wasTracking = false;
         prevLat = 0;
         prevLng = 0;
-        map?.easeTo({ center: lngLat, zoom: 14, bearing: 0, pitch: 0, duration: 600 });
+        map?.easeTo({
+          center: lngLat,
+          zoom: 14,
+          bearing: 0,
+          pitch: 0,
+          duration: 600,
+        });
       }
     });
 

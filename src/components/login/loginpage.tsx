@@ -3,18 +3,16 @@
 import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/context/UserContext";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardDescription,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import {
-  Eye,
-  EyeOff,
-  Loader2,
-  Lock,
-  Cpu,
-  Terminal
-} from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Cpu, Terminal } from "lucide-react";
 import gsap from "gsap";
 import AnimatedMapBackground from "./AnimatedMapBackground";
 
@@ -37,109 +35,145 @@ export default function LoginPage() {
   // GSAP entrance animations - Drone delivery
   useEffect(() => {
     const ctx = gsap.context(() => {
-      const cardWrapper = document.querySelector('.card-wrapper');
-      const leftDrone = document.querySelector('.drone-left');
-      const rightDrone = document.querySelector('.drone-right');
-      const leftCable = document.querySelector('.cable-left');
-      const rightCable = document.querySelector('.cable-right');
+      const cardWrapper = document.querySelector(".card-wrapper");
+      const leftDrone = document.querySelector(".drone-left");
+      const rightDrone = document.querySelector(".drone-right");
+      const leftCable = document.querySelector(".cable-left");
+      const rightCable = document.querySelector(".cable-right");
 
       // Initial states - start from top
       gsap.set(cardWrapper, {
         y: -500,
-        opacity: 1
+        opacity: 1,
       });
       gsap.set([leftDrone, rightDrone], {
-        opacity: 1
+        opacity: 1,
       });
       gsap.set(iconRef.current, {
         scale: 0,
-        rotation: -180
+        rotation: -180,
       });
       gsap.set(headerRef.current?.children || [], {
         opacity: 0,
-        y: 20
+        y: 20,
       });
       gsap.set(formRef.current?.children || [], {
         opacity: 0,
-        x: -30
+        x: -30,
       });
 
       // Animation timeline
       const tl = gsap.timeline({ delay: 0.3 });
 
       // Card and drones descend together
-      tl.to(cardWrapper, {
-        y: 0,
-        duration: 2,
-        ease: "power2.out"
-      }, 0);
+      tl.to(
+        cardWrapper,
+        {
+          y: 0,
+          duration: 2,
+          ease: "power2.out",
+        },
+        0,
+      );
 
       // Slight bounce on landing
-      tl.to(cardWrapper, {
-        y: -15,
-        duration: 0.2,
-        ease: "power2.out"
-      }, 2);
-      tl.to(cardWrapper, {
-        y: 0,
-        duration: 0.3,
-        ease: "bounce.out"
-      }, 2.2);
+      tl.to(
+        cardWrapper,
+        {
+          y: -15,
+          duration: 0.2,
+          ease: "power2.out",
+        },
+        2,
+      );
+      tl.to(
+        cardWrapper,
+        {
+          y: 0,
+          duration: 0.3,
+          ease: "bounce.out",
+        },
+        2.2,
+      );
 
       // Cables retract
-      tl.to([leftCable, rightCable], {
-        scaleY: 0,
-        transformOrigin: "top",
-        duration: 0.3,
-        ease: "power2.in"
-      }, 2.5);
+      tl.to(
+        [leftCable, rightCable],
+        {
+          scaleY: 0,
+          transformOrigin: "top",
+          duration: 0.3,
+          ease: "power2.in",
+        },
+        2.5,
+      );
 
       // Drones fly away
-      tl.to(leftDrone, {
-        x: -200,
-        y: -150,
-        rotation: -20,
-        opacity: 0,
-        duration: 0.8,
-        ease: "power2.in"
-      }, 2.6);
-      tl.to(rightDrone, {
-        x: 200,
-        y: -150,
-        rotation: 20,
-        opacity: 0,
-        duration: 0.8,
-        ease: "power2.in"
-      }, 2.6);
+      tl.to(
+        leftDrone,
+        {
+          x: -200,
+          y: -150,
+          rotation: -20,
+          opacity: 0,
+          duration: 0.8,
+          ease: "power2.in",
+        },
+        2.6,
+      );
+      tl.to(
+        rightDrone,
+        {
+          x: 200,
+          y: -150,
+          rotation: 20,
+          opacity: 0,
+          duration: 0.8,
+          ease: "power2.in",
+        },
+        2.6,
+      );
 
       // Icon spin in
-      tl.to(iconRef.current, {
-        scale: 1,
-        rotation: 0,
-        duration: 0.6,
-        ease: "back.out(2)"
-      }, 2.8);
+      tl.to(
+        iconRef.current,
+        {
+          scale: 1,
+          rotation: 0,
+          duration: 0.6,
+          ease: "back.out(2)",
+        },
+        2.8,
+      );
 
       // Header elements
-      tl.to(headerRef.current?.children || [], {
-        opacity: 1,
-        y: 0,
-        duration: 0.4,
-        stagger: 0.1,
-        ease: "power2.out"
-      }, 3);
+      tl.to(
+        headerRef.current?.children || [],
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.4,
+          stagger: 0.1,
+          ease: "power2.out",
+        },
+        3,
+      );
 
       // Form elements
-      tl.to(formRef.current?.children || [], {
-        opacity: 1,
-        x: 0,
-        duration: 0.4,
-        stagger: 0.08,
-        ease: "power2.out"
-      }, 3.1);
+      tl.to(
+        formRef.current?.children || [],
+        {
+          opacity: 1,
+          x: 0,
+          duration: 0.4,
+          stagger: 0.08,
+          ease: "power2.out",
+        },
+        3.1,
+      );
 
       // Continuous glow pulse on icon
-      const glowElement = iconRef.current?.querySelector('.glow-effect');
+      const glowElement = iconRef.current?.querySelector(".glow-effect");
       if (glowElement) {
         gsap.to(glowElement, {
           opacity: 0.8,
@@ -148,10 +182,9 @@ export default function LoginPage() {
           repeat: -1,
           yoyo: true,
           ease: "sine.inOut",
-          delay: 3.5
+          delay: 3.5,
         });
       }
-
     }, containerRef);
 
     return () => ctx.revert();
@@ -160,13 +193,14 @@ export default function LoginPage() {
   // Error shake animation
   useEffect(() => {
     if (error) {
-      gsap.fromTo(cardRef.current,
+      gsap.fromTo(
+        cardRef.current,
         { x: -10 },
         {
           x: 0,
           duration: 0.5,
-          ease: "elastic.out(1, 0.3)"
-        }
+          ease: "elastic.out(1, 0.3)",
+        },
       );
     }
   }, [error]);
@@ -181,7 +215,7 @@ export default function LoginPage() {
       scale: 0.98,
       duration: 0.1,
       yoyo: true,
-      repeat: 1
+      repeat: 1,
     });
 
     // Simulate network delay for "Authentication"
@@ -198,7 +232,7 @@ export default function LoginPage() {
           login(email, password).then(() => {
             router.push("/dashboard");
           });
-        }
+        },
       });
     } else {
       setError("ACCESS DENIED: Invalid Credentials");
@@ -219,15 +253,87 @@ export default function LoginPage() {
         <div className="drone-left absolute -top-20 -left-6 z-30 opacity-0">
           <svg className="w-16 h-16" viewBox="0 0 100 100" fill="none">
             {/* Drone arms */}
-            <line x1="50" y1="50" x2="20" y2="20" stroke="#06b6d4" strokeWidth="3" />
-            <line x1="50" y1="50" x2="80" y2="20" stroke="#06b6d4" strokeWidth="3" />
-            <line x1="50" y1="50" x2="20" y2="80" stroke="#06b6d4" strokeWidth="3" />
-            <line x1="50" y1="50" x2="80" y2="80" stroke="#06b6d4" strokeWidth="3" />
+            <line
+              x1="50"
+              y1="50"
+              x2="20"
+              y2="20"
+              stroke="#06b6d4"
+              strokeWidth="3"
+            />
+            <line
+              x1="50"
+              y1="50"
+              x2="80"
+              y2="20"
+              stroke="#06b6d4"
+              strokeWidth="3"
+            />
+            <line
+              x1="50"
+              y1="50"
+              x2="20"
+              y2="80"
+              stroke="#06b6d4"
+              strokeWidth="3"
+            />
+            <line
+              x1="50"
+              y1="50"
+              x2="80"
+              y2="80"
+              stroke="#06b6d4"
+              strokeWidth="3"
+            />
             {/* Spinning propellers */}
-            <ellipse cx="20" cy="20" rx="14" ry="4" fill="rgba(6,182,212,0.7)" className="animate-spin" style={{ transformOrigin: '20px 20px', animationDuration: '0.08s' }} />
-            <ellipse cx="80" cy="20" rx="14" ry="4" fill="rgba(6,182,212,0.7)" className="animate-spin" style={{ transformOrigin: '80px 20px', animationDuration: '0.08s' }} />
-            <ellipse cx="20" cy="80" rx="14" ry="4" fill="rgba(6,182,212,0.7)" className="animate-spin" style={{ transformOrigin: '20px 80px', animationDuration: '0.08s' }} />
-            <ellipse cx="80" cy="80" rx="14" ry="4" fill="rgba(6,182,212,0.7)" className="animate-spin" style={{ transformOrigin: '80px 80px', animationDuration: '0.08s' }} />
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="14"
+              ry="4"
+              fill="rgba(6,182,212,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "20px 20px",
+                animationDuration: "0.08s",
+              }}
+            />
+            <ellipse
+              cx="80"
+              cy="20"
+              rx="14"
+              ry="4"
+              fill="rgba(6,182,212,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "80px 20px",
+                animationDuration: "0.08s",
+              }}
+            />
+            <ellipse
+              cx="20"
+              cy="80"
+              rx="14"
+              ry="4"
+              fill="rgba(6,182,212,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "20px 80px",
+                animationDuration: "0.08s",
+              }}
+            />
+            <ellipse
+              cx="80"
+              cy="80"
+              rx="14"
+              ry="4"
+              fill="rgba(6,182,212,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "80px 80px",
+                animationDuration: "0.08s",
+              }}
+            />
             {/* Motors */}
             <circle cx="20" cy="20" r="5" fill="#0e7490" />
             <circle cx="80" cy="20" r="5" fill="#0e7490" />
@@ -237,7 +343,13 @@ export default function LoginPage() {
             <circle cx="50" cy="50" r="12" fill="#06b6d4" />
             <circle cx="50" cy="50" r="5" fill="#fff" />
             {/* Light */}
-            <circle cx="50" cy="38" r="3" fill="#22c55e" className="animate-pulse" />
+            <circle
+              cx="50"
+              cy="38"
+              r="3"
+              fill="#22c55e"
+              className="animate-pulse"
+            />
           </svg>
           {/* Cable */}
           <div className="cable-left absolute top-14 left-1/2 w-0.5 h-8 bg-gradient-to-b from-primary to-primary/50 -translate-x-1/2" />
@@ -247,15 +359,87 @@ export default function LoginPage() {
         <div className="drone-right absolute -top-20 -right-6 z-30 opacity-0">
           <svg className="w-16 h-16" viewBox="0 0 100 100" fill="none">
             {/* Drone arms */}
-            <line x1="50" y1="50" x2="20" y2="20" stroke="#8b5cf6" strokeWidth="3" />
-            <line x1="50" y1="50" x2="80" y2="20" stroke="#8b5cf6" strokeWidth="3" />
-            <line x1="50" y1="50" x2="20" y2="80" stroke="#8b5cf6" strokeWidth="3" />
-            <line x1="50" y1="50" x2="80" y2="80" stroke="#8b5cf6" strokeWidth="3" />
+            <line
+              x1="50"
+              y1="50"
+              x2="20"
+              y2="20"
+              stroke="#8b5cf6"
+              strokeWidth="3"
+            />
+            <line
+              x1="50"
+              y1="50"
+              x2="80"
+              y2="20"
+              stroke="#8b5cf6"
+              strokeWidth="3"
+            />
+            <line
+              x1="50"
+              y1="50"
+              x2="20"
+              y2="80"
+              stroke="#8b5cf6"
+              strokeWidth="3"
+            />
+            <line
+              x1="50"
+              y1="50"
+              x2="80"
+              y2="80"
+              stroke="#8b5cf6"
+              strokeWidth="3"
+            />
             {/* Spinning propellers */}
-            <ellipse cx="20" cy="20" rx="14" ry="4" fill="rgba(139,92,246,0.7)" className="animate-spin" style={{ transformOrigin: '20px 20px', animationDuration: '0.08s' }} />
-            <ellipse cx="80" cy="20" rx="14" ry="4" fill="rgba(139,92,246,0.7)" className="animate-spin" style={{ transformOrigin: '80px 20px', animationDuration: '0.08s' }} />
-            <ellipse cx="20" cy="80" rx="14" ry="4" fill="rgba(139,92,246,0.7)" className="animate-spin" style={{ transformOrigin: '20px 80px', animationDuration: '0.08s' }} />
-            <ellipse cx="80" cy="80" rx="14" ry="4" fill="rgba(139,92,246,0.7)" className="animate-spin" style={{ transformOrigin: '80px 80px', animationDuration: '0.08s' }} />
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="14"
+              ry="4"
+              fill="rgba(139,92,246,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "20px 20px",
+                animationDuration: "0.08s",
+              }}
+            />
+            <ellipse
+              cx="80"
+              cy="20"
+              rx="14"
+              ry="4"
+              fill="rgba(139,92,246,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "80px 20px",
+                animationDuration: "0.08s",
+              }}
+            />
+            <ellipse
+              cx="20"
+              cy="80"
+              rx="14"
+              ry="4"
+              fill="rgba(139,92,246,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "20px 80px",
+                animationDuration: "0.08s",
+              }}
+            />
+            <ellipse
+              cx="80"
+              cy="80"
+              rx="14"
+              ry="4"
+              fill="rgba(139,92,246,0.7)"
+              className="animate-spin"
+              style={{
+                transformOrigin: "80px 80px",
+                animationDuration: "0.08s",
+              }}
+            />
             {/* Motors */}
             <circle cx="20" cy="20" r="5" fill="#6d28d9" />
             <circle cx="80" cy="20" r="5" fill="#6d28d9" />
@@ -265,7 +449,13 @@ export default function LoginPage() {
             <circle cx="50" cy="50" r="12" fill="#8b5cf6" />
             <circle cx="50" cy="50" r="5" fill="#fff" />
             {/* Light */}
-            <circle cx="50" cy="38" r="3" fill="#22c55e" className="animate-pulse" />
+            <circle
+              cx="50"
+              cy="38"
+              r="3"
+              fill="#22c55e"
+              className="animate-pulse"
+            />
           </svg>
           {/* Cable */}
           <div className="cable-right absolute top-14 left-1/2 w-0.5 h-8 bg-gradient-to-b from-accent to-accent/50 -translate-x-1/2" />
@@ -277,7 +467,7 @@ export default function LoginPage() {
         >
           {/* Scanning Bar Animation */}
           {loading && (
-             <div className="absolute top-0 left-0 w-full h-1 bg-primary animate-pulse z-20 shadow-[0_0_10px_#06b6d4]" />
+            <div className="absolute top-0 left-0 w-full h-1 bg-primary animate-pulse z-20 shadow-[0_0_10px_#06b6d4]" />
           )}
 
           <CardHeader
@@ -285,8 +475,14 @@ export default function LoginPage() {
             className="pb-3 pt-4 border-b border-primary/20 bg-black/20"
           >
             {/* Logo */}
-            <div ref={iconRef} className="flex flex-col items-center justify-center gap-2">
-              <div className="relative" style={{ animation: 'float 2s ease-in-out infinite' }}>
+            <div
+              ref={iconRef}
+              className="flex flex-col items-center justify-center gap-2"
+            >
+              <div
+                className="relative"
+                style={{ animation: "float 2s ease-in-out infinite" }}
+              >
                 <div className="glow-effect absolute inset-0 bg-primary/40 blur-xl rounded-full opacity-60" />
                 <img
                   src="/dronechain-logo.svg"
@@ -294,7 +490,7 @@ export default function LoginPage() {
                   className="w-48 h-auto relative z-10"
                   draggable={false}
                   style={{
-                    filter: 'drop-shadow(0 0 8px rgba(6,182,212,0.5))',
+                    filter: "drop-shadow(0 0 8px rgba(6,182,212,0.5))",
                   }}
                 />
               </div>
@@ -307,8 +503,11 @@ export default function LoginPage() {
           <CardContent className="pt-5 pb-5 px-6 bg-black/10">
             <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2">
-                   <Terminal className="w-3 h-3" /> Identity
+                <Label
+                  htmlFor="email"
+                  className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2"
+                >
+                  <Terminal className="w-3 h-3" /> Identity
                 </Label>
                 <div className="relative group">
                   <Input
@@ -326,8 +525,11 @@ export default function LoginPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="password" className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2">
-                     <Lock className="w-3 h-3" /> Passcode
+                  <Label
+                    htmlFor="password"
+                    className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2"
+                  >
+                    <Lock className="w-3 h-3" /> Passcode
                   </Label>
                 </div>
                 <div className="relative group">
@@ -384,24 +586,43 @@ export default function LoginPage() {
 
             {/* Demo Credentials */}
             <div className="mt-4 pt-4 border-t border-white/5 text-center">
-                <p className="text-[10px] text-muted-foreground/50 font-mono">
-                   Demo: <button onClick={() => { setEmail('demo@drone.com'); setPassword('demo123') }} className="text-primary/60 hover:text-primary underline">Auto-fill credentials</button>
-                </p>
+              <p className="text-[10px] text-muted-foreground/50 font-mono">
+                Demo:{" "}
+                <button
+                  onClick={() => {
+                    setEmail("demo@drone.com");
+                    setPassword("demo123");
+                  }}
+                  className="text-primary/60 hover:text-primary underline"
+                >
+                  Auto-fill credentials
+                </button>
+              </p>
             </div>
           </CardContent>
         </Card>
       </div>
-
     </div>
   );
 }
 
 function AlertTriangle({ className }: { className: string }) {
-   return (
-      <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-         <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
-         <path d="M12 9v4"></path>
-         <path d="M12 17h.01"></path>
-      </svg>
-   )
+  return (
+    <svg
+      className={className}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+      <path d="M12 9v4"></path>
+      <path d="M12 17h.01"></path>
+    </svg>
+  );
 }

@@ -93,7 +93,13 @@ interface DensePath {
   cumDist: number[]; // cumulative distance at each coord index
   totalLength: number;
   waypointDistances: number[]; // distance along path for each original waypoint
-  originalWaypoints: { latitude: number; longitude: number; altitude: number; mslAltitude?: number; speed?: number }[];
+  originalWaypoints: {
+    latitude: number;
+    longitude: number;
+    altitude: number;
+    mslAltitude?: number;
+    speed?: number;
+  }[];
 }
 
 const pathCache = new Map<string, DensePath>();
@@ -101,16 +107,20 @@ const dronePathProgress = new Map<string, number>();
 
 function buildDensePath(mission: Mission): DensePath {
   const wps = mission.waypoints;
-  const rawCoords: [number, number][] = wps.map((wp) => [wp.longitude, wp.latitude]);
+  const rawCoords: [number, number][] = wps.map((wp) => [
+    wp.longitude,
+    wp.latitude,
+  ]);
   const shapeType = mission.shapeType ?? "line";
 
   // Look up matching flight route from routeStore for surfaceHeight data
   const flightRoutes = useRouteStore.getState().routes;
   const matchedRoute = flightRoutes.find((fr) => {
     if (fr.waypoints.length !== wps.length) return false;
-    return fr.waypoints.every((frWp, i) =>
-      Math.abs(frWp.latitude - wps[i].latitude) < 0.001 &&
-      Math.abs(frWp.longitude - wps[i].longitude) < 0.001,
+    return fr.waypoints.every(
+      (frWp, i) =>
+        Math.abs(frWp.latitude - wps[i].latitude) < 0.001 &&
+        Math.abs(frWp.longitude - wps[i].longitude) < 0.001,
     );
   });
 
@@ -121,8 +131,10 @@ function buildDensePath(mission: Mission): DensePath {
   const cumDist: number[] = [0];
   for (let i = 1; i < denseCoords.length; i++) {
     const d = calculateDistance(
-      denseCoords[i - 1][1], denseCoords[i - 1][0],
-      denseCoords[i][1], denseCoords[i][0],
+      denseCoords[i - 1][1],
+      denseCoords[i - 1][0],
+      denseCoords[i][1],
+      denseCoords[i][0],
     );
     cumDist.push(cumDist[i - 1] + d);
   }
@@ -139,7 +151,12 @@ function buildDensePath(mission: Mission): DensePath {
       let bestDist = Infinity;
       let bestCum = 0;
       for (let i = 0; i < denseCoords.length; i++) {
-        const d = calculateDistance(wp.latitude, wp.longitude, denseCoords[i][1], denseCoords[i][0]);
+        const d = calculateDistance(
+          wp.latitude,
+          wp.longitude,
+          denseCoords[i][1],
+          denseCoords[i][0],
+        );
         if (d < bestDist) {
           bestDist = d;
           bestCum = cumDist[i];
@@ -159,9 +176,10 @@ function buildDensePath(mission: Mission): DensePath {
       const surfaceH = routeWp?.surfaceHeight ?? 0;
       const baseMsl = wp.mslAltitude ?? routeWp?.mslAltitude ?? wp.altitude;
       // Ensure altitude clears building rooftops
-      const safeMsl = surfaceH > 0
-        ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
-        : baseMsl;
+      const safeMsl =
+        surfaceH > 0
+          ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
+          : baseMsl;
       return {
         latitude: wp.latitude,
         longitude: wp.longitude,
@@ -194,13 +212,19 @@ function positionAtDistance(
   const segLen = path.cumDist[segEnd] - path.cumDist[segStart];
   const t = segLen > 0 ? (clampedDist - path.cumDist[segStart]) / segLen : 0;
 
-  const lng = path.coords[segStart][0] + t * (path.coords[segEnd][0] - path.coords[segStart][0]);
-  const lat = path.coords[segStart][1] + t * (path.coords[segEnd][1] - path.coords[segStart][1]);
+  const lng =
+    path.coords[segStart][0] +
+    t * (path.coords[segEnd][0] - path.coords[segStart][0]);
+  const lat =
+    path.coords[segStart][1] +
+    t * (path.coords[segEnd][1] - path.coords[segStart][1]);
 
   // Heading from segment direction
   const heading = calculateHeading(
-    path.coords[segStart][1], path.coords[segStart][0],
-    path.coords[segEnd][1], path.coords[segEnd][0],
+    path.coords[segStart][1],
+    path.coords[segStart][0],
+    path.coords[segEnd][1],
+    path.coords[segEnd][0],
   );
 
   return { lng, lat, heading };
@@ -208,7 +232,10 @@ function positionAtDistance(
 
 /** Interpolate altitude between surrounding original waypoints based on distance.
  *  Uses mslAltitude (building-aware MSL) when available, falls back to AGL altitude. */
-function altitudeAtDistance(path: DensePath, dist: number): { altitude: number; mslAltitude: number } {
+function altitudeAtDistance(
+  path: DensePath,
+  dist: number,
+): { altitude: number; mslAltitude: number } {
   const wpDists = path.waypointDistances;
   const wps = path.originalWaypoints;
 
@@ -231,7 +258,10 @@ function altitudeAtDistance(path: DensePath, dist: number): { altitude: number; 
     }
   }
   const lastAlt = wps[wps.length - 1].altitude;
-  return { altitude: lastAlt, mslAltitude: wps[wps.length - 1].mslAltitude ?? lastAlt };
+  return {
+    altitude: lastAlt,
+    mslAltitude: wps[wps.length - 1].mslAltitude ?? lastAlt,
+  };
 }
 
 const DEFAULT_SPEED = 15; // m/s fallback when waypoint has no speed set
@@ -270,7 +300,11 @@ export function clearAllPathCaches() {
 
 interface SimulationResult {
   telemetry: Partial<Drone["telemetry"]>;
-  reachedWaypoint?: { missionId: string; waypointIndex: number; isLast: boolean };
+  reachedWaypoint?: {
+    missionId: string;
+    waypointIndex: number;
+    isLast: boolean;
+  };
 }
 
 // Simulate individual drone
@@ -316,20 +350,27 @@ function simulateDrone(
           if (targetWp) {
             telemetry.groundSpeed = targetWp.speed ?? DEFAULT_SPEED;
             const targetHeading = calculateHeading(
-              telemetry.latitude, telemetry.longitude,
-              targetWp.latitude, targetWp.longitude,
+              telemetry.latitude,
+              telemetry.longitude,
+              targetWp.latitude,
+              targetWp.longitude,
             );
             telemetry.heading = targetHeading;
             telemetry.yaw = telemetry.heading;
             const newPos = movePosition(
-              telemetry.latitude, telemetry.longitude,
-              telemetry.heading, telemetry.groundSpeed, adjustedDeltaTime,
+              telemetry.latitude,
+              telemetry.longitude,
+              telemetry.heading,
+              telemetry.groundSpeed,
+              adjustedDeltaTime,
             );
             telemetry.latitude = newPos.latitude;
             telemetry.longitude = newPos.longitude;
             const distToTarget = calculateDistance(
-              telemetry.latitude, telemetry.longitude,
-              targetWp.latitude, targetWp.longitude,
+              telemetry.latitude,
+              telemetry.longitude,
+              targetWp.latitude,
+              targetWp.longitude,
             );
             if (distToTarget < 30) {
               reachedWaypoint = {
@@ -357,8 +398,10 @@ function simulateDrone(
           let bestCum = 0;
           for (let i = 0; i < densePath.coords.length; i++) {
             const d = calculateDistance(
-              telemetry.latitude, telemetry.longitude,
-              densePath.coords[i][1], densePath.coords[i][0],
+              telemetry.latitude,
+              telemetry.longitude,
+              densePath.coords[i][1],
+              densePath.coords[i][0],
             );
             if (d < bestDist) {
               bestDist = d;
@@ -392,9 +435,10 @@ function simulateDrone(
         const prevMsl = telemetry.altitudeMSL;
         telemetry.altitudeMSL = targetAlts.mslAltitude; // snap to building-safe MSL
         telemetry.altitude = targetAlts.altitude; // keep AGL from waypoint data
-        telemetry.verticalSpeed = adjustedDeltaTime > 0
-          ? (telemetry.altitudeMSL - prevMsl) / adjustedDeltaTime
-          : 0;
+        telemetry.verticalSpeed =
+          adjustedDeltaTime > 0
+            ? (telemetry.altitudeMSL - prevMsl) / adjustedDeltaTime
+            : 0;
         telemetry.airSpeed = Math.sqrt(
           telemetry.groundSpeed ** 2 + telemetry.verticalSpeed ** 2,
         );
@@ -582,7 +626,12 @@ function simulateDrone(
 
 // ─── Auto collision avoidance state ───
 const collisionPausedDrones = new Set<string>();
-const PRIORITY_VALUE: Record<string, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
+const PRIORITY_VALUE: Record<string, number> = {
+  low: 0,
+  normal: 1,
+  high: 2,
+  urgent: 3,
+};
 
 // Throttle map for drone-to-drone collision alerts: "droneA|droneB" → last alert timestamp
 const collisionAlertThrottle = new Map<string, number>();
@@ -637,7 +686,8 @@ export function useTelemetrySimulation() {
       lastUpdateRef.current = now;
 
       drones.forEach((drone) => {
-        if (drone.status === "offline" || drone.status === "maintenance") return;
+        if (drone.status === "offline" || drone.status === "maintenance")
+          return;
         if (!drone.isTracking) return;
 
         // Safety check: skip simulation if the drone's route has collision
@@ -648,7 +698,10 @@ export function useTelemetrySimulation() {
             clearPathCacheForMission(drone.currentMissionId);
             clearDroneProgress(drone.id);
             collisionPausedDrones.delete(drone.id);
-            updateDrone(drone.id, { isTracking: false, status: "idle" as DroneStatus });
+            updateDrone(drone.id, {
+              isTracking: false,
+              status: "idle" as DroneStatus,
+            });
             addAlert({
               droneId: drone.id,
               severity: "critical",
@@ -659,7 +712,12 @@ export function useTelemetrySimulation() {
           }
         }
 
-        const result = simulateDrone(drone, missions, deltaTime, simulationSpeed);
+        const result = simulateDrone(
+          drone,
+          missions,
+          deltaTime,
+          simulationSpeed,
+        );
         updateDroneTelemetry(drone.id, result.telemetry);
 
         if (result.reachedWaypoint) {
@@ -681,7 +739,9 @@ export function useTelemetrySimulation() {
               message: `${drone.name} has completed its route.`,
             });
           } else {
-            updateMission(missionId, { currentWaypointIndex: waypointIndex + 1 });
+            updateMission(missionId, {
+              currentWaypointIndex: waypointIndex + 1,
+            });
 
             // Auto-pause at recharge waypoints — drone stops, speed becomes 0
             const mission = missions.find((m) => m.id === missionId);
@@ -764,7 +824,10 @@ export function useTelemetrySimulation() {
 
         addAlert({
           severity: pair.severity,
-          title: pair.severity === "critical" ? "Drone Collision" : "Collision Warning",
+          title:
+            pair.severity === "critical"
+              ? "Drone Collision"
+              : "Collision Warning",
           message: `${pair.droneAName} and ${pair.droneBName} are ${pair.distance}m apart${pair.severity === "critical" ? " — in collision zone!" : " — approaching each other."}`,
         });
       }
@@ -847,7 +910,8 @@ export function useTelemetrySimulation() {
 
       // Clean up stale throttle entries
       for (const [key, ts] of collisionAlertThrottle) {
-        if (now2 - ts > COLLISION_ALERT_INTERVAL * 3) collisionAlertThrottle.delete(key);
+        if (now2 - ts > COLLISION_ALERT_INTERVAL * 3)
+          collisionAlertThrottle.delete(key);
       }
     }, SIMULATION_INTERVAL);
 

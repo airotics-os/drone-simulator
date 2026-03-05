@@ -97,7 +97,7 @@ export default function MainCesiumMap() {
         console.error("Failed to change basemap:", error);
       }
     },
-    [mainViewerRef]
+    [mainViewerRef],
   );
 
   useEffect(() => {
@@ -148,7 +148,11 @@ export default function MainCesiumMap() {
 
         // Set initial view
         mainViewerRef.current.camera.setView({
-          destination: Cartesian3.fromDegrees(127.03407279619852, 37.55601117278012, 1000), // Seoul, South Korea
+          destination: Cartesian3.fromDegrees(
+            127.03407279619852,
+            37.55601117278012,
+            1000,
+          ), // Seoul, South Korea
           orientation: {
             heading: 0,
             pitch: -CesiumMath.PI / 2,
@@ -214,7 +218,11 @@ export default function MainCesiumMap() {
     return () => {
       destroyed = true;
       try {
-        if (mainViewerRef.current && !mainViewerRef.current.isDestroyed() && collisionHandler) {
+        if (
+          mainViewerRef.current &&
+          !mainViewerRef.current.isDestroyed() &&
+          collisionHandler
+        ) {
           if (mainViewerRef.current.scene) {
             mainViewerRef.current.scene.preRender.removeEventListener(
               collisionHandler,
@@ -243,7 +251,11 @@ export default function MainCesiumMap() {
     // Clean up on unmount or when any dependency changes
     return () => {
       try {
-        if (mainViewerRef.current && !mainViewerRef.current.isDestroyed() && mainViewerRef.current.scene) {
+        if (
+          mainViewerRef.current &&
+          !mainViewerRef.current.isDestroyed() &&
+          mainViewerRef.current.scene
+        ) {
           const canvas = mainViewerRef.current.scene
             .canvas as HTMLCanvasElement & {
             _drawHandler?: { destroy: () => void };
@@ -267,7 +279,12 @@ export default function MainCesiumMap() {
 
   // Track camera position for mini overview map
   useEffect(() => {
-    if (!viewerReady || !mainViewerRef.current || mainViewerRef.current.isDestroyed()) return;
+    if (
+      !viewerReady ||
+      !mainViewerRef.current ||
+      mainViewerRef.current.isDestroyed()
+    )
+      return;
 
     const viewer = mainViewerRef.current;
     let rafId: number | null = null;
@@ -277,7 +294,9 @@ export default function MainCesiumMap() {
 
       try {
         const camera = viewer.camera;
-        const cartographic = Ellipsoid.WGS84.cartesianToCartographic(camera.position);
+        const cartographic = Ellipsoid.WGS84.cartesianToCartographic(
+          camera.position,
+        );
 
         if (cartographic) {
           const lng = CesiumMath.toDegrees(cartographic.longitude);
@@ -336,7 +355,7 @@ export default function MainCesiumMap() {
         duration: 1,
       });
     },
-    [mainViewerRef]
+    [mainViewerRef],
   );
 
   return (

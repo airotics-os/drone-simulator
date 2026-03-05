@@ -63,113 +63,117 @@ interface RouteStore {
 
 export const useRouteStore = create<RouteStore>()(
   devtools(
-  persist(
-    (set) => ({
-      routes: [],
+    persist(
+      (set) => ({
+        routes: [],
 
-      addRoute: (route) =>
-        set((state) => ({
-          routes: [
-            ...state.routes,
-            {
-              ...route,
-              id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-            },
-          ],
-        })),
+        addRoute: (route) =>
+          set((state) => ({
+            routes: [
+              ...state.routes,
+              {
+                ...route,
+                id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+              },
+            ],
+          })),
 
-      updateRoute: (id, update) =>
-        set((state) => ({
-          routes: state.routes.map((r) =>
-            r.id === id ? { ...r, ...update, updatedAt: Date.now() } : r,
-          ),
-        })),
+        updateRoute: (id, update) =>
+          set((state) => ({
+            routes: state.routes.map((r) =>
+              r.id === id ? { ...r, ...update, updatedAt: Date.now() } : r,
+            ),
+          })),
 
-      deleteRoute: (id) =>
-        set((state) => ({
-          routes: state.routes.filter((r) => r.id !== id),
-        })),
+        deleteRoute: (id) =>
+          set((state) => ({
+            routes: state.routes.filter((r) => r.id !== id),
+          })),
 
-      addWaypointToRoute: (routeId, wp) =>
-        set((state) => ({
-          routes: state.routes.map((r) =>
-            r.id === routeId
-              ? { ...r, waypoints: [...r.waypoints, wp], updatedAt: Date.now() }
-              : r,
-          ),
-        })),
+        addWaypointToRoute: (routeId, wp) =>
+          set((state) => ({
+            routes: state.routes.map((r) =>
+              r.id === routeId
+                ? {
+                    ...r,
+                    waypoints: [...r.waypoints, wp],
+                    updatedAt: Date.now(),
+                  }
+                : r,
+            ),
+          })),
 
-      insertWaypointInRoute: (routeId, index, wp) =>
-        set((state) => ({
-          routes: state.routes.map((r) => {
-            if (r.id !== routeId) return r;
-            const newWaypoints = [...r.waypoints];
-            newWaypoints.splice(index, 0, wp);
-            return {
+        insertWaypointInRoute: (routeId, index, wp) =>
+          set((state) => ({
+            routes: state.routes.map((r) => {
+              if (r.id !== routeId) return r;
+              const newWaypoints = [...r.waypoints];
+              newWaypoints.splice(index, 0, wp);
+              return {
+                ...r,
+                waypoints: newWaypoints,
+                updatedAt: Date.now(),
+              };
+            }),
+          })),
+
+        updateWaypointInRoute: (routeId, wpId, update) =>
+          set((state) => ({
+            routes: state.routes.map((r) =>
+              r.id === routeId
+                ? {
+                    ...r,
+                    waypoints: r.waypoints.map((wp) =>
+                      wp.id === wpId ? { ...wp, ...update } : wp,
+                    ),
+                    updatedAt: Date.now(),
+                  }
+                : r,
+            ),
+          })),
+
+        deleteWaypointFromRoute: (routeId, wpId) =>
+          set((state) => ({
+            routes: state.routes.map((r) =>
+              r.id === routeId
+                ? {
+                    ...r,
+                    waypoints: r.waypoints.filter((wp) => wp.id !== wpId),
+                    updatedAt: Date.now(),
+                  }
+                : r,
+            ),
+          })),
+
+        reorderWaypoints: (routeId, waypoints) =>
+          set((state) => ({
+            routes: state.routes.map((r) =>
+              r.id === routeId ? { ...r, waypoints, updatedAt: Date.now() } : r,
+            ),
+          })),
+      }),
+      {
+        name: "route-store",
+        version: 1,
+        partialize: (state) => ({ routes: state.routes }),
+        migrate: (persisted: unknown, version: number) => {
+          const state = persisted as { routes: FlightRoute[] };
+          if (version === 0) {
+            // Backfill waypointNumber for existing waypoints
+            state.routes = state.routes.map((r) => ({
               ...r,
-              waypoints: newWaypoints,
-              updatedAt: Date.now(),
-            };
-          }),
-        })),
-
-      updateWaypointInRoute: (routeId, wpId, update) =>
-        set((state) => ({
-          routes: state.routes.map((r) =>
-            r.id === routeId
-              ? {
-                  ...r,
-                  waypoints: r.waypoints.map((wp) =>
-                    wp.id === wpId ? { ...wp, ...update } : wp,
-                  ),
-                  updatedAt: Date.now(),
-                }
-              : r,
-          ),
-        })),
-
-      deleteWaypointFromRoute: (routeId, wpId) =>
-        set((state) => ({
-          routes: state.routes.map((r) =>
-            r.id === routeId
-              ? {
-                  ...r,
-                  waypoints: r.waypoints.filter((wp) => wp.id !== wpId),
-                  updatedAt: Date.now(),
-                }
-              : r,
-          ),
-        })),
-
-      reorderWaypoints: (routeId, waypoints) =>
-        set((state) => ({
-          routes: state.routes.map((r) =>
-            r.id === routeId ? { ...r, waypoints, updatedAt: Date.now() } : r,
-          ),
-        })),
-    }),
-    {
-      name: "route-store",
-      version: 1,
-      partialize: (state) => ({ routes: state.routes }),
-      migrate: (persisted: unknown, version: number) => {
-        const state = persisted as { routes: FlightRoute[] };
-        if (version === 0) {
-          // Backfill waypointNumber for existing waypoints
-          state.routes = state.routes.map((r) => ({
-            ...r,
-            waypoints: r.waypoints.map((wp, i) => ({
-              ...wp,
-              waypointNumber: wp.waypointNumber ?? i + 1,
-            })),
-          }));
-        }
-        return state;
+              waypoints: r.waypoints.map((wp, i) => ({
+                ...wp,
+                waypointNumber: wp.waypointNumber ?? i + 1,
+              })),
+            }));
+          }
+          return state;
+        },
       },
-    },
-  ),
-  { name: "RouteStore" },
+    ),
+    { name: "RouteStore" },
   ),
 );

@@ -225,8 +225,6 @@ function DroneCard({
           </span>
         </div>
       )}
-
-
     </div>
   );
 }
@@ -303,7 +301,9 @@ export function FleetSidebar({
             {cctvDroneIds.length > 0 && (
               <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 border border-primary/30">
                 <Video className="w-3 h-3 text-primary" />
-                <span className="text-[10px] font-bold text-primary">{cctvDroneIds.length}</span>
+                <span className="text-[10px] font-bold text-primary">
+                  {cctvDroneIds.length}
+                </span>
               </div>
             )}
           </div>

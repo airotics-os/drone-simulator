@@ -24,14 +24,12 @@ export interface ConvertedMission {
  * Convert a flight route into mission data (waypoints, name, type, etc.).
  * Shared by StationSelectPopup and MissionControlPanel.
  */
-export function convertRouteToMission(
-  route: {
-    id?: string;
-    name: string;
-    shapeType?: MissionShapeType;
-    waypoints: RouteWaypoint[];
-  },
-): ConvertedMission {
+export function convertRouteToMission(route: {
+  id?: string;
+  name: string;
+  shapeType?: MissionShapeType;
+  waypoints: RouteWaypoint[];
+}): ConvertedMission {
   const now = Date.now();
   const isPolygonSurvey =
     route.shapeType === "polygon" && route.waypoints.length >= 3;
@@ -76,13 +74,10 @@ export function convertRouteToMission(
   }
 
   const waypoints: Waypoint[] = route.waypoints.map((wp, i) => {
-    const baseMsl =
-      wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
+    const baseMsl = wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
     const surfaceH = wp.surfaceHeight ?? 0;
     const safeMsl =
-      surfaceH > 0
-        ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
-        : baseMsl;
+      surfaceH > 0 ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE) : baseMsl;
     return {
       id: `wp-fr-${now}-${i}`,
       latitude: wp.latitude,

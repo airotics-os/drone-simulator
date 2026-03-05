@@ -117,7 +117,10 @@ function createMidpointMarkerEl(color: string): HTMLDivElement {
   svg.setAttribute("viewBox", "0 0 20 20");
   svg.style.cssText = `filter:drop-shadow(0 1px 3px rgba(0,0,0,0.4));overflow:visible;`;
 
-  const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  const circle = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "circle",
+  );
   circle.setAttribute("cx", "10");
   circle.setAttribute("cy", "10");
   circle.setAttribute("r", "8");
@@ -161,15 +164,16 @@ function addMidpointMarkers(
   lineSourceId: string,
   fillSourceId: string | undefined,
   markers: maplibregl.Marker[],
-  onInsert: ((afterIndex: number, lat: number, lng: number) => void) | undefined,
+  onInsert:
+    | ((afterIndex: number, lat: number, lng: number) => void)
+    | undefined,
 ): void {
   if (!onInsert) return;
   if (shape === "circle") return;
   if (waypoints.length < 2) return;
 
-  const segmentCount = shape === "polygon"
-    ? waypoints.length
-    : waypoints.length - 1;
+  const segmentCount =
+    shape === "polygon" ? waypoints.length : waypoints.length - 1;
 
   for (let seg = 0; seg < segmentCount; seg++) {
     const wpA = waypoints[seg];
@@ -196,7 +200,10 @@ function addMidpointMarkers(
 
     marker.on("drag", () => {
       const lngLat = marker.getLngLat();
-      const coords: [number, number][] = waypoints.map((w) => [w.longitude, w.latitude]);
+      const coords: [number, number][] = waypoints.map((w) => [
+        w.longitude,
+        w.latitude,
+      ]);
       coords.splice(segIndex + 1, 0, [lngLat.lng, lngLat.lat]);
       updateDragPreview(map, coords, shape, lineSourceId, fillSourceId);
     });
@@ -215,7 +222,8 @@ function addMidpointMarkers(
         once: true,
       });
       setTimeout(
-        () => map.getCanvasContainer().removeEventListener("click", suppress, true),
+        () =>
+          map.getCanvasContainer().removeEventListener("click", suppress, true),
         300,
       );
     });
@@ -435,26 +443,28 @@ function addSurveyLayers(
     layerIds.push(labelLayerId);
 
     // Fetch elevations asynchronously
-    getElevationBatch(sampledPoints).then((elevations) => {
-      // Check source still exists (route may have been cleaned up)
-      if (!map.getSource(labelSrcId)) return;
+    getElevationBatch(sampledPoints)
+      .then((elevations) => {
+        // Check source still exists (route may have been cleaned up)
+        if (!map.getSource(labelSrcId)) return;
 
-      const labelFeatures = sampledPoints.map((pt, i) => ({
-        type: "Feature" as const,
-        properties: {
-          label: `${elevations[i].toFixed(1)}m`,
-        },
-        geometry: {
-          type: "Point" as const,
-          coordinates: [pt.lng, pt.lat],
-        },
-      }));
+        const labelFeatures = sampledPoints.map((pt, i) => ({
+          type: "Feature" as const,
+          properties: {
+            label: `${elevations[i].toFixed(1)}m`,
+          },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [pt.lng, pt.lat],
+          },
+        }));
 
-      const src = map.getSource(labelSrcId) as maplibregl.GeoJSONSource;
-      if (src) {
-        src.setData({ type: "FeatureCollection", features: labelFeatures });
-      }
-    }).catch(() => {});
+        const src = map.getSource(labelSrcId) as maplibregl.GeoJSONSource;
+        if (src) {
+          src.setData({ type: "FeatureCollection", features: labelFeatures });
+        }
+      })
+      .catch(() => {});
   }
 }
 
@@ -701,12 +711,15 @@ export function RouteDrawingLayer({
             map.off("mouseleave", hitLayerId, onMouseLeave);
             map.off("click", hitLayerId, onClick);
           });
-
         }
 
         // Waypoint markers — use persisted waypointNumber for label
         route.waypoints.forEach((wp, i) => {
-          const el = createWaypointMarkerEl(wp.waypointNumber ?? i + 1, route.color, isSelected);
+          const el = createWaypointMarkerEl(
+            wp.waypointNumber ?? i + 1,
+            route.color,
+            isSelected,
+          );
           if (isEditable) {
             el.style.cursor = "grab";
             addDeleteButton(el, () => {
@@ -775,7 +788,9 @@ export function RouteDrawingLayer({
             shape,
             route.color,
             lineSourceId,
-            shape === "polygon" || shape === "circle" ? fillSourceId : undefined,
+            shape === "polygon" || shape === "circle"
+              ? fillSourceId
+              : undefined,
             markers,
             onWaypointInsert,
           );
@@ -839,7 +854,11 @@ export function RouteDrawingLayer({
 
       // Waypoint markers (draggable with delete + real-time line update)
       activeDrawingWaypoints.forEach((wp, i) => {
-        const el = createWaypointMarkerEl(wp.waypointNumber ?? i + 1, "#f97316", true);
+        const el = createWaypointMarkerEl(
+          wp.waypointNumber ?? i + 1,
+          "#f97316",
+          true,
+        );
         el.style.cursor = "grab";
         addDeleteButton(el, () => {
           onWaypointDelete?.(i);

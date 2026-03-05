@@ -38,7 +38,8 @@ function createStationMarkerEl(color: string, label: string): HTMLDivElement {
 
   // 3D circle container
   const pad = document.createElement("div");
-  pad.style.cssText = "position:relative;width:48px;height:48px;perspective:120px;";
+  pad.style.cssText =
+    "position:relative;width:48px;height:48px;perspective:120px;";
 
   // Outer pulse ring
   const pulse = document.createElement("div");
@@ -151,7 +152,13 @@ interface RouteInfo {
   surveyBoundary?: [number, number][]; // original polygon boundary for survey missions
 }
 
-const ACTIVE_DRONE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
+const ACTIVE_DRONE_STATUSES = new Set([
+  "flying",
+  "hovering",
+  "returning",
+  "takeoff",
+  "landing",
+]);
 
 export function RouteLayer() {
   const { mainMapRef } = useMapLibreContext();
@@ -183,9 +190,13 @@ export function RouteLayer() {
       const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
       const isSelected = drone.id === state.selectedDroneId;
       if (!isActive && !isSelected) continue;
-      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+      const mission = state.missions.find(
+        (m) => m.id === drone.currentMissionId,
+      );
       if (mission) {
-        parts.push(`${mission.id}:${mission.waypoints.length}:${mission.waypoints.map((w) => `${w.latitude.toFixed(6)},${w.longitude.toFixed(6)},${w.altitude}`).join(";")}`);
+        parts.push(
+          `${mission.id}:${mission.waypoints.length}:${mission.waypoints.map((w) => `${w.latitude.toFixed(6)},${w.longitude.toFixed(6)},${w.altitude}`).join(";")}`,
+        );
       }
     }
     return parts.join("|");
@@ -207,14 +218,28 @@ export function RouteLayer() {
       if (!isActive && !isSelected) continue;
       if (!drone.currentMissionId) continue;
 
-      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
-      if (!mission || !mission.waypoints || mission.waypoints.length < 2) continue;
+      const mission = state.missions.find(
+        (m) => m.id === drone.currentMissionId,
+      );
+      if (!mission || !mission.waypoints || mission.waypoints.length < 2)
+        continue;
 
-      const coords: [number, number][] = mission.waypoints.map((wp) => [wp.longitude, wp.latitude]);
+      const coords: [number, number][] = mission.waypoints.map((wp) => [
+        wp.longitude,
+        wp.latitude,
+      ]);
       const firstWp = mission.waypoints[0];
       const lastWp = mission.waypoints[mission.waypoints.length - 1];
-      const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
-      const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
+      const startStation = findStationByCoord(
+        stations,
+        firstWp.latitude,
+        firstWp.longitude,
+      );
+      const endStation = findStationByCoord(
+        stations,
+        lastWp.latitude,
+        lastWp.longitude,
+      );
 
       const denseCoords = computeLineCoords(coords, mission.shapeType);
 
@@ -232,7 +257,9 @@ export function RouteLayer() {
     if (selectedDroneId && !routes[selectedDroneId]) {
       const explicitRoute = droneRoutes[selectedDroneId];
       if (explicitRoute) {
-        const start = stations.find((s) => s.id === explicitRoute.startStationId);
+        const start = stations.find(
+          (s) => s.id === explicitRoute.startStationId,
+        );
         const end = stations.find((s) => s.id === explicitRoute.endStationId);
         if (start && end) {
           const coords: [number, number][] = [
@@ -252,7 +279,13 @@ export function RouteLayer() {
 
     return routes;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDroneKey, missionWaypointKey, droneRoutes, selectedDroneId, stations]);
+  }, [
+    activeDroneKey,
+    missionWaypointKey,
+    droneRoutes,
+    selectedDroneId,
+    stations,
+  ]);
 
   // Imperative cleanup helper — safe to call any time
   const animFrameRef = useRef<number | null>(null);
@@ -279,13 +312,23 @@ export function RouteLayer() {
         `survey-boundary-line-${id}`,
       ];
       for (const l of layers) {
-        try { map?.getLayer(l) && map.removeLayer(l); } catch {}
+        try {
+          map?.getLayer(l) && map.removeLayer(l);
+        } catch {}
       }
-      try { map?.getSource(`route-src-${id}`) && map.removeSource(`route-src-${id}`); } catch {}
-      try { map?.getSource(`survey-boundary-src-${id}`) && map.removeSource(`survey-boundary-src-${id}`); } catch {}
+      try {
+        map?.getSource(`route-src-${id}`) &&
+          map.removeSource(`route-src-${id}`);
+      } catch {}
+      try {
+        map?.getSource(`survey-boundary-src-${id}`) &&
+          map.removeSource(`survey-boundary-src-${id}`);
+      } catch {}
     }
     for (const m of markersRef.current) {
-      try { m.remove(); } catch {}
+      try {
+        m.remove();
+      } catch {}
     }
     prevIds.current = [];
     markersRef.current = [];
@@ -476,7 +519,7 @@ export function RouteLayer() {
           source: boundarySourceId,
           paint: {
             "fill-color": "#7dd3fc",
-            "fill-opacity": 0.10,
+            "fill-opacity": 0.1,
           },
         });
 
@@ -499,16 +542,24 @@ export function RouteLayer() {
       const startCoord = route.coordinates[0];
       const endCoord = route.coordinates[route.coordinates.length - 1];
 
-      const createMarker = route.isFlightRoute ? createRouteEndpointEl : createStationMarkerEl;
+      const createMarker = route.isFlightRoute
+        ? createRouteEndpointEl
+        : createStationMarkerEl;
 
       const startEl = createMarker(COLOR_START, route.startLabel);
-      const startMarker = new maplibregl.Marker({ element: startEl, anchor: "bottom" })
+      const startMarker = new maplibregl.Marker({
+        element: startEl,
+        anchor: "bottom",
+      })
         .setLngLat(startCoord)
         .addTo(map);
       newMarkers.push(startMarker);
 
       const endEl = createMarker(COLOR_END, route.endLabel);
-      const endMarker = new maplibregl.Marker({ element: endEl, anchor: "bottom" })
+      const endMarker = new maplibregl.Marker({
+        element: endEl,
+        anchor: "bottom",
+      })
         .setLngLat(endCoord)
         .addTo(map);
       newMarkers.push(endMarker);

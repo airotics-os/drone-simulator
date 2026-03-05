@@ -83,7 +83,9 @@ function AlertItem({
               {formatTimestamp(alert.timestamp)}
             </span>
           </div>
-          <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{alert.message}</p>
+          <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
+            {alert.message}
+          </p>
           {alert.droneId && (
             <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[10px] bg-primary/20 text-primary">
               {alert.droneId}
@@ -110,7 +112,6 @@ function AlertItem({
     </div>
   );
 }
-
 
 // Alerts dropdown for header
 export function AlertsDropdown() {
@@ -171,7 +172,9 @@ export function AlertsDropdown() {
           <div className="px-3 py-2 border-b border-border flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-primary" />
-              <span className="text-sm font-semibold text-foreground">Alerts</span>
+              <span className="text-sm font-semibold text-foreground">
+                Alerts
+              </span>
             </div>
           </div>
 

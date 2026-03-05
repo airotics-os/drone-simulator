@@ -84,8 +84,7 @@ export function DroneFPVMinimap() {
         setIsVisible(false);
         return;
       }
-      const shouldShow =
-        drone.isTracking || ACTIVE_STATUSES.has(drone.status);
+      const shouldShow = drone.isTracking || ACTIVE_STATUSES.has(drone.status);
       setIsVisible(shouldShow);
       setDroneName(drone.name);
     };
@@ -112,8 +111,7 @@ export function DroneFPVMinimap() {
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
-      style:
-        "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
       center: [drone.telemetry.longitude, drone.telemetry.latitude],
       zoom: 17,
       pitch: 80,
@@ -193,8 +191,18 @@ export function DroneFPVMinimap() {
         altitudeRef.current.textContent = `${t.altitude.toFixed(1)}m`;
       }
       if (vSpeedRef.current) {
-        const arrow = t.verticalSpeed > 0.2 ? "\u25B2" : t.verticalSpeed < -0.2 ? "\u25BC" : "\u25C6";
-        const color = t.verticalSpeed > 0.2 ? "#22c55e" : t.verticalSpeed < -0.2 ? "#ef4444" : "rgba(255,255,255,0.5)";
+        const arrow =
+          t.verticalSpeed > 0.2
+            ? "\u25B2"
+            : t.verticalSpeed < -0.2
+              ? "\u25BC"
+              : "\u25C6";
+        const color =
+          t.verticalSpeed > 0.2
+            ? "#22c55e"
+            : t.verticalSpeed < -0.2
+              ? "#ef4444"
+              : "rgba(255,255,255,0.5)";
         vSpeedRef.current.textContent = `${arrow} ${Math.abs(t.verticalSpeed).toFixed(1)}`;
         vSpeedRef.current.style.color = color;
       }
@@ -270,9 +278,7 @@ export function DroneFPVMinimap() {
       <div className="flex items-center justify-between px-2 py-1.5 bg-secondary/50 border-b border-border">
         <div className="flex items-center gap-1.5">
           <Video className="w-3.5 h-3.5 text-green-500" />
-          <span className="text-[10px] font-semibold text-foreground">
-            FPV
-          </span>
+          <span className="text-[10px] font-semibold text-foreground">FPV</span>
           <span className="text-[9px] text-muted-foreground truncate max-w-[120px]">
             {droneName}
           </span>
@@ -300,7 +306,13 @@ export function DroneFPVMinimap() {
       </div>
 
       {/* FPV Map + HUD wrapper */}
-      <div style={{ position: "relative", width: "100%", height: "calc(100% - 32px)" }}>
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "calc(100% - 32px)",
+        }}
+      >
         {/* Map container */}
         <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
 
@@ -394,7 +406,9 @@ export function DroneFPVMinimap() {
             ...hudTextStyle,
           }}
         >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>ALT</span>
+          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+            ALT
+          </span>
           <span ref={altitudeRef}>--m</span>
           <span ref={vSpeedRef} style={{ fontSize: "8px", marginLeft: "2px" }}>
             {"\u25C6"} 0.0
@@ -413,7 +427,9 @@ export function DroneFPVMinimap() {
             ...hudTextStyle,
           }}
         >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>GS</span>
+          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+            GS
+          </span>
           <span ref={speedRef}>-- m/s</span>
         </div>
 
@@ -483,11 +499,17 @@ export function DroneFPVMinimap() {
                 animation: "pulse 2s infinite",
               }}
             />
-            <span style={{ color: "#f87171", fontWeight: 700, fontSize: "8px" }}>LIVE</span>
+            <span
+              style={{ color: "#f87171", fontWeight: 700, fontSize: "8px" }}
+            >
+              LIVE
+            </span>
           </div>
           {/* GPS */}
           <div style={{ ...hudPillStyle, ...hudTextStyle }}>
-            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>GPS</span>
+            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+              GPS
+            </span>
             <span ref={gpsRef}>-- SAT</span>
           </div>
         </div>
@@ -504,8 +526,12 @@ export function DroneFPVMinimap() {
             ...hudTextStyle,
           }}
         >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>BAT</span>
-          <span ref={batteryRef} style={{ fontWeight: 700 }}>--%</span>
+          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+            BAT
+          </span>
+          <span ref={batteryRef} style={{ fontWeight: 700 }}>
+            --%
+          </span>
         </div>
       </div>
 

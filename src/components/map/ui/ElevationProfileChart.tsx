@@ -31,7 +31,11 @@ interface TerrainPoint {
 /* ── Helpers ── */
 
 /** Linearly interpolate MSL altitude at a given distance using waypoint data */
-function interpolateMsl(dist: number, data: DataPoint[], mslValues: number[]): number {
+function interpolateMsl(
+  dist: number,
+  data: DataPoint[],
+  mslValues: number[],
+): number {
   if (data.length === 0) return 0;
   if (dist <= data[0].distance) return mslValues[0];
   if (dist >= data[data.length - 1].distance) return mslValues[data.length - 1];
@@ -71,9 +75,7 @@ const MARGIN = { top: 38, right: 16, bottom: 12, left: 42 };
 const DOT_R = 14;
 const MIN_Y_MAX = 200;
 
-export function ElevationProfileChart({
-  routeId,
-}: ElevationProfileChartProps) {
+export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
   const route = useRouteStore((s) => s.routes.find((r) => r.id === routeId));
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -125,9 +127,13 @@ export function ElevationProfileChart({
   /* ── Sync collision status to route store on unmount / route change ── */
   useEffect(() => {
     return () => {
-      const currentRoute = useRouteStore.getState().routes.find((r) => r.id === routeId);
+      const currentRoute = useRouteStore
+        .getState()
+        .routes.find((r) => r.id === routeId);
       if (currentRoute && currentRoute.hasCollision !== collisionRef.current) {
-        useRouteStore.getState().updateRoute(routeId, { hasCollision: collisionRef.current });
+        useRouteStore
+          .getState()
+          .updateRoute(routeId, { hasCollision: collisionRef.current });
       }
     };
   }, [routeId]);
@@ -152,15 +158,12 @@ export function ElevationProfileChart({
 
     // For polygon routes, close the loop by appending WP1 at the end
     const wps =
-      isPolygon && rawWps.length >= 3
-        ? [...rawWps, { ...rawWps[0] }]
-        : rawWps;
+      isPolygon && rawWps.length >= 3 ? [...rawWps, { ...rawWps[0] }] : rawWps;
 
     const dists = cumulativeDistances(wps);
     return wps.map((wp, i) => {
       const elev = wp.elevation ?? 0;
-      const msl =
-        wp.mslAltitude ?? elev + (wp.relAltitude ?? wp.altitude ?? 0);
+      const msl = wp.mslAltitude ?? elev + (wp.relAltitude ?? wp.altitude ?? 0);
       return {
         index: i,
         distance: dists[i],
@@ -207,9 +210,7 @@ export function ElevationProfileChart({
     if (!route || route.waypoints.length < 2) return null;
     const rawWps = route.waypoints;
     const wps =
-      isPolygon && rawWps.length >= 3
-        ? [...rawWps, { ...rawWps[0] }]
-        : rawWps;
+      isPolygon && rawWps.length >= 3 ? [...rawWps, { ...rawWps[0] }] : rawWps;
     const dists = cumulativeDistances(wps);
     const samplePoints: Array<{ lat: number; lng: number; dist: number }> = [];
     for (let i = 0; i < wps.length - 1; i++) {
@@ -255,8 +256,8 @@ export function ElevationProfileChart({
     if (cached) elevStore.clearTerrainProfile(route.id);
 
     let cancelled = false;
-    getElevationBatch(samplePointsMemo.map((p) => ({ lat: p.lat, lng: p.lng }))).then(
-      (elevations) => {
+    getElevationBatch(samplePointsMemo.map((p) => ({ lat: p.lat, lng: p.lng })))
+      .then((elevations) => {
         if (cancelled) return;
         const profile = samplePointsMemo.map((p, i) => ({
           distance: p.dist,
@@ -264,12 +265,15 @@ export function ElevationProfileChart({
         }));
         setTerrainSamples(profile);
         useElevationStore.getState().setTerrainProfile(route.id, profile);
-      },
-    ).catch((err) => {
-      if (!cancelled) {
-        console.warn("[ElevationProfileChart] Terrain profile fetch failed:", err);
-      }
-    });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn(
+            "[ElevationProfileChart] Terrain profile fetch failed:",
+            err,
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -293,8 +297,10 @@ export function ElevationProfileChart({
     if (cached) elevStore.clearSurfaceProfile(route.id);
 
     let cancelled = false;
-    getSurfaceHeightBatch(samplePointsMemo.map((p) => ({ lat: p.lat, lng: p.lng }))).then(
-      (heights) => {
+    getSurfaceHeightBatch(
+      samplePointsMemo.map((p) => ({ lat: p.lat, lng: p.lng })),
+    )
+      .then((heights) => {
         if (cancelled) return;
         const profile: SurfacePoint[] = samplePointsMemo.map((p, i) => ({
           distance: p.dist,
@@ -302,12 +308,15 @@ export function ElevationProfileChart({
         }));
         setSurfaceSamples(profile);
         useElevationStore.getState().setSurfaceProfile(route.id, profile);
-      },
-    ).catch((err) => {
-      if (!cancelled) {
-        console.warn("[ElevationProfileChart] Surface profile fetch failed:", err);
-      }
-    });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn(
+            "[ElevationProfileChart] Surface profile fetch failed:",
+            err,
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -507,9 +516,7 @@ export function ElevationProfileChart({
       // Build merged points with both terrain and surface data
       const buildingCapPts = terrainPts.map((tp, i) => {
         const surfaceH =
-          i < surfacePts.length
-            ? surfacePts[i].surfaceHeight
-            : tp.elevation;
+          i < surfacePts.length ? surfacePts[i].surfaceHeight : tp.elevation;
         return {
           distance: tp.distance,
           terrain: tp.elevation,
@@ -566,8 +573,14 @@ export function ElevationProfileChart({
       collisionG.selectAll("*").remove();
 
       // --- Terrain collision zones (red: MSL <= terrain) ---
-      const terrainZones: Array<{ distance: number; elevation: number; msl: number }[]> = [];
-      let currentTerrainZone: Array<{ distance: number; elevation: number; msl: number }> = [];
+      const terrainZones: Array<
+        { distance: number; elevation: number; msl: number }[]
+      > = [];
+      let currentTerrainZone: Array<{
+        distance: number;
+        elevation: number;
+        msl: number;
+      }> = [];
 
       for (const pt of terrainPts) {
         const mslAtDist = interpolateMsl(pt.distance, data, mslValues);
@@ -587,8 +600,15 @@ export function ElevationProfileChart({
       if (currentTerrainZone.length > 0) terrainZones.push(currentTerrainZone);
 
       // --- Building collision zones (orange-red: MSL <= surface but MSL > terrain) ---
-      const buildingZones: Array<{ distance: number; surface: number; terrain: number; msl: number }[]> = [];
-      let currentBuildingZone: Array<{ distance: number; surface: number; terrain: number; msl: number }> = [];
+      const buildingZones: Array<
+        { distance: number; surface: number; terrain: number; msl: number }[]
+      > = [];
+      let currentBuildingZone: Array<{
+        distance: number;
+        surface: number;
+        terrain: number;
+        msl: number;
+      }> = [];
 
       if (hasBuildingData && surfacePts) {
         for (let i = 0; i < terrainPts.length; i++) {
@@ -614,14 +634,16 @@ export function ElevationProfileChart({
             }
           }
         }
-        if (currentBuildingZone.length > 0) buildingZones.push(currentBuildingZone);
+        if (currentBuildingZone.length > 0)
+          buildingZones.push(currentBuildingZone);
       }
 
       setTerrainCollisions(terrainZones.length);
       setBuildingCollisions(buildingZones.length);
 
       // Track collision status in ref (synced to route store on unmount to avoid mid-drag re-render)
-      collisionRef.current = terrainZones.length > 0 || buildingZones.length > 0;
+      collisionRef.current =
+        terrainZones.length > 0 || buildingZones.length > 0;
 
       // Draw terrain collision zones (red)
       for (const zone of terrainZones) {
@@ -684,49 +706,47 @@ export function ElevationProfileChart({
       }
 
       // Update dot colors based on collision type
-      chartG
-        .selectAll<SVGGElement, DataPoint>(".msl-group")
-        .each(function (d) {
-          const msl = mslValues[d.index];
-          const terrainElev = d.elevation;
-          const surfaceH =
-            hasBuildingData && surfacePts
-              ? interpolateSurface(d.distance, surfacePts)
-              : terrainElev;
-          const isTerrainCollision = msl < terrainElev;
-          const isBuildingCollision =
-            !isTerrainCollision && msl < Math.max(surfaceH, terrainElev);
-          const isCollision = isTerrainCollision || isBuildingCollision;
+      chartG.selectAll<SVGGElement, DataPoint>(".msl-group").each(function (d) {
+        const msl = mslValues[d.index];
+        const terrainElev = d.elevation;
+        const surfaceH =
+          hasBuildingData && surfacePts
+            ? interpolateSurface(d.distance, surfacePts)
+            : terrainElev;
+        const isTerrainCollision = msl < terrainElev;
+        const isBuildingCollision =
+          !isTerrainCollision && msl < Math.max(surfaceH, terrainElev);
+        const isCollision = isTerrainCollision || isBuildingCollision;
 
-          d3.select(this)
-            .select("circle")
-            .attr(
-              "stroke",
-              isTerrainCollision
-                ? "rgb(239,68,68)"
-                : isBuildingCollision
-                  ? "rgb(234,88,12)"
-                  : "rgb(96,165,250)",
-            )
-            .attr(
-              "fill",
-              isTerrainCollision
-                ? "rgba(127,29,29,0.9)"
-                : isBuildingCollision
-                  ? "rgba(124,45,18,0.9)"
-                  : "rgba(30,58,95,0.9)",
-            );
-          d3.select(this)
-            .select(".msl-label")
-            .attr(
-              "fill",
-              isTerrainCollision
-                ? "rgb(252,165,165)"
-                : isBuildingCollision
-                  ? "rgb(253,186,116)"
-                  : "rgb(200,220,255)",
-            );
-        });
+        d3.select(this)
+          .select("circle")
+          .attr(
+            "stroke",
+            isTerrainCollision
+              ? "rgb(239,68,68)"
+              : isBuildingCollision
+                ? "rgb(234,88,12)"
+                : "rgb(96,165,250)",
+          )
+          .attr(
+            "fill",
+            isTerrainCollision
+              ? "rgba(127,29,29,0.9)"
+              : isBuildingCollision
+                ? "rgba(124,45,18,0.9)"
+                : "rgba(30,58,95,0.9)",
+          );
+        d3.select(this)
+          .select(".msl-label")
+          .attr(
+            "fill",
+            isTerrainCollision
+              ? "rgb(252,165,165)"
+              : isBuildingCollision
+                ? "rgb(253,186,116)"
+                : "rgb(200,220,255)",
+          );
+      });
     };
 
     /* MSL dashed connector */

@@ -53,7 +53,7 @@ export function MiniOverviewMap({
     // Add navigation control
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: true, showZoom: false }),
-      "top-right"
+      "top-right",
     );
 
     // Add marker for main view position
@@ -138,7 +138,9 @@ export function MiniOverviewMap({
   // Zoom controls
   const handleZoom = useCallback((delta: number) => {
     if (mapRef.current) {
-      mapRef.current.zoomTo(mapRef.current.getZoom() + delta, { duration: 300 });
+      mapRef.current.zoomTo(mapRef.current.getZoom() + delta, {
+        duration: 300,
+      });
     }
   }, []);
 

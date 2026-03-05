@@ -35,7 +35,12 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   canvas._waypointDragHandler = handler;
 
   handler.setInputAction((click: { position: Cartesian2 }) => {
-    if (!viewerRef.current || viewerRef.current.isDestroyed() || !viewerRef.current.scene) return;
+    if (
+      !viewerRef.current ||
+      viewerRef.current.isDestroyed() ||
+      !viewerRef.current.scene
+    )
+      return;
     const picked = viewerRef.current.scene.pick(click.position);
     if (
       picked &&
@@ -61,7 +66,13 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
   }, ScreenSpaceEventType.LEFT_DOWN);
 
   handler.setInputAction((movement: { endPosition: Cartesian2 }) => {
-    if (dragging && dragEntity && viewerRef.current && !viewerRef.current.isDestroyed() && viewerRef.current.scene) {
+    if (
+      dragging &&
+      dragEntity &&
+      viewerRef.current &&
+      !viewerRef.current.isDestroyed() &&
+      viewerRef.current.scene
+    ) {
       const cartesian = viewerRef.current.scene.pickPosition(
         movement.endPosition,
       );

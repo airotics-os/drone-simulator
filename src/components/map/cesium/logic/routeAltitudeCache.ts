@@ -12,7 +12,11 @@ interface CachedRoute {
 const cache = new Map<string, CachedRoute>();
 
 /** Called by CesiumRouteLayer to store/update route altitudes */
-export function setRouteAltitudes(droneId: string, coordinates: [number, number][], altitudes: number[]) {
+export function setRouteAltitudes(
+  droneId: string,
+  coordinates: [number, number][],
+  altitudes: number[],
+) {
   cache.set(droneId, { coordinates, altitudes });
 }
 
@@ -25,7 +29,11 @@ export function clearRouteAltitudes(droneId: string) {
  * Interpolate altitude at a given lat/lng by finding the closest point on the route path.
  * Returns the MSL altitude or null if no route data exists.
  */
-export function getRouteAltitudeAtPosition(droneId: string, lat: number, lng: number): number | null {
+export function getRouteAltitudeAtPosition(
+  droneId: string,
+  lat: number,
+  lng: number,
+): number | null {
   const data = cache.get(droneId);
   if (!data || data.coordinates.length === 0) return null;
 
@@ -52,7 +60,8 @@ export function getRouteAltitudeAtPosition(droneId: string, lat: number, lng: nu
 
     if (dist < bestDist) {
       bestDist = dist;
-      bestAlt = data.altitudes[i] + t * (data.altitudes[i + 1] - data.altitudes[i]);
+      bestAlt =
+        data.altitudes[i] + t * (data.altitudes[i + 1] - data.altitudes[i]);
     }
   }
 

@@ -36,8 +36,7 @@ function getHiddenViewer(): Promise<Viewer | null> {
       // Ensure Cesium base URL and token are set
       (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
         "/Cesium";
-      Ion.defaultAccessToken =
-        process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
 
       // Create a hidden container
       const container = document.createElement("div");
@@ -186,11 +185,16 @@ export async function getSurfaceHeightBatch(
     // Fallback: use terrain elevations (may throw if elevation also fails)
     try {
       const elevations = await getElevationBatch(uncachedPoints);
-      const newEntries: Array<{ lat: number; lng: number; height: number }> = [];
+      const newEntries: Array<{ lat: number; lng: number; height: number }> =
+        [];
       for (let j = 0; j < uncachedIndices.length; j++) {
         const height = elevations[j];
         results[uncachedIndices[j]] = height;
-        newEntries.push({ lat: uncachedPoints[j].lat, lng: uncachedPoints[j].lng, height });
+        newEntries.push({
+          lat: uncachedPoints[j].lat,
+          lng: uncachedPoints[j].lng,
+          height,
+        });
       }
       store.setCachedSurfaceHeights(newEntries);
       return results as number[];
@@ -244,14 +248,21 @@ export async function getSurfaceHeightBatch(
 
     return results as number[];
   } catch (err) {
-    console.warn("[buildingHeight] Batch sampleHeight failed, falling back:", err);
+    console.warn(
+      "[buildingHeight] Batch sampleHeight failed, falling back:",
+      err,
+    );
     // Fallback to terrain — if this also fails, let it throw
     const elevations = await getElevationBatch(uncachedPoints);
     const newEntries: Array<{ lat: number; lng: number; height: number }> = [];
     for (let j = 0; j < uncachedIndices.length; j++) {
       const height = elevations[j];
       results[uncachedIndices[j]] = height;
-      newEntries.push({ lat: uncachedPoints[j].lat, lng: uncachedPoints[j].lng, height });
+      newEntries.push({
+        lat: uncachedPoints[j].lat,
+        lng: uncachedPoints[j].lng,
+        height,
+      });
     }
     store.setCachedSurfaceHeights(newEntries);
     return results as number[];

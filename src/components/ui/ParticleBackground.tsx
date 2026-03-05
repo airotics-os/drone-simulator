@@ -58,7 +58,7 @@ export default function ParticleBackground() {
 
     // Initialize particles
     for (let i = 0; i < particleCount; i++) {
-        particles.push(new Particle());
+      particles.push(new Particle());
     }
 
     const animate = () => {
@@ -70,19 +70,19 @@ export default function ParticleBackground() {
 
         // Connect to other particles
         for (let j = i + 1; j < particles.length; j++) {
-            const p2 = particles[j];
-            const dx = p.x - p2.x;
-            const dy = p.y - p2.y;
-            const dist = Math.sqrt(dx * dx + dy * dy);
+          const p2 = particles[j];
+          const dx = p.x - p2.x;
+          const dy = p.y - p2.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
 
-            if (dist < connectionDist) {
-                ctx.strokeStyle = `rgba(6, 182, 212, ${0.1 * (1 - dist / connectionDist)})`;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(p2.x, p2.y);
-                ctx.stroke();
-            }
+          if (dist < connectionDist) {
+            ctx.strokeStyle = `rgba(6, 182, 212, ${0.1 * (1 - dist / connectionDist)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+          }
         }
 
         // Connect to mouse
@@ -91,12 +91,12 @@ export default function ParticleBackground() {
         const dist = Math.sqrt(dx * dx + dy * dy);
 
         if (dist < mouseDist) {
-            ctx.strokeStyle = `rgba(99, 102, 241, ${0.2 * (1 - dist / mouseDist)})`; // Accent Indigo
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(mouse.x, mouse.y);
-            ctx.stroke();
+          ctx.strokeStyle = `rgba(99, 102, 241, ${0.2 * (1 - dist / mouseDist)})`; // Accent Indigo
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
         }
       });
 
@@ -107,21 +107,21 @@ export default function ParticleBackground() {
 
     // Event Listeners
     const handleResize = () => {
-        width = canvas.width = window.innerWidth;
-        height = canvas.height = window.innerHeight;
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
     };
 
     const handleMouseMove = (e: MouseEvent) => {
-        mouse.x = e.clientX;
-        mouse.y = e.clientY;
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
     };
 
     window.addEventListener("resize", handleResize);
     window.addEventListener("mousemove", handleMouseMove);
 
     return () => {
-        window.removeEventListener("resize", handleResize);
-        window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("mousemove", handleMouseMove);
     };
   }, []);
 

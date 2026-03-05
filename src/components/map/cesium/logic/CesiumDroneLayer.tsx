@@ -30,7 +30,13 @@ const DRONE_STATUS_COLORS: Record<string, string> = {
   offline: "#374151",
 };
 
-const ACTIVE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
+const ACTIVE_STATUSES = new Set([
+  "flying",
+  "hovering",
+  "returning",
+  "takeoff",
+  "landing",
+]);
 
 /** Parse "#rrggbb" -> { r, g, b } in 0-255 */
 function parseHex(hex: string) {
@@ -74,7 +80,12 @@ function createDroneBillboard(hex: string): HTMLCanvasElement {
   ctx.arc(cx, cy, 62, 0, Math.PI * 2);
   ctx.fill();
 
-  const angles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+  const angles = [
+    Math.PI / 4,
+    (3 * Math.PI) / 4,
+    (5 * Math.PI) / 4,
+    (7 * Math.PI) / 4,
+  ];
 
   for (const a of angles) {
     const ex = cx + Math.cos(a) * armLen;
@@ -134,7 +145,10 @@ function createDroneBillboard(hex: string): HTMLCanvasElement {
   const bodyGrad = ctx.createRadialGradient(cx, cy - 3, 0, cx, cy, 13);
   bodyGrad.addColorStop(0, rgba(br, bg, bb, 1));
   bodyGrad.addColorStop(0.4, rgba(r, g, b, 1));
-  bodyGrad.addColorStop(1, rgba(Math.floor(r * 0.6), Math.floor(g * 0.6), Math.floor(b * 0.6), 0.9));
+  bodyGrad.addColorStop(
+    1,
+    rgba(Math.floor(r * 0.6), Math.floor(g * 0.6), Math.floor(b * 0.6), 0.9),
+  );
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, 12, 0, Math.PI * 2);
@@ -226,9 +240,10 @@ export function CesiumDroneLayer({
         if (!collisionDroneIdsRef.current.has(droneId)) {
           const ringId = `collision-ring-${droneId}`;
           // Find the drone's current entity to get position
-          const droneEntityId = droneId === selectedDroneId
-            ? `fleet-drone-${droneId}`
-            : `fleet-drone-${droneId}`;
+          const droneEntityId =
+            droneId === selectedDroneId
+              ? `fleet-drone-${droneId}`
+              : `fleet-drone-${droneId}`;
           const droneEntity = viewer.entities.getById(droneEntityId);
           if (droneEntity && droneEntity.position) {
             viewer.entities.add({
@@ -289,7 +304,8 @@ export function CesiumDroneLayer({
           drone.telemetry.latitude,
           drone.telemetry.longitude,
         );
-        const droneAlt = routeAlt ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
+        const droneAlt =
+          routeAlt ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
         const position = Cartesian3.fromDegrees(
           drone.telemetry.longitude,
           drone.telemetry.latitude,
@@ -307,7 +323,9 @@ export function CesiumDroneLayer({
           }
           // Update label text with status
           if (existing.label) {
-            (existing.label.text as any).setValue(`${drone.name}\n${drone.status.toUpperCase()}`);
+            (existing.label.text as any).setValue(
+              `${drone.name}\n${drone.status.toUpperCase()}`,
+            );
           }
         } else {
           // Create new entity
@@ -331,7 +349,8 @@ export function CesiumDroneLayer({
               pixelOffset: new Cartesian2(0, -35),
               disableDepthTestDistance: Number.POSITIVE_INFINITY,
               showBackground: true,
-              backgroundColor: Color.fromCssColorString(statusColor).withAlpha(0.7),
+              backgroundColor:
+                Color.fromCssColorString(statusColor).withAlpha(0.7),
               scaleByDistance: new NearFarScalar(500, 0.8, 50000, 0.2),
             },
           });
@@ -346,7 +365,10 @@ export function CesiumDroneLayer({
         }
 
         // Write route-derived altitude back to telemetry so HUD updates
-        if (routeAlt != null && Math.abs(routeAlt - drone.telemetry.altitudeMSL) > 1) {
+        if (
+          routeAlt != null &&
+          Math.abs(routeAlt - drone.telemetry.altitudeMSL) > 1
+        ) {
           useDroneStore.getState().updateDroneTelemetry(drone.id, {
             altitudeMSL: routeAlt,
           });
@@ -396,7 +418,9 @@ export function CesiumDroneLayer({
       fleetEntityIdsRef.current.delete(fleetEntityId);
     }
 
-    const drone = useDroneStore.getState().drones.find((d) => d.id === selectedDroneId);
+    const drone = useDroneStore
+      .getState()
+      .drones.find((d) => d.id === selectedDroneId);
     if (!drone) return;
 
     const entityId = `fleet-drone-${drone.id}`;
@@ -409,7 +433,8 @@ export function CesiumDroneLayer({
       drone.telemetry.latitude,
       drone.telemetry.longitude,
     );
-    const droneAlt = routeAlt ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
+    const droneAlt =
+      routeAlt ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
     const position = Cartesian3.fromDegrees(
       drone.telemetry.longitude,
       drone.telemetry.latitude,
@@ -464,17 +489,26 @@ export function CesiumDroneLayer({
 
     const unsub = useDroneStore.subscribe((state) => {
       const viewer = viewerRef.current;
-      if (!viewer || viewer.isDestroyed() || !selectedEntityIdRef.current) return;
+      if (!viewer || viewer.isDestroyed() || !selectedEntityIdRef.current)
+        return;
       const drone = state.drones.find((d) => d.id === selectedDroneId);
       if (!drone) return;
 
       const { longitude, latitude, altitude, altitudeMSL } = drone.telemetry;
 
       // Use route path altitude (from CesiumRouteLayer cache)
-      const routeAlt = getRouteAltitudeAtPosition(drone.id, latitude, longitude);
+      const routeAlt = getRouteAltitudeAtPosition(
+        drone.id,
+        latitude,
+        longitude,
+      );
       const effectiveAlt = routeAlt ?? (altitudeMSL || altitude);
 
-      const dronePos = Cartesian3.fromDegrees(longitude, latitude, effectiveAlt + 10);
+      const dronePos = Cartesian3.fromDegrees(
+        longitude,
+        latitude,
+        effectiveAlt + 10,
+      );
 
       // Update entity position
       const entity = viewer.entities.getById(selectedEntityIdRef.current);
@@ -486,7 +520,9 @@ export function CesiumDroneLayer({
         if (newColor !== currentColorRef.current) {
           currentColorRef.current = newColor;
           if (entity.billboard) {
-            (entity.billboard.image as any).setValue(getDroneBillboard(newColor));
+            (entity.billboard.image as any).setValue(
+              getDroneBillboard(newColor),
+            );
           }
           if (entity.label) {
             (entity.label.backgroundColor as any).setValue(
@@ -496,7 +532,9 @@ export function CesiumDroneLayer({
         }
         // Update label text
         if (entity.label) {
-          (entity.label.text as any).setValue(`${drone.name}\n${drone.status.toUpperCase()}`);
+          (entity.label.text as any).setValue(
+            `${drone.name}\n${drone.status.toUpperCase()}`,
+          );
         }
       }
 
@@ -523,9 +561,12 @@ export function CesiumDroneLayer({
         const dLng = longitude - prevLng;
         const hasPrev = prevLat !== 0 || prevLng !== 0;
         const hasMoved = Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
-        const heading = hasPrev && hasMoved
-          ? CesiumMath.toRadians(90 - (Math.atan2(dLat, dLng) * 180) / Math.PI)
-          : viewer.camera.heading;
+        const heading =
+          hasPrev && hasMoved
+            ? CesiumMath.toRadians(
+                90 - (Math.atan2(dLat, dLng) * 180) / Math.PI,
+              )
+            : viewer.camera.heading;
 
         prevLat = latitude;
         prevLng = longitude;
@@ -539,7 +580,11 @@ export function CesiumDroneLayer({
           const followPitch = CesiumMath.toRadians(-35); // look down at ~35 degrees
 
           viewer.camera.flyTo({
-            destination: Cartesian3.fromDegrees(longitude, latitude, effectiveAlt + followDistance),
+            destination: Cartesian3.fromDegrees(
+              longitude,
+              latitude,
+              effectiveAlt + followDistance,
+            ),
             orientation: {
               heading,
               pitch: followPitch,
@@ -555,10 +600,18 @@ export function CesiumDroneLayer({
 
           // Follow: shift camera by drone's movement delta
           // This preserves the user's current zoom and pitch
-          const delta = Cartesian3.subtract(dronePos, lastDroneCartesian!, new Cartesian3());
+          const delta = Cartesian3.subtract(
+            dronePos,
+            lastDroneCartesian!,
+            new Cartesian3(),
+          );
           lastDroneCartesian = Cartesian3.clone(dronePos);
 
-          const newCamPos = Cartesian3.add(viewer.camera.position, delta, new Cartesian3());
+          const newCamPos = Cartesian3.add(
+            viewer.camera.position,
+            delta,
+            new Cartesian3(),
+          );
           viewer.camera.setView({
             destination: newCamPos,
             orientation: {
@@ -574,11 +627,17 @@ export function CesiumDroneLayer({
         prevLat = 0;
         prevLng = 0;
         lastDroneCartesian = null;
-        try { viewer.camera.lookAtTransform(Matrix4.IDENTITY); } catch {}
+        try {
+          viewer.camera.lookAtTransform(Matrix4.IDENTITY);
+        } catch {}
 
         // Fly to a wider view of the drone position (like MapLibre zoom: 14)
         viewer.camera.flyTo({
-          destination: Cartesian3.fromDegrees(longitude, latitude, effectiveAlt + 2000),
+          destination: Cartesian3.fromDegrees(
+            longitude,
+            latitude,
+            effectiveAlt + 2000,
+          ),
           orientation: {
             heading: 0,
             pitch: CesiumMath.toRadians(-90),
@@ -594,7 +653,9 @@ export function CesiumDroneLayer({
       // Unlock camera on cleanup
       const viewer = viewerRef.current;
       if (viewer && !viewer.isDestroyed()) {
-        try { viewer.camera.lookAtTransform(Matrix4.IDENTITY); } catch {}
+        try {
+          viewer.camera.lookAtTransform(Matrix4.IDENTITY);
+        } catch {}
       }
     };
   }, [selectedDroneId, viewerRef]);

@@ -55,7 +55,11 @@ import {
   type DrawingTool,
 } from "@/components/map/ui/DrawingToolbar";
 import { getElevation, getElevationBatch } from "@/lib/elevation";
-import { getSurfaceHeight, getSurfaceHeightBatch, destroyHiddenViewer } from "@/lib/buildingHeight";
+import {
+  getSurfaceHeight,
+  getSurfaceHeightBatch,
+  destroyHiddenViewer,
+} from "@/lib/buildingHeight";
 import { ElevationProfileChart } from "@/components/map/ui/ElevationProfileChart";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
@@ -138,9 +142,12 @@ function generateCircleWaypointsFromCenterEdge(
 
 // Distance from point (px,py) to line segment (ax,ay)-(bx,by) in lat/lng space
 function pointToSegmentDist(
-  px: number, py: number,
-  ax: number, ay: number,
-  bx: number, by: number,
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
 ): number {
   const dx = bx - ax;
   const dy = by - ay;
@@ -149,7 +156,10 @@ function pointToSegmentDist(
     return Math.hypot(px - ax, py - ay);
   }
   // Project point onto segment, clamped to [0,1]
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)),
+  );
   const projX = ax + t * dx;
   const projY = ay + t * dy;
   return Math.hypot(px - projX, py - projY);
@@ -299,13 +309,17 @@ export default function MissionsPage() {
   const routeDrawMode = useUIStore((s) => s.routeDrawMode);
   const setRouteDrawMode = useUIStore((s) => s.setRouteDrawMode);
   const activeDrawingWaypoints = useUIStore((s) => s.activeDrawingWaypoints);
-  const setActiveDrawingWaypoints = useUIStore((s) => s.setActiveDrawingWaypoints);
+  const setActiveDrawingWaypoints = useUIStore(
+    (s) => s.setActiveDrawingWaypoints,
+  );
   const pathDragEnabled = useUIStore((s) => s.pathDragEnabled);
   const setPathDragEnabled = useUIStore((s) => s.setPathDragEnabled);
   const expandedWaypointId = useUIStore((s) => s.expandedWaypointId);
   const setExpandedWaypointId = useUIStore((s) => s.setExpandedWaypointId);
   const elevationChartRouteId = useUIStore((s) => s.elevationChartRouteId);
-  const setElevationChartRouteId = useUIStore((s) => s.setElevationChartRouteId);
+  const setElevationChartRouteId = useUIStore(
+    (s) => s.setElevationChartRouteId,
+  );
   const routeEditMode = useUIStore((s) => s.routeEditMode);
   const setRouteEditMode = useUIStore((s) => s.setRouteEditMode);
   const cancelDrawing = useUIStore((s) => s.cancelDrawing);
@@ -331,7 +345,13 @@ export default function MissionsPage() {
       setSidebarCollapsed(false);
       selectDroneInStore(null);
     }
-  }, [storeSelectedDroneId, selectDroneInStore, setSelectedDroneId, setSidebarTab, setSidebarCollapsed]);
+  }, [
+    storeSelectedDroneId,
+    selectDroneInStore,
+    setSelectedDroneId,
+    setSidebarTab,
+    setSidebarCollapsed,
+  ]);
 
   // Cleanup hidden Cesium viewer on unmount
   useEffect(() => {
@@ -454,9 +474,12 @@ export default function MissionsPage() {
           let bestDist = Infinity;
           for (let i = 0; i < wps.length - 1; i++) {
             const d = pointToSegmentDist(
-              lat, lng,
-              wps[i].latitude, wps[i].longitude,
-              wps[i + 1].latitude, wps[i + 1].longitude,
+              lat,
+              lng,
+              wps[i].latitude,
+              wps[i].longitude,
+              wps[i + 1].latitude,
+              wps[i + 1].longitude,
             );
             if (d < bestDist) {
               bestDist = d;
@@ -467,9 +490,12 @@ export default function MissionsPage() {
           let bestIdx = bestSeg + 1;
           const lastSeg = wps.length - 2;
           if (bestSeg === 0 || bestSeg === lastSeg) {
-            const ax = wps[bestSeg].latitude, ay = wps[bestSeg].longitude;
-            const bx = wps[bestSeg + 1].latitude, by = wps[bestSeg + 1].longitude;
-            const dx = bx - ax, dy = by - ay;
+            const ax = wps[bestSeg].latitude,
+              ay = wps[bestSeg].longitude;
+            const bx = wps[bestSeg + 1].latitude,
+              by = wps[bestSeg + 1].longitude;
+            const dx = bx - ax,
+              dy = by - ay;
             const lenSq = dx * dx + dy * dy;
             if (lenSq > 0) {
               const t = ((lat - ax) * dx + (lng - ay) * dy) / lenSq;
@@ -479,22 +505,29 @@ export default function MissionsPage() {
           }
           insertWaypointInRoute(selectedRouteId, bestIdx, newWp);
         }
-        getElevation(lat, lng).then((elevation) => {
-          updateWaypointInRoute(selectedRouteId, wpId, { elevation });
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
-          }
-        });
-        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
-          updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Building height data unavailable.", "warning");
-          }
-        });
+        getElevation(lat, lng)
+          .then((elevation) => {
+            updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification(
+                "Elevation data unavailable — check Cesium Ion token or network connection.",
+                "warning",
+              );
+            }
+          });
+        getSurfaceHeight(lat, lng)
+          .then((surfaceHeight) => {
+            updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification("Building height data unavailable.", "warning");
+            }
+          });
         return;
       }
 
@@ -513,28 +546,45 @@ export default function MissionsPage() {
         return [...prev, newWp];
       });
 
-      getElevation(lat, lng).then((elevation) => {
-        setActiveDrawingWaypoints((prev) =>
-          prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
-        );
-      }).catch(() => {
-        if (!elevationErrorShown.current) {
-          elevationErrorShown.current = true;
-          addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
-        }
-      });
-      getSurfaceHeight(lat, lng).then((surfaceHeight) => {
-        setActiveDrawingWaypoints((prev) =>
-          prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
-        );
-      }).catch(() => {
-        if (!elevationErrorShown.current) {
-          elevationErrorShown.current = true;
-          addNotification("Building height data unavailable.", "warning");
-        }
-      });
+      getElevation(lat, lng)
+        .then((elevation) => {
+          setActiveDrawingWaypoints((prev) =>
+            prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
+          );
+        })
+        .catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification(
+              "Elevation data unavailable — check Cesium Ion token or network connection.",
+              "warning",
+            );
+          }
+        });
+      getSurfaceHeight(lat, lng)
+        .then((surfaceHeight) => {
+          setActiveDrawingWaypoints((prev) =>
+            prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
+          );
+        })
+        .catch(() => {
+          if (!elevationErrorShown.current) {
+            elevationErrorShown.current = true;
+            addNotification("Building height data unavailable.", "warning");
+          }
+        });
     },
-    [routeDrawMode, routeEditMode, editTool, selectedRouteId, routes, addWaypointToRoute, insertWaypointInRoute, updateWaypointInRoute, addNotification],
+    [
+      routeDrawMode,
+      routeEditMode,
+      editTool,
+      selectedRouteId,
+      routes,
+      addWaypointToRoute,
+      insertWaypointInRoute,
+      updateWaypointInRoute,
+      addNotification,
+    ],
   );
 
   // Handle tool change from toolbar — clear waypoints when switching
@@ -601,7 +651,9 @@ export default function MissionsPage() {
     (index: number, lat: number, lng: number) => {
       // Flag to prevent map click from adding a waypoint after drag
       justDraggedRef.current = true;
-      setTimeout(() => { justDraggedRef.current = false; }, 400);
+      setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 400);
 
       if (routeDrawMode) {
         setActiveDrawingWaypoints((prev) => {
@@ -611,32 +663,39 @@ export default function MissionsPage() {
           return updated;
         });
 
-        getElevation(lat, lng).then((elevation) => {
-          setActiveDrawingWaypoints((prev) => {
-            if (index < 0 || index >= prev.length) return prev;
-            const updated = [...prev];
-            updated[index] = { ...updated[index], elevation };
-            return updated;
+        getElevation(lat, lng)
+          .then((elevation) => {
+            setActiveDrawingWaypoints((prev) => {
+              if (index < 0 || index >= prev.length) return prev;
+              const updated = [...prev];
+              updated[index] = { ...updated[index], elevation };
+              return updated;
+            });
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification(
+                "Elevation data unavailable — check Cesium Ion token or network connection.",
+                "warning",
+              );
+            }
           });
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
-          }
-        });
-        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
-          setActiveDrawingWaypoints((prev) => {
-            if (index < 0 || index >= prev.length) return prev;
-            const updated = [...prev];
-            updated[index] = { ...updated[index], surfaceHeight };
-            return updated;
+        getSurfaceHeight(lat, lng)
+          .then((surfaceHeight) => {
+            setActiveDrawingWaypoints((prev) => {
+              if (index < 0 || index >= prev.length) return prev;
+              const updated = [...prev];
+              updated[index] = { ...updated[index], surfaceHeight };
+              return updated;
+            });
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification("Building height data unavailable.", "warning");
+            }
           });
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Building height data unavailable.", "warning");
-          }
-        });
       } else if (selectedRouteId) {
         const route = routes.find((r) => r.id === selectedRouteId);
         if (route && route.waypoints[index]) {
@@ -646,26 +705,39 @@ export default function MissionsPage() {
             longitude: lng,
           });
 
-          getElevation(lat, lng).then((elevation) => {
-            updateWaypointInRoute(selectedRouteId, wpId, { elevation });
-          }).catch(() => {
-            if (!elevationErrorShown.current) {
-              elevationErrorShown.current = true;
-              addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
-            }
-          });
-          getSurfaceHeight(lat, lng).then((surfaceHeight) => {
-            updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
-          }).catch(() => {
-            if (!elevationErrorShown.current) {
-              elevationErrorShown.current = true;
-              addNotification("Building height data unavailable.", "warning");
-            }
-          });
+          getElevation(lat, lng)
+            .then((elevation) => {
+              updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+            })
+            .catch(() => {
+              if (!elevationErrorShown.current) {
+                elevationErrorShown.current = true;
+                addNotification(
+                  "Elevation data unavailable — check Cesium Ion token or network connection.",
+                  "warning",
+                );
+              }
+            });
+          getSurfaceHeight(lat, lng)
+            .then((surfaceHeight) => {
+              updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+            })
+            .catch(() => {
+              if (!elevationErrorShown.current) {
+                elevationErrorShown.current = true;
+                addNotification("Building height data unavailable.", "warning");
+              }
+            });
         }
       }
     },
-    [routeDrawMode, selectedRouteId, routes, updateWaypointInRoute, addNotification],
+    [
+      routeDrawMode,
+      selectedRouteId,
+      routes,
+      updateWaypointInRoute,
+      addNotification,
+    ],
   );
 
   // Active drawing OR selected route: insert waypoint between two
@@ -673,16 +745,25 @@ export default function MissionsPage() {
     (afterIndex: number, lat: number, lng: number) => {
       // Flag to prevent map click from adding a waypoint after midpoint drag
       justDraggedRef.current = true;
-      setTimeout(() => { justDraggedRef.current = false; }, 400);
+      setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 400);
 
       const wpId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
 
       if (routeDrawMode) {
         setActiveDrawingWaypoints((prev) => {
           let maxNum = 0;
-          prev.forEach((w) => { if (w.waypointNumber && w.waypointNumber > maxNum) maxNum = w.waypointNumber; });
+          prev.forEach((w) => {
+            if (w.waypointNumber && w.waypointNumber > maxNum)
+              maxNum = w.waypointNumber;
+          });
           const newWp: RouteWaypoint = {
-            id: wpId, latitude: lat, longitude: lng, altitude: 50, speed: 10,
+            id: wpId,
+            latitude: lat,
+            longitude: lng,
+            altitude: 50,
+            speed: 10,
             waypointNumber: maxNum + 1,
           };
           const updated = [...prev];
@@ -690,53 +771,81 @@ export default function MissionsPage() {
           return updated;
         });
 
-        getElevation(lat, lng).then((elevation) => {
-          setActiveDrawingWaypoints((prev) =>
-            prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
-          );
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
-          }
-        });
-        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
-          setActiveDrawingWaypoints((prev) =>
-            prev.map((wp) => (wp.id === wpId ? { ...wp, surfaceHeight } : wp)),
-          );
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Building height data unavailable.", "warning");
-          }
-        });
+        getElevation(lat, lng)
+          .then((elevation) => {
+            setActiveDrawingWaypoints((prev) =>
+              prev.map((wp) => (wp.id === wpId ? { ...wp, elevation } : wp)),
+            );
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification(
+                "Elevation data unavailable — check Cesium Ion token or network connection.",
+                "warning",
+              );
+            }
+          });
+        getSurfaceHeight(lat, lng)
+          .then((surfaceHeight) => {
+            setActiveDrawingWaypoints((prev) =>
+              prev.map((wp) =>
+                wp.id === wpId ? { ...wp, surfaceHeight } : wp,
+              ),
+            );
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification("Building height data unavailable.", "warning");
+            }
+          });
       } else if (selectedRouteId) {
         const route = routes.find((r) => r.id === selectedRouteId);
         const newWp: RouteWaypoint = {
-          id: wpId, latitude: lat, longitude: lng, altitude: 50, speed: 10,
+          id: wpId,
+          latitude: lat,
+          longitude: lng,
+          altitude: 50,
+          speed: 10,
           waypointNumber: route ? getNextWpNumber(route) : 1,
         };
         insertWaypointInRoute(selectedRouteId, afterIndex + 1, newWp);
 
-        getElevation(lat, lng).then((elevation) => {
-          updateWaypointInRoute(selectedRouteId, wpId, { elevation });
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Elevation data unavailable — check Cesium Ion token or network connection.", "warning");
-          }
-        });
-        getSurfaceHeight(lat, lng).then((surfaceHeight) => {
-          updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
-        }).catch(() => {
-          if (!elevationErrorShown.current) {
-            elevationErrorShown.current = true;
-            addNotification("Building height data unavailable.", "warning");
-          }
-        });
+        getElevation(lat, lng)
+          .then((elevation) => {
+            updateWaypointInRoute(selectedRouteId, wpId, { elevation });
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification(
+                "Elevation data unavailable — check Cesium Ion token or network connection.",
+                "warning",
+              );
+            }
+          });
+        getSurfaceHeight(lat, lng)
+          .then((surfaceHeight) => {
+            updateWaypointInRoute(selectedRouteId, wpId, { surfaceHeight });
+          })
+          .catch(() => {
+            if (!elevationErrorShown.current) {
+              elevationErrorShown.current = true;
+              addNotification("Building height data unavailable.", "warning");
+            }
+          });
       }
     },
-    [routeDrawMode, selectedRouteId, routes, getNextWpNumber, insertWaypointInRoute, updateWaypointInRoute, addNotification],
+    [
+      routeDrawMode,
+      selectedRouteId,
+      routes,
+      getNextWpNumber,
+      insertWaypointInRoute,
+      updateWaypointInRoute,
+      addNotification,
+    ],
   );
 
   // Active drawing OR selected route: delete wrong waypoint
@@ -1047,7 +1156,9 @@ export default function MissionsPage() {
     // Block if drone battery is below 20%
     const simDrone = drones.find((d) => d.id === simDroneId);
     if (simDrone && simDrone.telemetry.batteryPercent < 20) {
-      alert(`Cannot start flight. Drone battery is at ${simDrone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required.`);
+      alert(
+        `Cannot start flight. Drone battery is at ${simDrone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required.`,
+      );
       return;
     }
 
@@ -1312,8 +1423,7 @@ export default function MissionsPage() {
                   </div>
                 ) : (
                   stations.map((station) => {
-                    const isStationSelected =
-                      selectedStationId === station.id;
+                    const isStationSelected = selectedStationId === station.id;
                     const isEditing =
                       isStationSelected &&
                       modalMode === "edit" &&
@@ -1497,11 +1607,20 @@ export default function MissionsPage() {
                                         const lat = parseFloat(form.latitude);
                                         const lon = parseFloat(form.longitude);
                                         const h = parseFloat(form.height) || 0;
-                                        if (!form.name.trim() || isNaN(lat) || isNaN(lon)) return;
+                                        if (
+                                          !form.name.trim() ||
+                                          isNaN(lat) ||
+                                          isNaN(lon)
+                                        )
+                                          return;
                                         if (editingStationId !== null) {
                                           updateStation(editingStationId, {
                                             name: form.name.trim(),
-                                            location: { latitude: lat, longitude: lon, height: h },
+                                            location: {
+                                              latitude: lat,
+                                              longitude: lon,
+                                              height: h,
+                                            },
                                           });
                                         }
                                         setEditingStationId(null);
@@ -1522,8 +1641,7 @@ export default function MissionsPage() {
                                         Location
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground font-mono">
-                                        {station.location.latitude.toFixed(6)}
-                                        ,{" "}
+                                        {station.location.latitude.toFixed(6)},{" "}
                                         {station.location.longitude.toFixed(6)}
                                       </div>
                                     </div>
@@ -1659,9 +1777,7 @@ export default function MissionsPage() {
                           >
                             <div
                               className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                                isActive
-                                  ? "bg-green-500/15"
-                                  : "bg-sky-500/10"
+                                isActive ? "bg-green-500/15" : "bg-sky-500/10"
                               }`}
                             >
                               <DroneIcon
@@ -1869,7 +1985,9 @@ export default function MissionsPage() {
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
                                         Battery
                                       </div>
-                                      <div className={`text-[11px] font-semibold ${getBatteryColor(battPct)}`}>
+                                      <div
+                                        className={`text-[11px] font-semibold ${getBatteryColor(battPct)}`}
+                                      >
                                         {battPct.toFixed(1)}%
                                       </div>
                                     </div>
@@ -1878,7 +1996,10 @@ export default function MissionsPage() {
                                         Signal
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
-                                        {drone.telemetry.signalStrength.toFixed(0)}%
+                                        {drone.telemetry.signalStrength.toFixed(
+                                          0,
+                                        )}
+                                        %
                                       </div>
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
@@ -1896,7 +2017,8 @@ export default function MissionsPage() {
                                         Speed
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
-                                        {drone.telemetry.groundSpeed.toFixed(1)} m/s
+                                        {drone.telemetry.groundSpeed.toFixed(1)}{" "}
+                                        m/s
                                       </div>
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
@@ -1904,7 +2026,8 @@ export default function MissionsPage() {
                                         Heading
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
-                                        {drone.telemetry.heading.toFixed(0)}&deg;
+                                        {drone.telemetry.heading.toFixed(0)}
+                                        &deg;
                                       </div>
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
@@ -2063,7 +2186,9 @@ export default function MissionsPage() {
                                   value={route.name}
                                   onClick={(e) => e.stopPropagation()}
                                   onChange={(e) =>
-                                    updateRoute(route.id, { name: e.target.value })
+                                    updateRoute(route.id, {
+                                      name: e.target.value,
+                                    })
                                   }
                                   className="text-[13px] font-bold text-foreground bg-white/[0.08] border border-white/[0.12] rounded-md px-1.5 py-0.5 w-full outline-none focus:border-primary/50 focus:bg-white/[0.12] transition-all"
                                 />
@@ -2101,7 +2226,10 @@ export default function MissionsPage() {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (routeEditMode && selectedRouteId === route.id) {
+                                if (
+                                  routeEditMode &&
+                                  selectedRouteId === route.id
+                                ) {
                                   setRouteEditMode(false);
                                 } else {
                                   // Cancel any active drawing first
@@ -2118,7 +2246,11 @@ export default function MissionsPage() {
                                   ? "bg-green-500/25 text-green-400 shadow-[0_0_8px_rgba(34,197,94,0.3)]"
                                   : "bg-white/[0.06] hover:bg-green-500/20 text-green-400/60 hover:text-green-400 hover:shadow-[0_0_6px_rgba(34,197,94,0.2)]"
                               }`}
-                              title={routeEditMode && selectedRouteId === route.id ? "Stop editing" : "Edit route"}
+                              title={
+                                routeEditMode && selectedRouteId === route.id
+                                  ? "Stop editing"
+                                  : "Edit route"
+                              }
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
@@ -2186,14 +2318,23 @@ export default function MissionsPage() {
                                       onDragOver={(e) => {
                                         e.preventDefault();
                                         e.dataTransfer.dropEffect = "move";
-                                        if (dragWpRef.current?.routeId === route.id) setDragOverWpIdx(idx);
+                                        if (
+                                          dragWpRef.current?.routeId ===
+                                          route.id
+                                        )
+                                          setDragOverWpIdx(idx);
                                       }}
                                       onDragLeave={() => setDragOverWpIdx(null)}
                                       onDrop={(e) => {
                                         e.preventDefault();
                                         setDragOverWpIdx(null);
-                                        if (!dragWpRef.current || dragWpRef.current.routeId !== route.id) return;
-                                        const fromIdx = dragWpRef.current.fromIdx;
+                                        if (
+                                          !dragWpRef.current ||
+                                          dragWpRef.current.routeId !== route.id
+                                        )
+                                          return;
+                                        const fromIdx =
+                                          dragWpRef.current.fromIdx;
                                         if (fromIdx === idx) return;
                                         const wps = [...route.waypoints];
                                         const [moved] = wps.splice(fromIdx, 1);
@@ -2237,8 +2378,12 @@ export default function MissionsPage() {
                                               draggable
                                               onDragStart={(e) => {
                                                 e.stopPropagation();
-                                                dragWpRef.current = { routeId: route.id, fromIdx: idx };
-                                                e.dataTransfer.effectAllowed = "move";
+                                                dragWpRef.current = {
+                                                  routeId: route.id,
+                                                  fromIdx: idx,
+                                                };
+                                                e.dataTransfer.effectAllowed =
+                                                  "move";
                                               }}
                                               onDragEnd={() => {
                                                 dragWpRef.current = null;
@@ -2246,7 +2391,9 @@ export default function MissionsPage() {
                                               }}
                                               className="flex-shrink-0 cursor-grab active:cursor-grabbing p-0.5 rounded text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors"
                                               title="Drag to reorder"
-                                              onClick={(e) => e.stopPropagation()}
+                                              onClick={(e) =>
+                                                e.stopPropagation()
+                                              }
                                             >
                                               <GripVertical className="w-3.5 h-3.5" />
                                             </div>
@@ -2273,7 +2420,8 @@ export default function MissionsPage() {
                                                   <span
                                                     className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0"
                                                     style={{
-                                                      backgroundColor: route.color + "20",
+                                                      backgroundColor:
+                                                        route.color + "20",
                                                       color: route.color,
                                                     }}
                                                   >
@@ -2698,40 +2846,43 @@ export default function MissionsPage() {
                                                     </span>
                                                   </div>
                                                   {/* Recharge Point toggle (not for takeoff waypoint) */}
-                                                  {idx !== 0 && <div className="flex items-center gap-2">
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          {
-                                                            isRechargePoint: !(
-                                                              wp.isRechargePoint ??
-                                                              false
-                                                            ),
-                                                          },
-                                                        )
-                                                      }
-                                                      className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
-                                                        wp.isRechargePoint
-                                                          ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
-                                                          : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
-                                                      }`}
-                                                    >
-                                                      <div
-                                                        className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                  {idx !== 0 && (
+                                                    <div className="flex items-center gap-2">
+                                                      <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                          updateWaypointInRoute(
+                                                            route.id,
+                                                            wp.id,
+                                                            {
+                                                              isRechargePoint:
+                                                                !(
+                                                                  wp.isRechargePoint ??
+                                                                  false
+                                                                ),
+                                                            },
+                                                          )
+                                                        }
+                                                        className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
                                                           wp.isRechargePoint
-                                                            ? "left-[16px]"
-                                                            : "left-[2px]"
+                                                            ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
+                                                            : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
                                                         }`}
-                                                      />
-                                                    </button>
-                                                    <BatteryCharging className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
-                                                    <label className="text-[9px] text-muted-foreground flex-shrink-0">
-                                                      Recharge Point
-                                                    </label>
-                                                  </div>}
+                                                      >
+                                                        <div
+                                                          className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                            wp.isRechargePoint
+                                                              ? "left-[16px]"
+                                                              : "left-[2px]"
+                                                          }`}
+                                                        />
+                                                      </button>
+                                                      <BatteryCharging className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
+                                                      <label className="text-[9px] text-muted-foreground flex-shrink-0">
+                                                        Recharge Point
+                                                      </label>
+                                                    </div>
+                                                  )}
                                                 </div>
                                               </div>
                                             </div>
@@ -2918,9 +3069,7 @@ export default function MissionsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
             <div className="p-6 border-b border-border flex items-center justify-between">
-              <h2 className="text-xl font-bold text-foreground">
-                Add Drone
-              </h2>
+              <h2 className="text-xl font-bold text-foreground">Add Drone</h2>
               <button
                 onClick={() => setModalMode(null)}
                 className="p-1 rounded hover:bg-accent text-muted-foreground"

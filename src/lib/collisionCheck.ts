@@ -48,7 +48,9 @@ export function hasRouteCollision(routeId: string): boolean {
 
   const dists = cumulativeDistances(effectiveWps);
   const mslValues = effectiveWps.map(
-    (wp) => wp.mslAltitude ?? (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0),
+    (wp) =>
+      wp.mslAltitude ??
+      (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0),
   );
 
   // 2. Check using cached terrain/surface profiles (most accurate, matches chart)
@@ -66,7 +68,10 @@ export function hasRouteCollision(routeId: string): boolean {
 
       // Building collision: terrain < MSL < surface (equal means no collision)
       if (surfaceProfile && i < surfaceProfile.length) {
-        const surfaceH = Math.max(surfaceProfile[i].surfaceHeight, pt.elevation);
+        const surfaceH = Math.max(
+          surfaceProfile[i].surfaceHeight,
+          pt.elevation,
+        );
         if (mslAtDist > pt.elevation && mslAtDist < surfaceH) return true;
       }
     }
@@ -75,7 +80,8 @@ export function hasRouteCollision(routeId: string): boolean {
   // 3. Fallback: check waypoint-level data
   for (const wp of wps) {
     const msl =
-      wp.mslAltitude ?? (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0);
+      wp.mslAltitude ??
+      (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0);
     const terrain = wp.elevation ?? 0;
     const surface = wp.surfaceHeight ?? terrain;
 
@@ -90,7 +96,9 @@ export function hasRouteCollision(routeId: string): boolean {
  * Find the matching FlightRoute for a mission by comparing waypoint coordinates.
  * Returns the route ID if found, or undefined.
  */
-export function findRouteIdForMission(missionWaypoints: { latitude: number; longitude: number }[]): string | undefined {
+export function findRouteIdForMission(
+  missionWaypoints: { latitude: number; longitude: number }[],
+): string | undefined {
   const flightRoutes = useRouteStore.getState().routes;
   const matched = flightRoutes.find((fr) => {
     if (fr.waypoints.length !== missionWaypoints.length) return false;
@@ -107,7 +115,9 @@ export function findRouteIdForMission(missionWaypoints: { latitude: number; long
  * Check if a mission's underlying route has collision.
  * Matches the mission's waypoints to a FlightRoute and checks collision.
  */
-export function hasMissionRouteCollision(missionWaypoints: { latitude: number; longitude: number }[]): boolean {
+export function hasMissionRouteCollision(
+  missionWaypoints: { latitude: number; longitude: number }[],
+): boolean {
   const routeId = findRouteIdForMission(missionWaypoints);
   if (!routeId) return false;
   return hasRouteCollision(routeId);

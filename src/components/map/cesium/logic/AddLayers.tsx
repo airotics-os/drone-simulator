@@ -372,7 +372,11 @@ export function AddLayers({
       clearEntities();
       unsubscribe();
       try {
-        if (currentViewer && !currentViewer.isDestroyed() && currentViewer.scene) {
+        if (
+          currentViewer &&
+          !currentViewer.isDestroyed() &&
+          currentViewer.scene
+        ) {
           const canvas = currentViewer.scene.canvas as HTMLCanvasElement & {
             _drawHandler?: { destroy: () => void };
             _waypointDragHandler?: { destroy: () => void };

@@ -4,7 +4,12 @@ export function syncMiniMapCamera(
   mainViewerRef: MutableRefObject<Viewer | null>,
   miniViewerRef: MutableRefObject<Viewer | null>,
 ) {
-  if (!mainViewerRef.current || mainViewerRef.current.isDestroyed() || !mainViewerRef.current.scene) return;
+  if (
+    !mainViewerRef.current ||
+    mainViewerRef.current.isDestroyed() ||
+    !mainViewerRef.current.scene
+  )
+    return;
 
   mainViewerRef.current.scene.postRender.addEventListener(() => {
     if (
@@ -32,9 +37,17 @@ export function syncMiniMapCamera(
       // height = miniViewerRef.current.scene.globe.getHeight(carto) || 0; // Commented out unused variable
     }
     // Set mini map camera 100m above terrain
-    if (miniViewerRef.current && !miniViewerRef.current.isDestroyed() && miniViewerRef.current.scene) {
+    if (
+      miniViewerRef.current &&
+      !miniViewerRef.current.isDestroyed() &&
+      miniViewerRef.current.scene
+    ) {
       miniViewerRef.current.scene.camera.setView({
-        destination: Cartesian3.fromRadians(carto.longitude, carto.latitude, 200),
+        destination: Cartesian3.fromRadians(
+          carto.longitude,
+          carto.latitude,
+          200,
+        ),
         orientation: {
           heading: camera.heading,
           pitch: Math.toRadians(-45.0), // 45 degree angle from the screen

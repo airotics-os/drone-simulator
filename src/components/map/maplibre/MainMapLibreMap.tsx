@@ -2,7 +2,10 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useMapLibreContext, setGlobalMainMap } from "@/context/MapLibreContext";
+import {
+  useMapLibreContext,
+  setGlobalMainMap,
+} from "@/context/MapLibreContext";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { RouteLayer } from "@/components/map/ui/RouteLayer";
@@ -83,7 +86,7 @@ export default function MainMapLibreMap() {
         setActiveBasemap(basemapId);
       }
     },
-    [mainMapRef]
+    [mainMapRef],
   );
 
   // Handle position change from mini map
@@ -96,7 +99,7 @@ export default function MainMapLibreMap() {
         duration: 1000,
       });
     },
-    [mainMapRef]
+    [mainMapRef],
   );
 
   return (

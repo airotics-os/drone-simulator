@@ -134,9 +134,7 @@ function applyMessage(state, msg) {
       break;
 
     case "RADIO_STATUS":
-      state.signalStrength = Math.round(
-        (msg.fields.rssi / 254) * 100
-      );
+      state.signalStrength = Math.round((msg.fields.rssi / 254) * 100);
       break;
   }
 }

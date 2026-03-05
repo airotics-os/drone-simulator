@@ -147,9 +147,7 @@ export default function FleetPage() {
           <div className="text-sm text-muted-foreground">Total Drones</div>
         </div>
         <div className="bg-card rounded-lg p-4 border border-green-500/30 shadow-sm">
-          <div className="text-2xl font-bold text-green-500">
-            {activeCount}
-          </div>
+          <div className="text-2xl font-bold text-green-500">{activeCount}</div>
           <div className="text-sm text-muted-foreground">Active</div>
         </div>
         <div className="bg-card rounded-lg p-4 border border-cyan-500/30 shadow-sm">
@@ -281,7 +279,8 @@ export default function FleetPage() {
                           </span>
                         </div>
                         <div className="text-sm font-semibold text-foreground truncate">
-                          {drone.telemetry.latitude.toFixed(4)}, {drone.telemetry.longitude.toFixed(4)}
+                          {drone.telemetry.latitude.toFixed(4)},{" "}
+                          {drone.telemetry.longitude.toFixed(4)}
                         </div>
                       </div>
                       <div>
@@ -368,7 +367,9 @@ export default function FleetPage() {
                               ? "bg-orange-500"
                               : "bg-destructive"
                         }`}
-                        style={{ width: `${selected.telemetry.batteryPercent}%` }}
+                        style={{
+                          width: `${selected.telemetry.batteryPercent}%`,
+                        }}
                       />
                     </div>
                     <div className="flex justify-between">
@@ -471,7 +472,9 @@ export default function FleetPage() {
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-foreground">
-                        {new Date(selected.lastMaintenance).toLocaleDateString()}
+                        {new Date(
+                          selected.lastMaintenance,
+                        ).toLocaleDateString()}
                       </div>
                     </div>
                     <div className="bg-muted/30 rounded-lg p-3">
@@ -482,7 +485,9 @@ export default function FleetPage() {
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-foreground">
-                        {new Date(selected.nextMaintenance).toLocaleDateString()}
+                        {new Date(
+                          selected.nextMaintenance,
+                        ).toLocaleDateString()}
                       </div>
                     </div>
                   </div>

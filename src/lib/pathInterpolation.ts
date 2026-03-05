@@ -97,7 +97,10 @@ export function computeLineCoords(
     // Multi-point circle (e.g. 16 perimeter waypoints): close if not already closed
     const first = rawCoords[0];
     const last = rawCoords[rawCoords.length - 1];
-    if (Math.abs(first[0] - last[0]) > 0.00001 || Math.abs(first[1] - last[1]) > 0.00001) {
+    if (
+      Math.abs(first[0] - last[0]) > 0.00001 ||
+      Math.abs(first[1] - last[1]) > 0.00001
+    ) {
       return [...rawCoords, rawCoords[0]];
     }
     return rawCoords;
@@ -105,7 +108,10 @@ export function computeLineCoords(
     // Close the polygon if not already closed
     const first = rawCoords[0];
     const last = rawCoords[rawCoords.length - 1];
-    if (Math.abs(first[0] - last[0]) > 0.00001 || Math.abs(first[1] - last[1]) > 0.00001) {
+    if (
+      Math.abs(first[0] - last[0]) > 0.00001 ||
+      Math.abs(first[1] - last[1]) > 0.00001
+    ) {
       return [...rawCoords, rawCoords[0]];
     }
     return rawCoords;

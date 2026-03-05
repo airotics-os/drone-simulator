@@ -40,27 +40,59 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       });
 
       // Glow fades in
-      tl.to(glow, { opacity: 0.5, scale: 1, duration: 0.6, ease: "power2.out" }, 0);
+      tl.to(
+        glow,
+        { opacity: 0.5, scale: 1, duration: 0.6, ease: "power2.out" },
+        0,
+      );
 
       // Logo fades in
-      tl.to(logo, { opacity: 1, scale: 1, duration: 0.5, ease: "power2.out" }, 0.1);
+      tl.to(
+        logo,
+        { opacity: 1, scale: 1, duration: 0.5, ease: "power2.out" },
+        0.1,
+      );
 
       // Glow pulse out
-      tl.to(glow, { opacity: 1, scale: 1.15, duration: 0.4, ease: "power2.out" }, 0.5);
-      tl.to(logo, {
-        filter: "drop-shadow(0 0 24px rgba(6,182,212,0.9)) drop-shadow(0 0 48px rgba(139,92,246,0.4))",
-        duration: 0.4, ease: "power2.out",
-      }, 0.5);
+      tl.to(
+        glow,
+        { opacity: 1, scale: 1.15, duration: 0.4, ease: "power2.out" },
+        0.5,
+      );
+      tl.to(
+        logo,
+        {
+          filter:
+            "drop-shadow(0 0 24px rgba(6,182,212,0.9)) drop-shadow(0 0 48px rgba(139,92,246,0.4))",
+          duration: 0.4,
+          ease: "power2.out",
+        },
+        0.5,
+      );
 
       // Settle back
-      tl.to(glow, { opacity: 0.4, scale: 1, duration: 0.5, ease: "power2.inOut" }, 0.95);
-      tl.to(logo, {
-        filter: "drop-shadow(0 0 10px rgba(6,182,212,0.6)) drop-shadow(0 0 20px rgba(6,182,212,0.2))",
-        duration: 0.5, ease: "power2.inOut",
-      }, 0.95);
+      tl.to(
+        glow,
+        { opacity: 0.4, scale: 1, duration: 0.5, ease: "power2.inOut" },
+        0.95,
+      );
+      tl.to(
+        logo,
+        {
+          filter:
+            "drop-shadow(0 0 10px rgba(6,182,212,0.6)) drop-shadow(0 0 20px rgba(6,182,212,0.2))",
+          duration: 0.5,
+          ease: "power2.inOut",
+        },
+        0.95,
+      );
 
       // Tagline
-      tl.to(tagline, { opacity: 0.6, y: 0, duration: 0.4, ease: "power2.out" }, 1.0);
+      tl.to(
+        tagline,
+        { opacity: 0.6, y: 0, duration: 0.4, ease: "power2.out" },
+        1.0,
+      );
 
       // Hold
       tl.to(glow, { opacity: 0.3, duration: 0.6, ease: "sine.inOut" }, 1.5);
@@ -78,7 +110,8 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       <div
         className="absolute inset-0"
         style={{
-          background: "radial-gradient(ellipse at 50% 50%, transparent 20%, rgba(0,0,0,0.5) 100%)",
+          background:
+            "radial-gradient(ellipse at 50% 50%, transparent 20%, rgba(0,0,0,0.5) 100%)",
         }}
       />
 

@@ -32,7 +32,13 @@ const DEFAULT_FLIGHT_ALT = 80; // fallback metres MSL
 const BUILDING_CLEARANCE = 50; // metres above building rooftop
 const SEGMENT_SAMPLE_INTERVAL = 50; // metres between intermediate samples
 
-const ACTIVE_DRONE_STATUSES = new Set(["flying", "hovering", "returning", "takeoff", "landing"]);
+const ACTIVE_DRONE_STATUSES = new Set([
+  "flying",
+  "hovering",
+  "returning",
+  "takeoff",
+  "landing",
+]);
 
 function findStationByCoord(
   stations: Station[],
@@ -146,9 +152,13 @@ export function CesiumRouteLayer({
       const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
       const isSelected = drone.id === state.selectedDroneId;
       if (!isActive && !isSelected) continue;
-      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+      const mission = state.missions.find(
+        (m) => m.id === drone.currentMissionId,
+      );
       if (mission) {
-        parts.push(`${mission.id}:${mission.waypoints.length}:${mission.waypoints.map((w) => `${w.latitude.toFixed(6)},${w.longitude.toFixed(6)},${w.altitude}`).join(";")}`);
+        parts.push(
+          `${mission.id}:${mission.waypoints.length}:${mission.waypoints.map((w) => `${w.latitude.toFixed(6)},${w.longitude.toFixed(6)},${w.altitude}`).join(";")}`,
+        );
       }
     }
     return parts.join("|");
@@ -170,14 +180,28 @@ export function CesiumRouteLayer({
       if (!isActive && !isSelected) continue;
       if (!drone.currentMissionId) continue;
 
-      const mission = state.missions.find((m) => m.id === drone.currentMissionId);
-      if (!mission || !mission.waypoints || mission.waypoints.length < 2) continue;
+      const mission = state.missions.find(
+        (m) => m.id === drone.currentMissionId,
+      );
+      if (!mission || !mission.waypoints || mission.waypoints.length < 2)
+        continue;
 
-      const coords: [number, number][] = mission.waypoints.map((wp) => [wp.longitude, wp.latitude]);
+      const coords: [number, number][] = mission.waypoints.map((wp) => [
+        wp.longitude,
+        wp.latitude,
+      ]);
       const firstWp = mission.waypoints[0];
       const lastWp = mission.waypoints[mission.waypoints.length - 1];
-      const startStation = findStationByCoord(stations, firstWp.latitude, firstWp.longitude);
-      const endStation = findStationByCoord(stations, lastWp.latitude, lastWp.longitude);
+      const startStation = findStationByCoord(
+        stations,
+        firstWp.latitude,
+        firstWp.longitude,
+      );
+      const endStation = findStationByCoord(
+        stations,
+        lastWp.latitude,
+        lastWp.longitude,
+      );
 
       // Try to find matching flight route from routeStore for per-waypoint altitudes
       const matchedRoute = flightRoutes.find((fr) => {
@@ -205,7 +229,12 @@ export function CesiumRouteLayer({
 
       const shapeType = mission.shapeType ?? matchedRoute?.shapeType;
       const denseCoords = computeLineCoords(coords, shapeType);
-      const denseAlts = interpolateAltitudesForDense(coords, altitudes, denseCoords, shapeType);
+      const denseAlts = interpolateAltitudesForDense(
+        coords,
+        altitudes,
+        denseCoords,
+        shapeType,
+      );
 
       routes[drone.id] = {
         coordinates: coords,
@@ -223,7 +252,9 @@ export function CesiumRouteLayer({
     if (selectedDroneId && !routes[selectedDroneId]) {
       const explicitRoute = droneRoutes[selectedDroneId];
       if (explicitRoute) {
-        const start = stations.find((s) => s.id === explicitRoute.startStationId);
+        const start = stations.find(
+          (s) => s.id === explicitRoute.startStationId,
+        );
         const end = stations.find((s) => s.id === explicitRoute.endStationId);
         if (start && end) {
           const coords: [number, number][] = [
@@ -245,7 +276,14 @@ export function CesiumRouteLayer({
 
     return routes;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDroneKey, missionWaypointKey, droneRoutes, selectedDroneId, stations, flightRoutes]);
+  }, [
+    activeDroneKey,
+    missionWaypointKey,
+    droneRoutes,
+    selectedDroneId,
+    stations,
+    flightRoutes,
+  ]);
 
   /* -- Helper: create all route entities from sky positions -- */
   function renderRouteEntities(
@@ -481,13 +519,20 @@ export function CesiumRouteLayer({
       // Share dense altitudes with CesiumDroneLayer via cache
       setRouteAltitudes(droneId, route.denseCoordinates, route.denseAltitudes);
 
-      const entities = renderRouteEntities(viewer, droneId, route, skyPositions);
+      const entities = renderRouteEntities(
+        viewer,
+        droneId,
+        route,
+        skyPositions,
+      );
       entitiesRef.current.push(...entities);
     }
 
     // Zoom to fit route — but only if no drone is being tracked,
     // otherwise the drone follow camera in CesiumDroneLayer handles focus
-    const anyTracking = useDroneStore.getState().drones.some((d) => d.isTracking);
+    const anyTracking = useDroneStore
+      .getState()
+      .drones.some((d) => d.isTracking);
     if (entries.length > 0 && !anyTracking) {
       // Use ground-level positions for bounding sphere so altitude doesn't
       // inflate the radius and push the camera too far away
@@ -528,7 +573,10 @@ export function CesiumRouteLayer({
             const [lng1, lat1] = route.denseCoordinates[i];
             const [lng2, lat2] = route.denseCoordinates[i + 1];
             const dist = haversineDistance(lat1, lng1, lat2, lng2);
-            const steps = Math.max(1, Math.ceil(dist / SEGMENT_SAMPLE_INTERVAL));
+            const steps = Math.max(
+              1,
+              Math.ceil(dist / SEGMENT_SAMPLE_INTERVAL),
+            );
             for (let s = 0; s <= steps; s++) {
               if (i > 0 && s === 0) continue;
               const t = s / steps;
@@ -568,8 +616,9 @@ export function CesiumRouteLayer({
             );
 
             // Rebuild sky positions using dense path at raised altitudes
-            const newSkyPositions = route.denseCoordinates.map(([lng, lat], i) =>
-              Cartesian3.fromDegrees(lng, lat, raisedDenseAltitudes[i]),
+            const newSkyPositions = route.denseCoordinates.map(
+              ([lng, lat], i) =>
+                Cartesian3.fromDegrees(lng, lat, raisedDenseAltitudes[i]),
             );
 
             // Replace pipe entities with raised positions
@@ -640,7 +689,11 @@ export function CesiumRouteLayer({
             );
 
             // Update shared altitude cache with raised dense values
-            setRouteAltitudes(droneId, route.denseCoordinates, raisedDenseAltitudes);
+            setRouteAltitudes(
+              droneId,
+              route.denseCoordinates,
+              raisedDenseAltitudes,
+            );
 
             // Raise raw altitudes for pillar updates
             const raisedRawAltitudes = route.altitudes.map((a) =>
@@ -652,11 +705,12 @@ export function CesiumRouteLayer({
               const pillarId = `route-pillar-cesium-${droneId}-${i}`;
               const pillarEntity = viewer.entities.getById(pillarId);
               if (pillarEntity && pillarEntity.polyline) {
-                (pillarEntity.polyline.positions as any) =
-                  new ConstantProperty([
+                (pillarEntity.polyline.positions as any) = new ConstantProperty(
+                  [
                     Cartesian3.fromDegrees(lng, lat, 0),
                     Cartesian3.fromDegrees(lng, lat, raisedRawAltitudes[i]),
-                  ]);
+                  ],
+                );
               }
             });
           } catch (err) {

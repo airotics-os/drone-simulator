@@ -21,7 +21,8 @@ export const mapLibreStyles: MapLibreStyle[] = [
     id: "dark-matter",
     name: "Dark Matter",
     image: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/preview.png",
-    styleUrl: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+    styleUrl:
+      "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
     description: "Dark style from CARTO",
   },
   {
@@ -34,15 +35,19 @@ export const mapLibreStyles: MapLibreStyle[] = [
   {
     id: "positron-nolabels",
     name: "Positron (No Labels)",
-    image: "https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/preview.png",
-    styleUrl: "https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/style.json",
+    image:
+      "https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/preview.png",
+    styleUrl:
+      "https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/style.json",
     description: "Light style without labels",
   },
   {
     id: "dark-matter-nolabels",
     name: "Dark (No Labels)",
-    image: "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/preview.png",
-    styleUrl: "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json",
+    image:
+      "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/preview.png",
+    styleUrl:
+      "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json",
     description: "Dark style without labels",
   },
 ];

@@ -138,9 +138,7 @@ export function samplePointsAlongLines(
  * Calculate a sensible survey line spacing based on polygon bounding box.
  * Default: bbox height / 15, clamped to 10-100m.
  */
-export function computeSurveySpacing(
-  polygon: [number, number][],
-): number {
+export function computeSurveySpacing(polygon: [number, number][]): number {
   if (polygon.length < 3) return 30;
 
   let minLat = Infinity,
@@ -150,7 +148,12 @@ export function computeSurveySpacing(
     if (lat > maxLat) maxLat = lat;
   }
 
-  const heightMeters = haversineDistance(minLat, polygon[0][0], maxLat, polygon[0][0]);
+  const heightMeters = haversineDistance(
+    minLat,
+    polygon[0][0],
+    maxLat,
+    polygon[0][0],
+  );
   const spacing = heightMeters / 15;
   return Math.max(10, Math.min(100, spacing));
 }

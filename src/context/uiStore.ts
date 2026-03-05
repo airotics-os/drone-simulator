@@ -83,7 +83,9 @@ interface UIStore {
 
   // Forms
   stationForm: StationForm;
-  setStationForm: (form: StationForm | ((prev: StationForm) => StationForm)) => void;
+  setStationForm: (
+    form: StationForm | ((prev: StationForm) => StationForm),
+  ) => void;
   droneForm: DroneForm;
   setDroneForm: (form: DroneForm | ((prev: DroneForm) => DroneForm)) => void;
   routeForm: RouteForm;
@@ -117,7 +119,9 @@ interface UIStore {
   routeDrawMode: DrawingTool;
   setRouteDrawMode: (mode: DrawingTool) => void;
   activeDrawingWaypoints: RouteWaypoint[];
-  setActiveDrawingWaypoints: (wps: RouteWaypoint[] | ((prev: RouteWaypoint[]) => RouteWaypoint[])) => void;
+  setActiveDrawingWaypoints: (
+    wps: RouteWaypoint[] | ((prev: RouteWaypoint[]) => RouteWaypoint[]),
+  ) => void;
   pathDragEnabled: boolean;
   setPathDragEnabled: (enabled: boolean | ((prev: boolean) => boolean)) => void;
 
@@ -137,104 +141,111 @@ interface UIStore {
 /* ── Store ── */
 
 export const useUIStore = create<UIStore>()(
-  devtools((set) => ({
-  // Selections
-  selectedStationId: null,
-  setSelectedStationId: (id) => set({ selectedStationId: id }),
-  selectedDroneId: null,
-  setSelectedDroneId: (id) => set({ selectedDroneId: id }),
-  selectedRouteId: null,
-  setSelectedRouteId: (id) => set({ selectedRouteId: id }),
+  devtools(
+    (set) => ({
+      // Selections
+      selectedStationId: null,
+      setSelectedStationId: (id) => set({ selectedStationId: id }),
+      selectedDroneId: null,
+      setSelectedDroneId: (id) => set({ selectedDroneId: id }),
+      selectedRouteId: null,
+      setSelectedRouteId: (id) => set({ selectedRouteId: id }),
 
-  // Modal
-  modalMode: null,
-  setModalMode: (mode) => set({ modalMode: mode }),
-  editingStationId: null,
-  setEditingStationId: (id) => set({ editingStationId: id }),
-  editingDroneId: null,
-  setEditingDroneId: (id) => set({ editingDroneId: id }),
+      // Modal
+      modalMode: null,
+      setModalMode: (mode) => set({ modalMode: mode }),
+      editingStationId: null,
+      setEditingStationId: (id) => set({ editingStationId: id }),
+      editingDroneId: null,
+      setEditingDroneId: (id) => set({ editingDroneId: id }),
 
-  // Forms
-  stationForm: emptyStationForm,
-  setStationForm: (form) =>
-    set((state) => ({
-      stationForm: typeof form === "function" ? form(state.stationForm) : form,
-    })),
-  droneForm: emptyDroneForm,
-  setDroneForm: (form) =>
-    set((state) => ({
-      droneForm: typeof form === "function" ? form(state.droneForm) : form,
-    })),
-  routeForm: emptyRouteForm,
-  setRouteForm: (form) =>
-    set((state) => ({
-      routeForm: typeof form === "function" ? form(state.routeForm) : form,
-    })),
+      // Forms
+      stationForm: emptyStationForm,
+      setStationForm: (form) =>
+        set((state) => ({
+          stationForm:
+            typeof form === "function" ? form(state.stationForm) : form,
+        })),
+      droneForm: emptyDroneForm,
+      setDroneForm: (form) =>
+        set((state) => ({
+          droneForm: typeof form === "function" ? form(state.droneForm) : form,
+        })),
+      routeForm: emptyRouteForm,
+      setRouteForm: (form) =>
+        set((state) => ({
+          routeForm: typeof form === "function" ? form(state.routeForm) : form,
+        })),
 
-  // Delete confirmations
-  deleteConfirmId: null,
-  setDeleteConfirmId: (id) => set({ deleteConfirmId: id }),
-  deleteDroneConfirmId: null,
-  setDeleteDroneConfirmId: (id) => set({ deleteDroneConfirmId: id }),
-  deleteRouteConfirmId: null,
-  setDeleteRouteConfirmId: (id) => set({ deleteRouteConfirmId: id }),
+      // Delete confirmations
+      deleteConfirmId: null,
+      setDeleteConfirmId: (id) => set({ deleteConfirmId: id }),
+      deleteDroneConfirmId: null,
+      setDeleteDroneConfirmId: (id) => set({ deleteDroneConfirmId: id }),
+      deleteRouteConfirmId: null,
+      setDeleteRouteConfirmId: (id) => set({ deleteRouteConfirmId: id }),
 
-  // Simulation
-  sourceStationId: "",
-  setSourceStationId: (id) => set({ sourceStationId: id }),
-  destStationId: "",
-  setDestStationId: (id) => set({ destStationId: id }),
-  simDroneId: "",
-  setSimDroneId: (id) => set({ simDroneId: id }),
+      // Simulation
+      sourceStationId: "",
+      setSourceStationId: (id) => set({ sourceStationId: id }),
+      destStationId: "",
+      setDestStationId: (id) => set({ destStationId: id }),
+      simDroneId: "",
+      setSimDroneId: (id) => set({ simDroneId: id }),
 
-  // Sidebar
-  sidebarCollapsed: false,
-  setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
-  sidebarTab: "routes",
-  setSidebarTab: (tab) => set({ sidebarTab: tab }),
+      // Sidebar
+      sidebarCollapsed: false,
+      setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+      sidebarTab: "routes",
+      setSidebarTab: (tab) => set({ sidebarTab: tab }),
 
-  // Drawing
-  drawMode: false,
-  setDrawMode: (mode) =>
-    set((state) => ({
-      drawMode: typeof mode === "function" ? mode(state.drawMode) : mode,
-    })),
-  routeDrawMode: null,
-  setRouteDrawMode: (mode) => set({ routeDrawMode: mode }),
-  activeDrawingWaypoints: [],
-  setActiveDrawingWaypoints: (wps) =>
-    set((state) => ({
-      activeDrawingWaypoints:
-        typeof wps === "function" ? wps(state.activeDrawingWaypoints) : wps,
-    })),
-  pathDragEnabled: false,
-  setPathDragEnabled: (enabled) =>
-    set((state) => ({
-      pathDragEnabled:
-        typeof enabled === "function" ? enabled(state.pathDragEnabled) : enabled,
-    })),
-
-  // Route UI
-  expandedWaypointId: null,
-  setExpandedWaypointId: (id) => set({ expandedWaypointId: id }),
-  elevationChartRouteId: null,
-  setElevationChartRouteId: (id) => set({ elevationChartRouteId: id }),
-  routeEditMode: false,
-  setRouteEditMode: (mode) => set({ routeEditMode: mode }),
-
-  // Bulk actions
-  cancelDrawing: () =>
-    set({
+      // Drawing
+      drawMode: false,
+      setDrawMode: (mode) =>
+        set((state) => ({
+          drawMode: typeof mode === "function" ? mode(state.drawMode) : mode,
+        })),
       routeDrawMode: null,
+      setRouteDrawMode: (mode) => set({ routeDrawMode: mode }),
       activeDrawingWaypoints: [],
+      setActiveDrawingWaypoints: (wps) =>
+        set((state) => ({
+          activeDrawingWaypoints:
+            typeof wps === "function" ? wps(state.activeDrawingWaypoints) : wps,
+        })),
       pathDragEnabled: false,
+      setPathDragEnabled: (enabled) =>
+        set((state) => ({
+          pathDragEnabled:
+            typeof enabled === "function"
+              ? enabled(state.pathDragEnabled)
+              : enabled,
+        })),
+
+      // Route UI
+      expandedWaypointId: null,
+      setExpandedWaypointId: (id) => set({ expandedWaypointId: id }),
+      elevationChartRouteId: null,
+      setElevationChartRouteId: (id) => set({ elevationChartRouteId: id }),
       routeEditMode: false,
+      setRouteEditMode: (mode) => set({ routeEditMode: mode }),
+
+      // Bulk actions
+      cancelDrawing: () =>
+        set({
+          routeDrawMode: null,
+          activeDrawingWaypoints: [],
+          pathDragEnabled: false,
+          routeEditMode: false,
+        }),
+      resetDrawingState: () =>
+        set({
+          routeDrawMode: null,
+          activeDrawingWaypoints: [],
+          pathDragEnabled: false,
+          routeEditMode: false,
+        }),
     }),
-  resetDrawingState: () =>
-    set({
-      routeDrawMode: null,
-      activeDrawingWaypoints: [],
-      pathDragEnabled: false,
-      routeEditMode: false,
-    }),
-}), { name: "UIStore" }));
+    { name: "UIStore" },
+  ),
+);

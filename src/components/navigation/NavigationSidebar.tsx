@@ -136,37 +136,45 @@ export default function NavigationSidebar() {
           )}
           {isCollapsed && (
             <div className="w-full flex justify-center">
-               <div className="relative border border-primary/50 bg-primary/10 w-10 h-10 flex items-center justify-center rounded-sm hover:bg-primary/20 transition-colors cursor-default">
-                  <Drone className="w-5 h-5 text-primary" />
-               </div>
+              <div className="relative border border-primary/50 bg-primary/10 w-10 h-10 flex items-center justify-center rounded-sm hover:bg-primary/20 transition-colors cursor-default">
+                <Drone className="w-5 h-5 text-primary" />
+              </div>
             </div>
           )}
         </div>
-        
+
         {/* Status Indicators */}
-        <div className={`px-4 py-2 border-b border-white/5 flex justify-between transition-opacity duration-300 ${isCollapsed ? "opacity-0 h-0 overflow-hidden" : "opacity-100"}`}>
-           <div className="flex flex-col items-center">
-              <span className="text-[8px] text-muted-foreground font-mono mb-1">CPU</span>
-              <div className="flex gap-0.5 h-2 items-end">
-                 <div className="w-1 bg-primary/40 h-full animate-[pulse_1s_ease-in-out_infinite]" />
-                 <div className="w-1 bg-primary/60 h-3/4 animate-[pulse_1.2s_ease-in-out_infinite]" />
-                 <div className="w-1 bg-primary h-1/2 animate-[pulse_0.8s_ease-in-out_infinite]" />
-              </div>
-           </div>
-           <div className="flex flex-col items-center">
-              <span className="text-[8px] text-muted-foreground font-mono mb-1">NET</span>
-              <div className="w-6 h-2 bg-primary/20 rounded-sm overflow-hidden relative">
-                 <div className="absolute inset-0 bg-primary/60 w-3/4 animate-[shimmer_2s_linear_infinite]" />
-              </div>
-           </div>
-           <div className="flex flex-col items-center">
-              <span className="text-[8px] text-muted-foreground font-mono mb-1">SIG</span>
-               <div className="flex gap-0.5 items-end h-2">
-                 <div className="w-1 h-1 bg-success rounded-full animate-bounce delay-75" />
-                 <div className="w-1 h-1.5 bg-success rounded-full animate-bounce delay-150" />
-                 <div className="w-1 h-2 bg-success rounded-full animate-bounce delay-300" />
-              </div>
-           </div>
+        <div
+          className={`px-4 py-2 border-b border-white/5 flex justify-between transition-opacity duration-300 ${isCollapsed ? "opacity-0 h-0 overflow-hidden" : "opacity-100"}`}
+        >
+          <div className="flex flex-col items-center">
+            <span className="text-[8px] text-muted-foreground font-mono mb-1">
+              CPU
+            </span>
+            <div className="flex gap-0.5 h-2 items-end">
+              <div className="w-1 bg-primary/40 h-full animate-[pulse_1s_ease-in-out_infinite]" />
+              <div className="w-1 bg-primary/60 h-3/4 animate-[pulse_1.2s_ease-in-out_infinite]" />
+              <div className="w-1 bg-primary h-1/2 animate-[pulse_0.8s_ease-in-out_infinite]" />
+            </div>
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-[8px] text-muted-foreground font-mono mb-1">
+              NET
+            </span>
+            <div className="w-6 h-2 bg-primary/20 rounded-sm overflow-hidden relative">
+              <div className="absolute inset-0 bg-primary/60 w-3/4 animate-[shimmer_2s_linear_infinite]" />
+            </div>
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-[8px] text-muted-foreground font-mono mb-1">
+              SIG
+            </span>
+            <div className="flex gap-0.5 items-end h-2">
+              <div className="w-1 h-1 bg-success rounded-full animate-bounce delay-75" />
+              <div className="w-1 h-1.5 bg-success rounded-full animate-bounce delay-150" />
+              <div className="w-1 h-2 bg-success rounded-full animate-bounce delay-300" />
+            </div>
+          </div>
         </div>
 
         {/* Navigation Items */}
@@ -187,17 +195,23 @@ export default function NavigationSidebar() {
                     : "text-muted-foreground hover:text-foreground hover:bg-white/5 border-l-2 border-transparent hover:border-white/20"
                 }`}
               >
-                <Icon className={`w-5 h-5 shrink-0 transition-all ${isActive ? "text-primary drop-shadow-[0_0_5px_rgba(6,182,212,0.5)]" : "group-hover:text-white"}`} />
+                <Icon
+                  className={`w-5 h-5 shrink-0 transition-all ${isActive ? "text-primary drop-shadow-[0_0_5px_rgba(6,182,212,0.5)]" : "group-hover:text-white"}`}
+                />
 
                 {!isCollapsed && (
                   <div className="flex-1">
-                    <div className={`text-sm font-medium tracking-wide ${isActive ? "text-foreground" : ""}`}>{item.name}</div>
+                    <div
+                      className={`text-sm font-medium tracking-wide ${isActive ? "text-foreground" : ""}`}
+                    >
+                      {item.name}
+                    </div>
                   </div>
                 )}
 
                 {/* Active Indicator Line (Right) */}
                 {isActive && !isCollapsed && (
-                   <div className="w-1 h-1 bg-primary rounded-full shadow-[0_0_5px_currentColor]"></div>
+                  <div className="w-1 h-1 bg-primary rounded-full shadow-[0_0_5px_currentColor]"></div>
                 )}
 
                 {/* Collapsed Tooltip */}
@@ -218,12 +232,16 @@ export default function NavigationSidebar() {
 
         {/* Footer Area */}
         <div className="border-t border-border bg-black/20">
-           {/* Collapse Button */}
-           <button
+          {/* Collapse Button */}
+          <button
             onClick={() => setIsCollapsed(!isCollapsed)}
             className="hidden lg:flex w-full items-center justify-center py-3 text-muted-foreground hover:text-primary transition-colors border-b border-border/50"
           >
-             {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            {isCollapsed ? (
+              <ChevronRight className="w-4 h-4" />
+            ) : (
+              <ChevronLeft className="w-4 h-4" />
+            )}
           </button>
 
           <div className="p-3">
@@ -249,7 +267,7 @@ export default function NavigationSidebar() {
                     <Settings className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors hover:animate-spin" />
                   </div>
                 </button>
-                
+
                 {/* User Menu Dropdown */}
                 {showUserMenu && (
                   <>
@@ -264,32 +282,40 @@ export default function NavigationSidebar() {
                       className="absolute bottom-full left-0 right-0 mb-2 bg-popover border border-border rounded-sm shadow-2xl animate-in slide-in-from-bottom-2 fade-in duration-200 p-1 z-[70]"
                       onClick={(e) => e.stopPropagation()}
                     >
-                        <Link href="/settings" onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors">
-                          <Settings className="w-4 h-4 text-primary" /> Settings
-                        </Link>
-                        <Link href="/profile" onClick={() => setShowUserMenu(false)} className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors">
-                          <UserIcon className="w-4 h-4 text-primary" /> Profile
-                        </Link>
-                        <div className="h-px bg-white/10 my-1" />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setShowUserMenu(false);
-                            // Direct logout action
-                            try {
-                              localStorage.removeItem("drone_user");
-                              localStorage.clear();
-                              window.location.href = "/";
-                            } catch (err) {
-                              window.location.replace("/");
-                            }
-                          }}
-                          className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors cursor-pointer"
-                        >
-                          <LogOut className="w-4 h-4" /> Terminate Session
-                        </button>
+                      <Link
+                        href="/settings"
+                        onClick={() => setShowUserMenu(false)}
+                        className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors"
+                      >
+                        <Settings className="w-4 h-4 text-primary" /> Settings
+                      </Link>
+                      <Link
+                        href="/profile"
+                        onClick={() => setShowUserMenu(false)}
+                        className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors"
+                      >
+                        <UserIcon className="w-4 h-4 text-primary" /> Profile
+                      </Link>
+                      <div className="h-px bg-white/10 my-1" />
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setShowUserMenu(false);
+                          // Direct logout action
+                          try {
+                            localStorage.removeItem("drone_user");
+                            localStorage.clear();
+                            window.location.href = "/";
+                          } catch (err) {
+                            window.location.replace("/");
+                          }
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" /> Terminate Session
+                      </button>
                     </div>
                   </>
                 )}
@@ -302,45 +328,49 @@ export default function NavigationSidebar() {
                 >
                   {user?.initials || "A"}
                 </button>
-                 {showUserMenu && (
-                   <>
-                     <div
-                       className="fixed inset-0 z-[60]"
-                       onClick={(e) => {
-                         e.stopPropagation();
-                         setShowUserMenu(false);
-                       }}
-                     />
-                     <div
-                       className="absolute bottom-0 left-16 mb-0 bg-popover border border-border p-1 rounded-sm w-48 shadow-2xl animate-in slide-in-from-left-2 fade-in z-[70]"
-                       onClick={(e) => e.stopPropagation()}
-                     >
-                        <div className="px-3 py-2 border-b border-border mb-1">
-                          <p className="text-sm font-bold text-foreground font-mono">{user?.name || "Admin"}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">ID: 884-XJ-22</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setShowUserMenu(false);
-                            // Direct logout action
-                            try {
-                              localStorage.removeItem("drone_user");
-                              localStorage.clear();
-                              window.location.href = "/";
-                            } catch (err) {
-                              window.location.replace("/");
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer"
-                        >
-                          <LogOut className="w-4 h-4" /> Logout
-                        </button>
-                     </div>
-                   </>
-                 )}
+                {showUserMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-[60]"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowUserMenu(false);
+                      }}
+                    />
+                    <div
+                      className="absolute bottom-0 left-16 mb-0 bg-popover border border-border p-1 rounded-sm w-48 shadow-2xl animate-in slide-in-from-left-2 fade-in z-[70]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="px-3 py-2 border-b border-border mb-1">
+                        <p className="text-sm font-bold text-foreground font-mono">
+                          {user?.name || "Admin"}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          ID: 884-XJ-22
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setShowUserMenu(false);
+                          // Direct logout action
+                          try {
+                            localStorage.removeItem("drone_user");
+                            localStorage.clear();
+                            window.location.href = "/";
+                          } catch (err) {
+                            window.location.replace("/");
+                          }
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer"
+                      >
+                        <LogOut className="w-4 h-4" /> Logout
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

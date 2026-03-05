@@ -19,9 +19,7 @@ export default function Home() {
 
   return (
     <ClientOnly>
-      {showSplash && (
-        <SplashScreen onComplete={() => setShowSplash(false)} />
-      )}
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       <UIProvider>
         <CesiumProvider>
           <LoginPage />

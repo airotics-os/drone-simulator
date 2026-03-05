@@ -36,7 +36,9 @@ interface ElevationStore {
   setCachedElevation: (lat: number, lng: number, elevation: number) => void;
 
   /** Store multiple elevation values at once */
-  setCachedElevations: (points: Array<{ lat: number; lng: number; elevation: number }>) => void;
+  setCachedElevations: (
+    points: Array<{ lat: number; lng: number; elevation: number }>,
+  ) => void;
 
   /** Get cached surface height (max of terrain + building) for a point */
   getCachedSurfaceHeight: (lat: number, lng: number) => number | undefined;
@@ -45,7 +47,9 @@ interface ElevationStore {
   setCachedSurfaceHeight: (lat: number, lng: number, height: number) => void;
 
   /** Store multiple surface height values at once */
-  setCachedSurfaceHeights: (points: Array<{ lat: number; lng: number; height: number }>) => void;
+  setCachedSurfaceHeights: (
+    points: Array<{ lat: number; lng: number; height: number }>,
+  ) => void;
 
   /** Get cached terrain profile for a route */
   getTerrainProfile: (routeId: string) => TerrainPoint[] | undefined;
@@ -71,89 +75,92 @@ interface ElevationStore {
 
 export const useElevationStore = create<ElevationStore>()(
   devtools(
-  persist(
-    (set, get) => ({
-      cache: {},
-      buildingCache: {},
-      terrainProfiles: {},
-      surfaceProfiles: {},
+    persist(
+      (set, get) => ({
+        cache: {},
+        buildingCache: {},
+        terrainProfiles: {},
+        surfaceProfiles: {},
 
-      getCachedElevation: (lat, lng) => {
-        const key = cacheKey(lat, lng);
-        return get().cache[key];
-      },
+        getCachedElevation: (lat, lng) => {
+          const key = cacheKey(lat, lng);
+          return get().cache[key];
+        },
 
-      setCachedElevation: (lat, lng, elevation) =>
-        set((state) => ({
-          cache: { ...state.cache, [cacheKey(lat, lng)]: elevation },
-        })),
+        setCachedElevation: (lat, lng, elevation) =>
+          set((state) => ({
+            cache: { ...state.cache, [cacheKey(lat, lng)]: elevation },
+          })),
 
-      setCachedElevations: (points) =>
-        set((state) => {
-          const newCache = { ...state.cache };
-          for (const p of points) {
-            newCache[cacheKey(p.lat, p.lng)] = p.elevation;
-          }
-          return { cache: newCache };
-        }),
+        setCachedElevations: (points) =>
+          set((state) => {
+            const newCache = { ...state.cache };
+            for (const p of points) {
+              newCache[cacheKey(p.lat, p.lng)] = p.elevation;
+            }
+            return { cache: newCache };
+          }),
 
-      getCachedSurfaceHeight: (lat, lng) => {
-        const key = cacheKey(lat, lng);
-        return get().buildingCache[key];
-      },
+        getCachedSurfaceHeight: (lat, lng) => {
+          const key = cacheKey(lat, lng);
+          return get().buildingCache[key];
+        },
 
-      setCachedSurfaceHeight: (lat, lng, height) =>
-        set((state) => ({
-          buildingCache: { ...state.buildingCache, [cacheKey(lat, lng)]: height },
-        })),
+        setCachedSurfaceHeight: (lat, lng, height) =>
+          set((state) => ({
+            buildingCache: {
+              ...state.buildingCache,
+              [cacheKey(lat, lng)]: height,
+            },
+          })),
 
-      setCachedSurfaceHeights: (points) =>
-        set((state) => {
-          const newCache = { ...state.buildingCache };
-          for (const p of points) {
-            newCache[cacheKey(p.lat, p.lng)] = p.height;
-          }
-          return { buildingCache: newCache };
-        }),
+        setCachedSurfaceHeights: (points) =>
+          set((state) => {
+            const newCache = { ...state.buildingCache };
+            for (const p of points) {
+              newCache[cacheKey(p.lat, p.lng)] = p.height;
+            }
+            return { buildingCache: newCache };
+          }),
 
-      getTerrainProfile: (routeId) => get().terrainProfiles[routeId],
+        getTerrainProfile: (routeId) => get().terrainProfiles[routeId],
 
-      setTerrainProfile: (routeId, profile) =>
-        set((state) => ({
-          terrainProfiles: { ...state.terrainProfiles, [routeId]: profile },
-        })),
+        setTerrainProfile: (routeId, profile) =>
+          set((state) => ({
+            terrainProfiles: { ...state.terrainProfiles, [routeId]: profile },
+          })),
 
-      clearTerrainProfile: (routeId) =>
-        set((state) => {
-          const { [routeId]: _, ...rest } = state.terrainProfiles;
-          return { terrainProfiles: rest };
-        }),
+        clearTerrainProfile: (routeId) =>
+          set((state) => {
+            const { [routeId]: _, ...rest } = state.terrainProfiles;
+            return { terrainProfiles: rest };
+          }),
 
-      clearAllTerrainProfiles: () => set({ terrainProfiles: {} }),
+        clearAllTerrainProfiles: () => set({ terrainProfiles: {} }),
 
-      getSurfaceProfile: (routeId) => get().surfaceProfiles[routeId],
+        getSurfaceProfile: (routeId) => get().surfaceProfiles[routeId],
 
-      setSurfaceProfile: (routeId, profile) =>
-        set((state) => ({
-          surfaceProfiles: { ...state.surfaceProfiles, [routeId]: profile },
-        })),
+        setSurfaceProfile: (routeId, profile) =>
+          set((state) => ({
+            surfaceProfiles: { ...state.surfaceProfiles, [routeId]: profile },
+          })),
 
-      clearSurfaceProfile: (routeId) =>
-        set((state) => {
-          const { [routeId]: _, ...rest } = state.surfaceProfiles;
-          return { surfaceProfiles: rest };
-        }),
-    }),
-    {
-      name: "elevation-store",
-      partialize: (state) => ({
-        cache: state.cache,
-        buildingCache: state.buildingCache,
-        terrainProfiles: state.terrainProfiles,
-        surfaceProfiles: state.surfaceProfiles,
+        clearSurfaceProfile: (routeId) =>
+          set((state) => {
+            const { [routeId]: _, ...rest } = state.surfaceProfiles;
+            return { surfaceProfiles: rest };
+          }),
       }),
-    },
-  ),
-  { name: "ElevationStore" },
+      {
+        name: "elevation-store",
+        partialize: (state) => ({
+          cache: state.cache,
+          buildingCache: state.buildingCache,
+          terrainProfiles: state.terrainProfiles,
+          surfaceProfiles: state.surfaceProfiles,
+        }),
+      },
+    ),
+    { name: "ElevationStore" },
   ),
 );

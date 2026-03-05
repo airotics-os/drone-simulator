@@ -29,11 +29,13 @@ docker run -p 8088:8088 -p 14550:14550/udp mavlink/mavlink2rest
 Consume directly from React:
 
 ```typescript
-const ws = new WebSocket('ws://localhost:8088/ws/mavlink?filter=GLOBAL_POSITION_INT|ATTITUDE')
+const ws = new WebSocket(
+  "ws://localhost:8088/ws/mavlink?filter=GLOBAL_POSITION_INT|ATTITUDE",
+);
 ws.onmessage = (e) => {
-  const msg = JSON.parse(e.data)
+  const msg = JSON.parse(e.data);
   // msg already has named fields as JSON
-}
+};
 ```
 
 ### Option 2: node-mavlink + WebSocket Bridge (Production)
@@ -56,21 +58,21 @@ npm install -D @types/ws
 
 Our `DroneTelemetry` interface maps directly to MAVLink messages:
 
-| DroneTelemetry Field            | MAVLink Message            | Message ID |
-| ------------------------------- | -------------------------- | ---------- |
-| latitude, longitude, altitude   | `GLOBAL_POSITION_INT`      | #33        |
-| heading                         | `GLOBAL_POSITION_INT.hdg`  | #33        |
-| groundSpeed, verticalSpeed      | `GLOBAL_POSITION_INT` vx/vy/vz | #33    |
-| airSpeed                        | `VFR_HUD.airspeed`         | #74        |
-| pitch, roll, yaw                | `ATTITUDE`                 | #30        |
-| batteryPercent, voltage, current| `BATTERY_STATUS`           | #147       |
-| batteryTemperature              | `BATTERY_STATUS`           | #147       |
-| gpsStatus, gpsSatellites        | `GPS_RAW_INT`              | #24        |
-| gpsHdop                         | `GPS_RAW_INT.eph`          | #24        |
-| signalStrength                  | `RADIO_STATUS`             | #109       |
-| motorRpm                        | `ESC_STATUS`               | #291       |
-| temperature                     | `SCALED_PRESSURE.temperature` | #29     |
-| flightMode                      | `HEARTBEAT.custom_mode`    | #0         |
+| DroneTelemetry Field             | MAVLink Message                | Message ID |
+| -------------------------------- | ------------------------------ | ---------- |
+| latitude, longitude, altitude    | `GLOBAL_POSITION_INT`          | #33        |
+| heading                          | `GLOBAL_POSITION_INT.hdg`      | #33        |
+| groundSpeed, verticalSpeed       | `GLOBAL_POSITION_INT` vx/vy/vz | #33        |
+| airSpeed                         | `VFR_HUD.airspeed`             | #74        |
+| pitch, roll, yaw                 | `ATTITUDE`                     | #30        |
+| batteryPercent, voltage, current | `BATTERY_STATUS`               | #147       |
+| batteryTemperature               | `BATTERY_STATUS`               | #147       |
+| gpsStatus, gpsSatellites         | `GPS_RAW_INT`                  | #24        |
+| gpsHdop                          | `GPS_RAW_INT.eph`              | #24        |
+| signalStrength                   | `RADIO_STATUS`                 | #109       |
+| motorRpm                         | `ESC_STATUS`                   | #291       |
+| temperature                      | `SCALED_PRESSURE.temperature`  | #29        |
+| flightMode                       | `HEARTBEAT.custom_mode`        | #0         |
 
 ---
 
@@ -81,34 +83,34 @@ Our `DroneTelemetry` interface maps directly to MAVLink messages:
 Create `src/server/mavlinkService.ts`:
 
 ```typescript
-import { createSocket } from 'dgram'
+import { createSocket } from "dgram";
 import {
   MavLinkPacketSplitter,
   MavLinkPacketParser,
-  MavLinkPacket
-} from 'node-mavlink'
-import { Readable } from 'stream'
+  MavLinkPacket,
+} from "node-mavlink";
+import { Readable } from "stream";
 
 // Create UDP socket listening on port 14550
-const udpSocket = createSocket('udp4')
-udpSocket.bind(14550)
+const udpSocket = createSocket("udp4");
+udpSocket.bind(14550);
 
 // Convert UDP events into a Node.js Readable stream
-const reader = new Readable({ read() {} })
-udpSocket.on('message', (msg) => reader.push(msg))
+const reader = new Readable({ read() {} });
+udpSocket.on("message", (msg) => reader.push(msg));
 
 // Pipe through MAVLink parser
-const splitter = new MavLinkPacketSplitter()
-const parser = new MavLinkPacketParser()
-const mavStream = reader.pipe(splitter).pipe(parser)
+const splitter = new MavLinkPacketSplitter();
+const parser = new MavLinkPacketParser();
+const mavStream = reader.pipe(splitter).pipe(parser);
 
 // Export parsed messages
 export function onMavLinkMessage(
-  callback: (msgId: number, fields: Record<string, number>) => void
+  callback: (msgId: number, fields: Record<string, number>) => void,
 ) {
-  mavStream.on('data', (packet: MavLinkPacket) => {
-    callback(packet.header.msgid, packet.toJSON())
-  })
+  mavStream.on("data", (packet: MavLinkPacket) => {
+    callback(packet.header.msgid, packet.toJSON());
+  });
 }
 ```
 
@@ -117,25 +119,25 @@ export function onMavLinkMessage(
 Create `src/server/wsServer.ts`:
 
 ```typescript
-import { WebSocketServer } from 'ws'
-import { onMavLinkMessage } from './mavlinkService'
+import { WebSocketServer } from "ws";
+import { onMavLinkMessage } from "./mavlinkService";
 
-const wss = new WebSocketServer({ port: 3001 })
+const wss = new WebSocketServer({ port: 3001 });
 
-console.log('MAVLink WebSocket bridge running on ws://localhost:3001')
+console.log("MAVLink WebSocket bridge running on ws://localhost:3001");
 
 onMavLinkMessage((msgId, fields) => {
-  const json = JSON.stringify({ msgId, ...fields, timestamp: Date.now() })
-  wss.clients.forEach(client => {
-    if (client.readyState === 1) client.send(json)
-  })
-})
+  const json = JSON.stringify({ msgId, ...fields, timestamp: Date.now() });
+  wss.clients.forEach((client) => {
+    if (client.readyState === 1) client.send(json);
+  });
+});
 
 // Handle connections
-wss.on('connection', (ws) => {
-  console.log('Client connected to MAVLink bridge')
-  ws.on('close', () => console.log('Client disconnected'))
-})
+wss.on("connection", (ws) => {
+  console.log("Client connected to MAVLink bridge");
+  ws.on("close", () => console.log("Client disconnected"));
+});
 ```
 
 ### Step 3: React Hook (useMavLink)
@@ -143,26 +145,27 @@ wss.on('connection', (ws) => {
 Create `src/hooks/useMavLink.ts`:
 
 ```typescript
-import { useEffect, useRef } from 'react'
-import { useDroneStore } from '@/context/droneStore'
+import { useEffect, useRef } from "react";
+import { useDroneStore } from "@/context/droneStore";
 
-const MAVLINK_WS_URL = process.env.NEXT_PUBLIC_MAVLINK_WS_URL || 'ws://localhost:3001'
+const MAVLINK_WS_URL =
+  process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
 
 export function useMavLink(droneId: string) {
-  const updateTelemetry = useDroneStore((s) => s.updateDroneTelemetry)
-  const updateDrone = useDroneStore((s) => s.updateDrone)
-  const wsRef = useRef<WebSocket | null>(null)
+  const updateTelemetry = useDroneStore((s) => s.updateDroneTelemetry);
+  const updateDrone = useDroneStore((s) => s.updateDrone);
+  const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const ws = new WebSocket(MAVLINK_WS_URL)
-    wsRef.current = ws
+    const ws = new WebSocket(MAVLINK_WS_URL);
+    wsRef.current = ws;
 
     ws.onopen = () => {
-      console.log(`MAVLink connected for drone ${droneId}`)
-    }
+      console.log(`MAVLink connected for drone ${droneId}`);
+    };
 
     ws.onmessage = (event) => {
-      const data = JSON.parse(event.data)
+      const data = JSON.parse(event.data);
 
       switch (data.msgId) {
         case 33: // GLOBAL_POSITION_INT
@@ -175,16 +178,16 @@ export function useMavLink(droneId: string) {
             groundSpeed: Math.sqrt(data.vx ** 2 + data.vy ** 2) / 100,
             verticalSpeed: data.vz / -100, // NED to Up
             timestamp: Date.now(),
-          })
-          break
+          });
+          break;
 
         case 30: // ATTITUDE
           updateTelemetry(droneId, {
             pitch: data.pitch * (180 / Math.PI),
             roll: data.roll * (180 / Math.PI),
             yaw: data.yaw * (180 / Math.PI),
-          })
-          break
+          });
+          break;
 
         case 147: // BATTERY_STATUS
           updateTelemetry(droneId, {
@@ -192,82 +195,84 @@ export function useMavLink(droneId: string) {
             batteryVoltage: (data.voltages?.[0] ?? 0) / 1000,
             batteryCurrent: (data.current_battery ?? 0) / 100,
             batteryTemperature: (data.temperature ?? 0) / 100,
-          })
-          break
+          });
+          break;
 
         case 24: // GPS_RAW_INT
           const fixTypes: Record<number, string> = {
-            0: 'no_fix',
-            1: 'no_fix',
-            2: '2d_fix',
-            3: '3d_fix',
-            4: 'dgps',
-            5: 'rtk_float',
-            6: 'rtk_fixed',
-          }
+            0: "no_fix",
+            1: "no_fix",
+            2: "2d_fix",
+            3: "3d_fix",
+            4: "dgps",
+            5: "rtk_float",
+            6: "rtk_fixed",
+          };
           updateTelemetry(droneId, {
-            gpsStatus: (fixTypes[data.fix_type] || 'no_fix') as any,
+            gpsStatus: (fixTypes[data.fix_type] || "no_fix") as any,
             gpsSatellites: data.satellites_visible ?? 0,
             gpsHdop: (data.eph ?? 0) / 100,
-          })
-          break
+          });
+          break;
 
         case 74: // VFR_HUD
           updateTelemetry(droneId, {
             airSpeed: data.airspeed ?? 0,
             groundSpeed: data.groundspeed ?? 0,
-          })
-          break
+          });
+          break;
 
         case 109: // RADIO_STATUS
           updateTelemetry(droneId, {
             signalStrength: Math.round((data.rssi / 254) * 100),
-          })
-          break
+          });
+          break;
 
         case 0: // HEARTBEAT
           const modeMap: Record<number, string> = {
-            0: 'STABILIZE',
-            2: 'ALT_HOLD',
-            3: 'AUTO',
-            4: 'GUIDED',
-            5: 'LOITER',
-            6: 'RTL',
-            9: 'LAND',
-          }
+            0: "STABILIZE",
+            2: "ALT_HOLD",
+            3: "AUTO",
+            4: "GUIDED",
+            5: "LOITER",
+            6: "RTL",
+            9: "LAND",
+          };
           updateTelemetry(droneId, {
             flightMode: modeMap[data.custom_mode] || `MODE_${data.custom_mode}`,
-          })
+          });
           // Update drone status based on MAV_STATE
           const stateMap: Record<number, string> = {
-            0: 'offline',    // MAV_STATE_UNINIT
-            1: 'idle',       // MAV_STATE_BOOT
-            2: 'preflight',  // MAV_STATE_CALIBRATING
-            3: 'idle',       // MAV_STATE_STANDBY
-            4: 'flying',     // MAV_STATE_ACTIVE
-            5: 'emergency',  // MAV_STATE_CRITICAL
-            6: 'emergency',  // MAV_STATE_EMERGENCY
-          }
+            0: "offline", // MAV_STATE_UNINIT
+            1: "idle", // MAV_STATE_BOOT
+            2: "preflight", // MAV_STATE_CALIBRATING
+            3: "idle", // MAV_STATE_STANDBY
+            4: "flying", // MAV_STATE_ACTIVE
+            5: "emergency", // MAV_STATE_CRITICAL
+            6: "emergency", // MAV_STATE_EMERGENCY
+          };
           if (stateMap[data.system_status]) {
-            updateDrone(droneId, { status: stateMap[data.system_status] as any })
+            updateDrone(droneId, {
+              status: stateMap[data.system_status] as any,
+            });
           }
-          break
+          break;
       }
-    }
+    };
 
     ws.onerror = (err) => {
-      console.error('MAVLink WebSocket error:', err)
-    }
+      console.error("MAVLink WebSocket error:", err);
+    };
 
     ws.onclose = () => {
-      console.log(`MAVLink disconnected for drone ${droneId}`)
-    }
+      console.log(`MAVLink disconnected for drone ${droneId}`);
+    };
 
     return () => {
-      ws.close()
-      wsRef.current = null
-    }
-  }, [droneId, updateTelemetry, updateDrone])
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [droneId, updateTelemetry, updateDrone]);
 }
 ```
 
@@ -285,9 +290,9 @@ NEXT_PUBLIC_MAVLINK_WS_URL=ws://localhost:3001
 In your app initialization (e.g., layout or main page):
 
 ```typescript
-const telemetrySource = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE
+const telemetrySource = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
 
-if (telemetrySource === 'mavlink') {
+if (telemetrySource === "mavlink") {
   // Use useMavLink(droneId) hook
 } else {
   // Use existing useTelemetrySimulation() hook
@@ -350,52 +355,63 @@ MAVLink is bidirectional. To send commands (arm, takeoff, waypoints):
 ```typescript
 // Example: Send ARM command via WebSocket
 function sendArmCommand(ws: WebSocket) {
-  ws.send(JSON.stringify({
-    type: 'COMMAND_LONG',
-    target_system: 1,
-    target_component: 1,
-    command: 400,       // MAV_CMD_COMPONENT_ARM_DISARM
-    param1: 1,          // 1 = arm, 0 = disarm
-    param2: 0,
-  }))
+  ws.send(
+    JSON.stringify({
+      type: "COMMAND_LONG",
+      target_system: 1,
+      target_component: 1,
+      command: 400, // MAV_CMD_COMPONENT_ARM_DISARM
+      param1: 1, // 1 = arm, 0 = disarm
+      param2: 0,
+    }),
+  );
 }
 
 // Example: Send TAKEOFF command
 function sendTakeoffCommand(ws: WebSocket, altitude: number) {
-  ws.send(JSON.stringify({
-    type: 'COMMAND_LONG',
-    target_system: 1,
-    target_component: 1,
-    command: 22,        // MAV_CMD_NAV_TAKEOFF
-    param7: altitude,   // altitude in meters
-  }))
+  ws.send(
+    JSON.stringify({
+      type: "COMMAND_LONG",
+      target_system: 1,
+      target_component: 1,
+      command: 22, // MAV_CMD_NAV_TAKEOFF
+      param7: altitude, // altitude in meters
+    }),
+  );
 }
 
 // Example: Upload mission waypoints
-function uploadMission(ws: WebSocket, waypoints: { lat: number; lng: number; alt: number }[]) {
+function uploadMission(
+  ws: WebSocket,
+  waypoints: { lat: number; lng: number; alt: number }[],
+) {
   // 1. Send MISSION_COUNT
-  ws.send(JSON.stringify({
-    type: 'MISSION_COUNT',
-    target_system: 1,
-    target_component: 1,
-    count: waypoints.length,
-  }))
+  ws.send(
+    JSON.stringify({
+      type: "MISSION_COUNT",
+      target_system: 1,
+      target_component: 1,
+      count: waypoints.length,
+    }),
+  );
 
   // 2. Send each MISSION_ITEM_INT on request
   waypoints.forEach((wp, i) => {
-    ws.send(JSON.stringify({
-      type: 'MISSION_ITEM_INT',
-      target_system: 1,
-      target_component: 1,
-      seq: i,
-      frame: 6,           // MAV_FRAME_GLOBAL_RELATIVE_ALT_INT
-      command: 16,         // MAV_CMD_NAV_WAYPOINT
-      x: Math.round(wp.lat * 1e7),
-      y: Math.round(wp.lng * 1e7),
-      z: wp.alt,
-      autocontinue: 1,
-    }))
-  })
+    ws.send(
+      JSON.stringify({
+        type: "MISSION_ITEM_INT",
+        target_system: 1,
+        target_component: 1,
+        seq: i,
+        frame: 6, // MAV_FRAME_GLOBAL_RELATIVE_ALT_INT
+        command: 16, // MAV_CMD_NAV_WAYPOINT
+        x: Math.round(wp.lat * 1e7),
+        y: Math.round(wp.lng * 1e7),
+        z: wp.alt,
+        autocontinue: 1,
+      }),
+    );
+  });
 }
 ```
 
@@ -432,12 +448,12 @@ ws.onmessage = (e) => {
 
 ## Available JS/TS Libraries
 
-| Library               | Package             | Notes                                          |
-| --------------------- | ------------------- | ---------------------------------------------- |
-| ArduPilot node-mavlink| `node-mavlink`      | Best choice. TypeScript, pre-generated classes  |
-| mavlink2rest          | Docker container    | Zero backend code, REST + WebSocket API         |
-| mavlink-server        | Docker (BlueRobotics)| Full-featured, TLog, multi-transport           |
-| mavlink-browser       | `mavlink-browser`   | Browser-native; niche, low adoption             |
+| Library                | Package               | Notes                                          |
+| ---------------------- | --------------------- | ---------------------------------------------- |
+| ArduPilot node-mavlink | `node-mavlink`        | Best choice. TypeScript, pre-generated classes |
+| mavlink2rest           | Docker container      | Zero backend code, REST + WebSocket API        |
+| mavlink-server         | Docker (BlueRobotics) | Full-featured, TLog, multi-transport           |
+| mavlink-browser        | `mavlink-browser`     | Browser-native; niche, low adoption            |
 
 ---
 

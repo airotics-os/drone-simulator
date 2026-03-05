@@ -10,7 +10,10 @@ import { TelemetryHUD } from "@/components/map/ui/TelemetryHUD";
 import { AlertsDropdown } from "@/components/map/ui/AlertsPanel";
 import { MissionControlPanel } from "@/components/map/ui/MissionControlPanel";
 import { MapEngineSwitcher } from "@/components/map/ui/MapEngineSwitcher";
-import { useTelemetrySimulation, subscribeCollisionPairs } from "@/context/telemetrySimulation";
+import {
+  useTelemetrySimulation,
+  subscribeCollisionPairs,
+} from "@/context/telemetrySimulation";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
@@ -64,10 +67,14 @@ function LiveClock() {
     <div className="flex items-center gap-1.5 text-xs font-mono whitespace-nowrap">
       <Clock className="w-3.5 h-3.5 text-primary" />
       <span className="text-foreground font-semibold">
-        {time ? time.toLocaleTimeString("en-US", { hour12: false }) : "--:--:--"}
+        {time
+          ? time.toLocaleTimeString("en-US", { hour12: false })
+          : "--:--:--"}
       </span>
       <span className="text-muted-foreground">
-        {time ? time.toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "---"}
+        {time
+          ? time.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+          : "---"}
       </span>
     </div>
   );
@@ -75,8 +82,8 @@ function LiveClock() {
 
 // System status indicators
 function SystemStatus() {
-  const anyTracking = useDroneStore(
-    (state) => state.drones.some((d) => d.isTracking),
+  const anyTracking = useDroneStore((state) =>
+    state.drones.some((d) => d.isTracking),
   );
   const drones = useDroneStore((state) => state.drones);
   const activeDrones = drones.filter((d) =>
@@ -93,9 +100,7 @@ function SystemStatus() {
           className={`w-3.5 h-3.5 ${anyTracking ? "text-green-400" : "text-gray-500"}`}
         />
         <span
-          className={
-            anyTracking ? "text-green-400" : "text-muted-foreground"
-          }
+          className={anyTracking ? "text-green-400" : "text-muted-foreground"}
         >
           {anyTracking ? "LIVE" : "OFF"}
         </span>
@@ -140,13 +145,25 @@ function CollisionIndicator() {
   const warningCount = pairs.filter((p) => p.severity === "warning").length;
 
   return (
-    <div className="flex items-center gap-1.5 text-xs whitespace-nowrap" title={
-      pairs.map((p) => `${p.droneAName} <-> ${p.droneBName}: ${p.distance}m (${p.severity})`).join("\n")
-    }>
+    <div
+      className="flex items-center gap-1.5 text-xs whitespace-nowrap"
+      title={pairs
+        .map(
+          (p) =>
+            `${p.droneAName} <-> ${p.droneBName}: ${p.distance}m (${p.severity})`,
+        )
+        .join("\n")}
+    >
       <ShieldAlert
         className={`w-3.5 h-3.5 ${criticalCount > 0 ? "text-red-500 animate-pulse" : "text-yellow-500"}`}
       />
-      <span className={criticalCount > 0 ? "text-red-400 font-semibold" : "text-yellow-400 font-semibold"}>
+      <span
+        className={
+          criticalCount > 0
+            ? "text-red-400 font-semibold"
+            : "text-yellow-400 font-semibold"
+        }
+      >
         {pairs.length} {pairs.length === 1 ? "collision" : "collisions"}
       </span>
       {criticalCount > 0 && (
@@ -238,7 +255,7 @@ function HomeContent() {
           } ${rightPanelCollapsed ? "pr-4" : "pr-[332px]"}`}
         >
           <div className="h-full flex items-center justify-between px-2 gap-2">
-{/* Center: Time, Status and Map Controls */}
+            {/* Center: Time, Status and Map Controls */}
             <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
               <LiveClock />
               <div className="h-5 w-px bg-border flex-shrink-0" />

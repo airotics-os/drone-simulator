@@ -9,7 +9,12 @@ interface TiltCardProps extends React.HTMLAttributes<HTMLDivElement> {
   intensity?: number;
 }
 
-export function TiltCard({ children, className, intensity = 15, ...props }: TiltCardProps) {
+export function TiltCard({
+  children,
+  className,
+  intensity = 15,
+  ...props
+}: TiltCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [rotation, setRotation] = useState({ x: 0, y: 0 });
   const [isHovered, setIsHovered] = useState(false);
@@ -35,7 +40,7 @@ export function TiltCard({ children, className, intensity = 15, ...props }: Tilt
   };
 
   const handleMouseEnter = () => setIsHovered(true);
-  
+
   const handleMouseLeave = () => {
     setIsHovered(false);
     setRotation({ x: 0, y: 0 });
@@ -46,7 +51,7 @@ export function TiltCard({ children, className, intensity = 15, ...props }: Tilt
       ref={ref}
       className={cn(
         "relative transition-transform duration-200 ease-out transform-gpu perspective-1000",
-        className
+        className,
       )}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
@@ -59,7 +64,7 @@ export function TiltCard({ children, className, intensity = 15, ...props }: Tilt
       {...props}
     >
       {children}
-      
+
       {/* Dynamic Glare Effect */}
       {isHovered && (
         <div

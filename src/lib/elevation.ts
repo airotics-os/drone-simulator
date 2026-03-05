@@ -16,18 +16,14 @@ function getTerrainProvider(): Promise<CesiumTerrainProvider> {
         (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
           "/Cesium";
       }
-      Ion.defaultAccessToken =
-        process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
       return await createWorldTerrainAsync();
     })();
   }
   return terrainProviderPromise;
 }
 
-export async function getElevation(
-  lat: number,
-  lng: number,
-): Promise<number> {
+export async function getElevation(lat: number, lng: number): Promise<number> {
   // Check cache first
   const store = useElevationStore.getState();
   const cached = store.getCachedElevation(lat, lng);
@@ -78,7 +74,11 @@ export async function getElevationBatch(
   const fetched = await sampleTerrainMostDetailed(provider, positions);
 
   // Merge results and cache new values
-  const newCacheEntries: Array<{ lat: number; lng: number; elevation: number }> = [];
+  const newCacheEntries: Array<{
+    lat: number;
+    lng: number;
+    elevation: number;
+  }> = [];
   for (let j = 0; j < uncachedIndices.length; j++) {
     const elevation = fetched[j]?.height ?? 0;
     results[uncachedIndices[j]] = elevation;
