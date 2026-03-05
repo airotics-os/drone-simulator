@@ -117,20 +117,41 @@ function DroneCard({
         >
           {drone.name}
         </span>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCctv();
-          }}
-          className={`ml-auto p-1 rounded transition-colors ${
+        <label
+          className={`ml-auto flex items-center gap-1.5 cursor-pointer px-2 py-0.5 rounded border transition-all ${
             isCctvSelected
-              ? "bg-primary/20 text-primary"
-              : "text-muted-foreground hover:text-foreground hover:bg-accent"
+              ? "bg-primary/15 border-primary/40 shadow-sm shadow-primary/10"
+              : "bg-secondary/50 border-border hover:border-primary/30 hover:bg-secondary"
           }`}
-          title={isCctvSelected ? "Remove from CCTV" : "Add to CCTV"}
+          title="PIPE"
+          onClick={(e) => e.stopPropagation()}
         >
-          <Video className="w-3.5 h-3.5" />
-        </button>
+          <span
+            className={`text-[10px] font-bold tracking-wide transition-colors ${
+              isCctvSelected ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            PIPE
+          </span>
+          <div className="relative flex items-center">
+            <input
+              type="checkbox"
+              checked={isCctvSelected}
+              onChange={onToggleCctv}
+              className="sr-only peer"
+            />
+            <div
+              className={`w-6 h-3.5 rounded-full transition-colors ${
+                isCctvSelected ? "bg-primary" : "bg-muted-foreground/30"
+              }`}
+            />
+            <div
+              className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-all ${
+                isCctvSelected ? "left-3" : "left-0.5"
+              }`}
+            />
+          </div>
+        </label>
         <span
           className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${config.bg} ${config.color}`}
         >
