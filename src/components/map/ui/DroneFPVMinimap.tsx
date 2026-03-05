@@ -227,8 +227,21 @@ export function DroneFPVMinimap() {
     return () => unsub();
   }, [selectedDroneId, isVisible, isClosed]);
 
-  // Don't render if not visible or manually closed
-  if (!isVisible || isClosed || !selectedDroneId) return null;
+  // Don't render anything if no active drone
+  if (!isVisible || !selectedDroneId) return null;
+
+  // Show reopen button when manually closed
+  if (isClosed) {
+    return (
+      <button
+        onClick={() => setIsClosed(false)}
+        className="absolute bottom-20 left-2 z-10 p-2 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl hover:bg-accent transition-colors"
+        title="Open FPV View"
+      >
+        <Video className="w-4 h-4 text-muted-foreground" />
+      </button>
+    );
+  }
 
   const hudTextStyle: React.CSSProperties = {
     fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
