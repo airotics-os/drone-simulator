@@ -277,27 +277,16 @@ export function FleetSidebar({
         }`}
       >
         {/* Header */}
-        <div className="px-4 py-4 border-b border-border">
-          <div className="flex items-center justify-between mb-3">
+        <div className="px-4 py-3 border-b border-border">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 bg-primary/10 rounded flex items-center justify-center">
                 <Radio className="w-5 h-5 text-primary" />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-foreground tracking-wide">
-                  FLEET STATUS
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  {activeDronesCount} active / {drones.length} total
-                </p>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                {activeDronesCount} active / {drones.length} total
+              </p>
             </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-foreground tracking-wide">
-              FLIGHT CONTROL
-            </h2>
             {cctvDroneIds.length > 0 && (
               <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 border border-primary/30">
                 <Video className="w-3 h-3 text-primary" />
