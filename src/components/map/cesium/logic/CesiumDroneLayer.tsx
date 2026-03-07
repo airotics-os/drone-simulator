@@ -487,6 +487,30 @@ export function CesiumDroneLayer({
     let isFollowing = false;
     let lastDroneCartesian: Cartesian3 | null = null;
 
+    // Track user interaction to pause camera follow while panning
+    let userInteracting = false;
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+    const viewer = viewerRef.current;
+    const canvas = viewer && !viewer.isDestroyed() ? viewer.canvas : null;
+
+    const onInteractionStart = () => {
+      userInteracting = true;
+      if (resumeTimer) clearTimeout(resumeTimer);
+    };
+    const onInteractionEnd = () => {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        userInteracting = false;
+      }, 1500);
+    };
+
+    if (canvas) {
+      canvas.addEventListener("mousedown", onInteractionStart);
+      canvas.addEventListener("touchstart", onInteractionStart);
+      canvas.addEventListener("mouseup", onInteractionEnd);
+      canvas.addEventListener("touchend", onInteractionEnd);
+    }
+
     const unsub = useDroneStore.subscribe((state) => {
       const viewer = viewerRef.current;
       if (!viewer || viewer.isDestroyed() || !selectedEntityIdRef.current)
@@ -594,6 +618,9 @@ export function CesiumDroneLayer({
           });
           lastDroneCartesian = Cartesian3.clone(dronePos);
         } else {
+          // Skip camera follow while user is panning/interacting
+          if (userInteracting) return;
+
           // Throttle follow camera updates (250ms, matching MapLibre)
           if (now - lastCameraUpdate < 250) return;
           lastCameraUpdate = now;
@@ -650,6 +677,13 @@ export function CesiumDroneLayer({
 
     return () => {
       unsub();
+      if (resumeTimer) clearTimeout(resumeTimer);
+      if (canvas) {
+        canvas.removeEventListener("mousedown", onInteractionStart);
+        canvas.removeEventListener("touchstart", onInteractionStart);
+        canvas.removeEventListener("mouseup", onInteractionEnd);
+        canvas.removeEventListener("touchend", onInteractionEnd);
+      }
       // Unlock camera on cleanup
       const viewer = viewerRef.current;
       if (viewer && !viewer.isDestroyed()) {

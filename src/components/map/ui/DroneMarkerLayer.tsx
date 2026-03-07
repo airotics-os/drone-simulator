@@ -319,6 +319,30 @@ export function DroneMarkerLayer() {
     let prevLng = 0;
     let wasTracking = false;
 
+    // Track user interaction to pause camera follow while panning
+    let userInteracting = false;
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+    const map = mainMapRef.current;
+
+    const onInteractionStart = () => {
+      userInteracting = true;
+      if (resumeTimer) clearTimeout(resumeTimer);
+    };
+    const onInteractionEnd = () => {
+      // Resume camera follow after a short delay so the map settles
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        userInteracting = false;
+      }, 1500);
+    };
+
+    if (map) {
+      map.on("mousedown", onInteractionStart);
+      map.on("touchstart", onInteractionStart);
+      map.on("mouseup", onInteractionEnd);
+      map.on("touchend", onInteractionEnd);
+    }
+
     const unsub = useDroneStore.subscribe((state) => {
       const map = mainMapRef.current;
       const drone = state.drones.find((d) => d.id === selectedDroneId);
@@ -355,6 +379,9 @@ export function DroneMarkerLayer() {
           });
           return;
         }
+
+        // Skip camera follow while user is panning/interacting
+        if (userInteracting) return;
 
         // Throttle follow camera (250ms)
         if (now - lastCameraUpdate < 250) return;
@@ -398,8 +425,13 @@ export function DroneMarkerLayer() {
 
     return () => {
       unsub();
+      if (resumeTimer) clearTimeout(resumeTimer);
       const map = mainMapRef.current;
       if (map) {
+        map.off("mousedown", onInteractionStart);
+        map.off("touchstart", onInteractionStart);
+        map.off("mouseup", onInteractionEnd);
+        map.off("touchend", onInteractionEnd);
         map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
       }
     };
