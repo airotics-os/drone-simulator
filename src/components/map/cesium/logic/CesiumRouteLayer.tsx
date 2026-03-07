@@ -27,6 +27,9 @@ const COLOR_START = Color.fromCssColorString("#4ade80");
 const COLOR_END = Color.fromCssColorString("#f87171");
 const COLOR_PIPE = Color.fromCssColorString("#7dd3fc");
 const COLOR_FLOW = Color.fromCssColorString("#e0f2fe");
+const COLOR_TAKEOFF = Color.fromCssColorString("#22c55e");
+const COLOR_RECHARGE = Color.fromCssColorString("#f59e0b");
+const COLOR_LANDED = Color.fromCssColorString("#ef4444");
 
 const DEFAULT_FLIGHT_ALT = 80; // fallback metres MSL
 const BUILDING_CLEARANCE = 50; // metres above building rooftop
@@ -79,6 +82,7 @@ interface RouteInfo {
   endLabel: string;
   shapeType?: string;
   surveyBoundary?: [number, number][]; // original polygon boundary for survey visualization
+  waypointActions?: (string | undefined)[]; // per-raw-waypoint action (Takeoff/Recharge/Landed)
 }
 
 /**
@@ -245,6 +249,7 @@ export function CesiumRouteLayer({
         endLabel: endStation?.name ?? "End",
         shapeType,
         surveyBoundary: mission.surveyBoundary,
+        waypointActions: mission.waypoints.map((wp) => wp.waypointAction),
       };
     }
 
@@ -425,18 +430,15 @@ export function CesiumRouteLayer({
       );
     }
 
-    // Station markers at raw (original) waypoint positions
-    const startPos = Cartesian3.fromDegrees(
-      route.coordinates[0][0],
-      route.coordinates[0][1],
-      0,
-    );
-    const endPos = Cartesian3.fromDegrees(
-      route.coordinates[route.coordinates.length - 1][0],
-      route.coordinates[route.coordinates.length - 1][1],
-      0,
-    );
+    // Waypoint action markers (Takeoff / Recharge / Landed)
+    const actions = route.waypointActions ?? [];
+    const takeoffIdx = actions.findIndex((a) => a === "Takeoff");
+    const landedIdx = actions.findIndex((a) => a === "Landed");
 
+    // Takeoff marker (or fallback to first waypoint as start)
+    const startIdx = takeoffIdx >= 0 ? takeoffIdx : 0;
+    const startCoord = route.coordinates[startIdx];
+    const startPos = Cartesian3.fromDegrees(startCoord[0], startCoord[1], 0);
     entities.push(
       viewer.entities.add({
         id: `route-start-cesium-${droneId}`,
@@ -444,13 +446,13 @@ export function CesiumRouteLayer({
         ellipse: {
           semiMajorAxis: 50.0,
           semiMinorAxis: 50.0,
-          material: COLOR_START.withAlpha(0.7),
+          material: COLOR_TAKEOFF.withAlpha(0.7),
           outline: true,
-          outlineColor: COLOR_START,
+          outlineColor: COLOR_TAKEOFF,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
         label: {
-          text: route.startLabel,
+          text: takeoffIdx >= 0 ? `Takeoff (WP${startIdx + 1})` : route.startLabel,
           font: "bold 14px sans-serif",
           fillColor: Color.WHITE,
           showBackground: true,
@@ -461,6 +463,10 @@ export function CesiumRouteLayer({
       }),
     );
 
+    // Landed marker (effective end) or fallback to last waypoint
+    const endIdx = landedIdx >= 0 ? landedIdx : route.coordinates.length - 1;
+    const endCoord = route.coordinates[endIdx];
+    const endPos = Cartesian3.fromDegrees(endCoord[0], endCoord[1], 0);
     entities.push(
       viewer.entities.add({
         id: `route-end-cesium-${droneId}`,
@@ -468,13 +474,13 @@ export function CesiumRouteLayer({
         ellipse: {
           semiMajorAxis: 50.0,
           semiMinorAxis: 50.0,
-          material: COLOR_END.withAlpha(0.7),
+          material: COLOR_LANDED.withAlpha(0.7),
           outline: true,
-          outlineColor: COLOR_END,
+          outlineColor: COLOR_LANDED,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
         label: {
-          text: route.endLabel,
+          text: landedIdx >= 0 ? `Landed (WP${endIdx + 1})` : route.endLabel,
           font: "bold 14px sans-serif",
           fillColor: Color.WHITE,
           showBackground: true,
@@ -484,6 +490,38 @@ export function CesiumRouteLayer({
         },
       }),
     );
+
+    // Recharge point markers
+    actions.forEach((action, i) => {
+      if (action !== "Recharge") return;
+      if (i === startIdx || i === endIdx) return; // skip if already shown
+      const coord = route.coordinates[i];
+      if (!coord) return;
+      const pos = Cartesian3.fromDegrees(coord[0], coord[1], 0);
+      entities.push(
+        viewer.entities.add({
+          id: `route-recharge-cesium-${droneId}-${i}`,
+          position: pos,
+          ellipse: {
+            semiMajorAxis: 40.0,
+            semiMinorAxis: 40.0,
+            material: COLOR_RECHARGE.withAlpha(0.6),
+            outline: true,
+            outlineColor: COLOR_RECHARGE,
+            heightReference: HeightReference.CLAMP_TO_GROUND,
+          },
+          label: {
+            text: `Recharge (WP${i + 1})`,
+            font: "bold 13px sans-serif",
+            fillColor: Color.WHITE,
+            showBackground: true,
+            backgroundColor: COLOR_RECHARGE.withAlpha(0.7),
+            pixelOffset: new Cartesian2(0, -30),
+            heightReference: HeightReference.CLAMP_TO_GROUND,
+          },
+        }),
+      );
+    });
 
     return entities;
   }

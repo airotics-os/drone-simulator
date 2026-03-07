@@ -428,8 +428,16 @@ export const useDroneStore = create<DroneStore>()(
               // Block if the route has collision
               if (hasMissionRouteCollision(mission.waypoints)) return state;
 
-              const startWp = mission.waypoints?.[0];
-              const hasMultipleWps = (mission.waypoints?.length ?? 0) > 1;
+              // Find the Takeoff waypoint; fall back to first waypoint
+              const takeoffIdx = mission.waypoints?.findIndex(
+                (wp) => wp.waypointAction === "Takeoff",
+              ) ?? -1;
+              const startIdx = takeoffIdx >= 0 ? takeoffIdx : 0;
+              const startWp = mission.waypoints?.[startIdx];
+              const nextIdx = Math.min(
+                startIdx + 1,
+                (mission.waypoints?.length ?? 1) - 1,
+              );
 
               return {
                 missions: state.missions.map((m) =>
@@ -439,7 +447,7 @@ export const useDroneStore = create<DroneStore>()(
                         status: "active" as MissionStatus,
                         droneId,
                         startedAt: Date.now(),
-                        currentWaypointIndex: hasMultipleWps ? 1 : 0,
+                        currentWaypointIndex: nextIdx,
                       }
                     : m,
                 ),

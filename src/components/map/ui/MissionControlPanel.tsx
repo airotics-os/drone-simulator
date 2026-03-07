@@ -257,8 +257,11 @@ export function MissionControlPanel() {
       priority: "normal",
     });
 
-    // Move drone to route starting position (without starting flight)
-    const startWp = converted.waypoints?.[0];
+    // Move drone to takeoff waypoint position (without starting flight)
+    const takeoffIdx = converted.waypoints?.findIndex(
+      (wp) => wp.waypointAction === "Takeoff",
+    ) ?? -1;
+    const startWp = converted.waypoints?.[takeoffIdx >= 0 ? takeoffIdx : 0];
     if (startWp) {
       const drone = drones.find((d) => d.id === selectedDroneId);
       if (drone && !drone.isTracking) {
