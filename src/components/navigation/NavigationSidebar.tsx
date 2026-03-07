@@ -20,7 +20,6 @@ import {
   Cpu,
   Signal,
   Wifi,
-  Cctv,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 
@@ -45,13 +44,7 @@ export default function NavigationSidebar() {
       icon: Map,
       description: "Live Operations",
     },
-    {
-      name: "Drone Flight Monitor",
-      href: "/cctv",
-      icon: Cctv,
-      description: "Multi-Feed",
-    },
-    {
+{
       name: "Fleet Status",
       href: "/fleet",
       icon: Drone,

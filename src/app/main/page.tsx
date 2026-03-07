@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState, useEffect } from "react";
+
 import { CesiumProvider } from "@/context/CesiumContext";
 import { MapLibreProvider } from "@/context/MapLibreContext";
 import { UIProvider } from "@/context/UIContext";
@@ -18,6 +19,7 @@ import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
+import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
 import {
   Clock,
   Wifi,
@@ -30,6 +32,10 @@ import {
   Grid3X3,
   Square,
   ShieldAlert,
+  Joystick,
+  Video,
+  Trash2,
+  MonitorOff,
 } from "lucide-react";
 
 const MainCesiumMap = dynamic(
@@ -42,6 +48,7 @@ const MainMapLibreMap = dynamic(
 );
 
 type MapEngine = "cesium" | "maplibre";
+type Tab = "flight-control" | "drone-monitor";
 
 export default function Home() {
   return (
@@ -176,7 +183,115 @@ function CollisionIndicator() {
   );
 }
 
+// --- Drone Monitor (CCTV) Tab Content ---
+type FeedSize = "1x1" | "2x1" | "1x2" | "2x2";
+const FEED_SIZE_CYCLE: FeedSize[] = ["1x1", "2x1", "1x2", "2x2"];
+const FEED_SPAN: Record<FeedSize, { col: number; row: number }> = {
+  "1x1": { col: 1, row: 1 },
+  "2x1": { col: 2, row: 1 },
+  "1x2": { col: 1, row: 2 },
+  "2x2": { col: 2, row: 2 },
+};
+
+function DroneMonitorContent() {
+  const cctvDroneIds = useDroneStore((s) => s.cctvDroneIds);
+  const toggleCctvDrone = useDroneStore((s) => s.toggleCctvDrone);
+  const clearCctvDrones = useDroneStore((s) => s.clearCctvDrones);
+
+  const count = cctvDroneIds.length;
+  const [feedSizes, setFeedSizes] = useState<Record<string, FeedSize>>({});
+
+  const cycleFeedSize = (id: string) => {
+    setFeedSizes((prev) => {
+      const current = prev[id] || "1x1";
+      const idx = FEED_SIZE_CYCLE.indexOf(current);
+      const next = FEED_SIZE_CYCLE[(idx + 1) % FEED_SIZE_CYCLE.length];
+      return { ...prev, [id]: next };
+    });
+  };
+
+  // Compute grid columns: 1 for 1 feed, 2 for 2-4, 3 for 5+
+  const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
+
+  return (
+    <div className="h-full w-full flex flex-col overflow-hidden">
+      {/* Monitor Header */}
+      <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-card/80 backdrop-blur-sm flex-shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground font-mono">
+            {count} {count === 1 ? "FEED" : "FEEDS"} ACTIVE
+          </span>
+          {count >= 16 && (
+            <span className="text-[10px] text-yellow-500 font-mono">
+              MAX REACHED
+            </span>
+          )}
+        </div>
+        {count > 0 && (
+          <button
+            onClick={clearCctvDrones}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/30 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Clear All
+          </button>
+        )}
+      </div>
+
+      {/* Grid area */}
+      {count === 0 ? (
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <MonitorOff className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+            <h2 className="text-lg font-bold text-foreground mb-2">
+              No Feeds Selected
+            </h2>
+            <p className="text-sm text-muted-foreground max-w-sm">
+              Select drones from the Fleet sidebar to add them to the drone
+              monitor.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div
+          className="flex-1 min-h-0 overflow-auto p-1"
+          style={{
+            display: "grid",
+            gridTemplateColumns: `repeat(${cols}, 1fr)`,
+            gridAutoRows: "minmax(200px, 1fr)",
+            gap: "4px",
+          }}
+        >
+          {cctvDroneIds.map((id) => {
+            const size = feedSizes[id] || "1x1";
+            const span = FEED_SPAN[size];
+            return (
+              <div
+                key={id}
+                style={{
+                  gridColumn: `span ${Math.min(span.col, cols)}`,
+                  gridRow: `span ${span.row}`,
+                  minHeight: 0,
+                }}
+              >
+                <CCTVFeed
+                  droneId={id}
+                  onRemove={toggleCctvDrone}
+                  currentSize={size}
+                  onCycleSize={cycleFeedSize}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- Main Home Content with Tabs ---
 function HomeContent() {
+  const [activeTab, setActiveTab] = useState<Tab>("flight-control");
   const [mapEngine, setMapEngine] = useState<MapEngine>("maplibre");
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
@@ -213,70 +328,68 @@ function HomeContent() {
     };
   }, []);
 
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    {
+      id: "flight-control",
+      label: "Flight Control",
+      icon: <Joystick className="w-4 h-4" />,
+    },
+    {
+      id: "drone-monitor",
+      label: "Drone Monitor",
+      icon: <Video className="w-4 h-4" />,
+    },
+  ];
+
   return (
-    <div className="h-screen w-full bg-background text-foreground overflow-hidden">
-      {/* Main Map Area */}
-      <div className="relative bg-background h-full">
-        {/* Left Sidebar - Fleet Status */}
-        <div
-          className={`absolute left-0 top-0 bottom-0 transition-all duration-300 z-20 ${
-            leftSidebarCollapsed ? "w-8" : "w-[300px]"
-          }`}
-        >
-          <FleetSidebar
-            isCollapsed={leftSidebarCollapsed}
-            setIsCollapsed={setLeftSidebarCollapsed}
-          />
-        </div>
-
-        {/* Right Panel - Telemetry, Missions, Alerts */}
-        <div
-          className={`absolute right-0 top-14 bottom-0 transition-all duration-300 z-20 ${
-            rightPanelCollapsed ? "w-0" : "w-[320px]"
-          }`}
-        >
-          <div className="h-full flex flex-col p-2 gap-2 overflow-y-auto overflow-x-hidden bg-card/30 backdrop-blur-sm border-l border-border scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
-            {/* Telemetry HUD */}
-            <div className="flex-shrink-0">
-              <TelemetryHUD />
+    <div className="h-screen w-full bg-background text-foreground overflow-hidden flex flex-col">
+      {/* Top Header Bar - Full Width */}
+      <div className="h-14 flex-shrink-0 bg-card/95 backdrop-blur-md border-b border-border z-30">
+        <div className="h-full flex items-center justify-between px-4 gap-2">
+            {/* Left: Tabs */}
+            <div className="flex items-center gap-1 flex-shrink-0">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                    activeTab === tab.id
+                      ? "bg-primary/20 text-primary border border-primary/30"
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                  }`}
+                >
+                  {tab.icon}
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
-            {/* Mission Control */}
-            <div className="flex-shrink-0">
-              <MissionControlPanel />
-            </div>
-          </div>
-        </div>
-
-        {/* Top Header Bar */}
-        <div
-          className={`absolute top-0 left-0 right-0 h-14 bg-card/95 backdrop-blur-md border-b border-border z-30 transition-all duration-300 ${
-            leftSidebarCollapsed ? "pl-12" : "pl-[312px]"
-          } ${rightPanelCollapsed ? "pr-4" : "pr-[332px]"}`}
-        >
-          <div className="h-full flex items-center justify-between px-2 gap-2">
             {/* Center: Time, Status and Map Controls */}
             <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
               <LiveClock />
               <div className="h-5 w-px bg-border flex-shrink-0" />
               <SystemStatus />
               <CollisionIndicator />
-              <div className="h-5 w-px bg-border flex-shrink-0" />
-              <MapEngineSwitcher
-                currentEngine={mapEngine}
-                onSwitch={setMapEngine}
-              />
-              <button
-                onClick={() => setIsGridView(!isGridView)}
-                className={`p-2 rounded-lg transition-colors ${isGridView ? "bg-primary/20 text-primary" : "hover:bg-accent"}`}
-                title={isGridView ? "Single view" : "Grid view"}
-              >
-                {isGridView ? (
-                  <Square className="w-4 h-4" />
-                ) : (
-                  <Grid3X3 className="w-4 h-4 text-muted-foreground" />
-                )}
-              </button>
+              {activeTab === "flight-control" && (
+                <>
+                  <div className="h-5 w-px bg-border flex-shrink-0" />
+                  <MapEngineSwitcher
+                    currentEngine={mapEngine}
+                    onSwitch={setMapEngine}
+                  />
+                  <button
+                    onClick={() => setIsGridView(!isGridView)}
+                    className={`p-2 rounded-lg transition-colors ${isGridView ? "bg-primary/20 text-primary" : "hover:bg-accent"}`}
+                    title={isGridView ? "Single view" : "Grid view"}
+                  >
+                    {isGridView ? (
+                      <Square className="w-4 h-4" />
+                    ) : (
+                      <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+                    )}
+                  </button>
+                </>
+              )}
               <button
                 onClick={toggleFullscreen}
                 className="p-2 rounded-lg hover:bg-accent transition-colors"
@@ -293,81 +406,117 @@ function HomeContent() {
             {/* Right: Alerts Badge and Settings */}
             <div className="flex items-center gap-2 flex-shrink-0">
               <AlertsDropdown />
-              <button
-                onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
-                className="p-2 rounded-lg hover:bg-accent transition-colors"
-                title="Toggle right panel"
-              >
-                <Settings className="w-4 h-4 text-muted-foreground" />
-              </button>
+              {activeTab === "flight-control" && (
+                <button
+                  onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
+                  className="p-2 rounded-lg hover:bg-accent transition-colors"
+                  title="Toggle right panel"
+                >
+                  <Settings className="w-4 h-4 text-muted-foreground" />
+                </button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Map Container */}
+      {/* Body below header - sidebars + content */}
+      <div className="relative flex-1 min-h-0">
+        {/* Left Sidebar - Fleet Status */}
         <div
-          className={`absolute top-14 bottom-0 transition-all duration-300 ${
-            leftSidebarCollapsed ? "left-8" : "left-[300px]"
-          } ${rightPanelCollapsed ? "right-0" : "right-80"}`}
+          className={`absolute left-0 top-0 bottom-0 transition-all duration-300 z-20 ${
+            leftSidebarCollapsed ? "w-8" : "w-[300px]"
+          }`}
         >
-          {isGridView ? (
-            <div className="w-full h-full grid grid-cols-2 gap-1 p-1 bg-background">
-              <div className="relative rounded-lg overflow-hidden border border-border">
-                <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
-                  Cesium 3D
+          <FleetSidebar
+            isCollapsed={leftSidebarCollapsed}
+            setIsCollapsed={setLeftSidebarCollapsed}
+          />
+        </div>
+
+        {/* Right Panel - Telemetry, Missions, Alerts (only on Flight Control tab) */}
+        {activeTab === "flight-control" && (
+          <div
+            className={`absolute right-0 top-0 bottom-0 transition-all duration-300 z-20 ${
+              rightPanelCollapsed ? "w-0" : "w-[320px]"
+            }`}
+          >
+            <div className="h-full flex flex-col p-2 gap-2 overflow-y-auto overflow-x-hidden bg-card/30 backdrop-blur-sm border-l border-border scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
+              <div className="flex-shrink-0">
+                <TelemetryHUD />
+              </div>
+              <div className="flex-shrink-0">
+                <MissionControlPanel />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Content Area */}
+        <div
+          className={`absolute top-0 bottom-0 transition-all duration-300 ${
+            leftSidebarCollapsed ? "left-8" : "left-[300px]"
+          } ${activeTab === "flight-control" && !rightPanelCollapsed ? "right-80" : "right-0"}`}
+        >
+          {activeTab === "flight-control" ? (
+            <>
+              {isGridView ? (
+                <div className="w-full h-full grid grid-cols-2 gap-1 p-1 bg-background">
+                  <div className="relative rounded-lg overflow-hidden border border-border">
+                    <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
+                      Cesium 3D
+                    </div>
+                    <CesiumProvider>
+                      <div className="w-full h-full">
+                        <MainCesiumMap />
+                      </div>
+                    </CesiumProvider>
+                  </div>
+                  <div className="relative rounded-lg overflow-hidden border border-border">
+                    <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
+                      MapLibre 2D
+                    </div>
+                    <MapLibreProvider>
+                      <div className="w-full h-full">
+                        <MainMapLibreMap />
+                      </div>
+                    </MapLibreProvider>
+                  </div>
                 </div>
+              ) : mapEngine === "cesium" ? (
                 <CesiumProvider>
                   <div className="w-full h-full">
                     <MainCesiumMap />
                   </div>
                 </CesiumProvider>
-              </div>
-              <div className="relative rounded-lg overflow-hidden border border-border">
-                <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
-                  MapLibre 2D
-                </div>
+              ) : (
                 <MapLibreProvider>
                   <div className="w-full h-full">
                     <MainMapLibreMap />
                   </div>
                 </MapLibreProvider>
-              </div>
-            </div>
-          ) : mapEngine === "cesium" ? (
-            <CesiumProvider>
-              <div className="w-full h-full">
-                <MainCesiumMap />
-              </div>
-            </CesiumProvider>
-          ) : (
-            <MapLibreProvider>
-              <div className="w-full h-full">
-                <MainMapLibreMap />
-              </div>
-            </MapLibreProvider>
-          )}
-        </div>
+              )}
 
-        {/* Quick Actions Bar - Bottom Center */}
-        <div
-          className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 transition-all duration-300 ${
-            leftSidebarCollapsed ? "ml-0" : "ml-0"
-          }`}
-        >
-          <div className="flex items-center gap-2 px-4 py-2 bg-card/95 backdrop-blur-md border border-border rounded-full shadow-lg">
-            <span className="text-xs text-muted-foreground px-2">
-              Quick Actions:
-            </span>
-            <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-primary/20 text-primary hover:bg-primary/30 transition-colors">
-              New Mission
-            </button>
-            <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-              RTH All
-            </button>
-            <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-              Emergency Stop
-            </button>
-          </div>
+              {/* Quick Actions Bar - Bottom Center */}
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20">
+                <div className="flex items-center gap-2 px-4 py-2 bg-card/95 backdrop-blur-md border border-border rounded-full shadow-lg">
+                  <span className="text-xs text-muted-foreground px-2">
+                    Quick Actions:
+                  </span>
+                  <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-primary/20 text-primary hover:bg-primary/30 transition-colors">
+                    New Mission
+                  </button>
+                  <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+                    RTH All
+                  </button>
+                  <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
+                    Emergency Stop
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <DroneMonitorContent />
+          )}
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useCallback } from "react";
+import React, { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore, DroneStatus } from "@/context/droneStore";
@@ -64,9 +64,11 @@ const statusConfig: Record<DroneStatus, { color: string; label: string }> = {
 interface CCTVFeedProps {
   droneId: string;
   onRemove: (id: string) => void;
+  currentSize?: string;
+  onCycleSize?: (id: string) => void;
 }
 
-export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
+export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, currentSize, onCycleSize }: CCTVFeedProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -254,6 +256,32 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
               LIVE
             </span>
           </div>
+          {/* Resize toggle button */}
+          {onCycleSize && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onCycleSize(droneId);
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="opacity-0 group-hover:opacity-100 transition-opacity"
+              title={`Size: ${currentSize || "1x1"} — click to cycle`}
+              style={{
+                background: "rgba(59,130,246,0.2)",
+                border: "1px solid rgba(59,130,246,0.4)",
+                borderRadius: "3px",
+                padding: "1px 4px",
+                color: "#60a5fa",
+                fontSize: "8px",
+                fontWeight: 700,
+                cursor: "pointer",
+                lineHeight: 1.2,
+                fontFamily: "monospace",
+              }}
+            >
+              {currentSize || "1x1"}
+            </button>
+          )}
           {/* Remove button */}
           <button
             onClick={(e) => {
@@ -454,4 +482,4 @@ export function CCTVFeed({ droneId, onRemove }: CCTVFeedProps) {
       `}</style>
     </div>
   );
-}
+});
