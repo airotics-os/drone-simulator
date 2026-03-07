@@ -25,7 +25,7 @@ export function checkCollisions(
         const positionB = droneB.position.getValue();
         if (positionA && positionB) {
           const distance = Cartesian3.distance(positionA, positionB);
-          if (distance < 0.5) {
+          if (distance < 50) {
             onCollision(droneA, droneB);
           }
         }

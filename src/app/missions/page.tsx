@@ -1113,7 +1113,7 @@ export default function MissionsPage() {
       nextMaintenance: Date.now() + 30 * 24 * 60 * 60 * 1000,
       totalFlightTime: 0,
       totalFlights: 0,
-      collisionRadius: 200,
+      collisionRadius: 50,
     });
 
     setDroneForm(emptyDroneForm);
