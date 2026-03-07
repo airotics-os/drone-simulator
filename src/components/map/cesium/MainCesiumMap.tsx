@@ -26,6 +26,7 @@ import { checkCollisions } from "@/components/map/cesium/logic/collisionDetectio
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
+import { ThirdPersonView } from "@/components/map/ui/ThirdPersonView";
 import { cesiumBasemaps, CesiumBasemap } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 
@@ -387,6 +388,7 @@ export default function MainCesiumMap() {
             onPositionChange={handleMiniMapPositionChange}
           />
           <DroneFPVMinimap />
+          <ThirdPersonView viewerRef={mainViewerRef} />
         </>
       )}
     </div>

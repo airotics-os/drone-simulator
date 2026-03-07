@@ -14,6 +14,7 @@ export interface CesiumContextType {
   miniViewerRef: MutableRefObject<Viewer | null>;
   droneSpeed: number;
   setDroneSpeed: Dispatch<SetStateAction<number>>;
+  thirdPersonActiveRef: MutableRefObject<boolean>;
 }
 
 export const CesiumContext = createContext<CesiumContextType | null>(null);
@@ -22,9 +23,10 @@ export function CesiumProvider({ children }: { children: ReactNode }) {
   const miniViewerRef = useRef<Viewer>(null);
   const mainViewerRef = useRef<Viewer>(null);
   const [droneSpeed, setDroneSpeed] = useState(10);
+  const thirdPersonActiveRef = useRef(false);
   return (
     <CesiumContext.Provider
-      value={{ mainViewerRef, miniViewerRef, droneSpeed, setDroneSpeed }}
+      value={{ mainViewerRef, miniViewerRef, droneSpeed, setDroneSpeed, thirdPersonActiveRef }}
     >
       {children}
     </CesiumContext.Provider>

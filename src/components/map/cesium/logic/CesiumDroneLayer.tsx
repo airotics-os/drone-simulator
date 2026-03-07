@@ -13,6 +13,7 @@ import {
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
 import { subscribeCollisionPairs } from "@/context/telemetrySimulation";
+import { useCesiumContext } from "@/context/CesiumContext";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { getRouteAltitudeAtPosition } from "./routeAltitudeCache";
 
@@ -198,6 +199,7 @@ export function CesiumDroneLayer({
   viewerRef: MutableRefObject<Viewer | null>;
 }) {
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
+  const { thirdPersonActiveRef } = useCesiumContext();
   const selectedEntityIdRef = useRef<string | null>(null);
   const currentColorRef = useRef<string>("");
 
@@ -576,8 +578,8 @@ export function CesiumDroneLayer({
         });
       }
 
-      // Camera follow when drone is being tracked
-      if (drone.isTracking) {
+      // Camera follow when drone is being tracked (skip if third-person view is active)
+      if (drone.isTracking && !thirdPersonActiveRef.current) {
         const now = Date.now();
 
         // Heading from movement direction
