@@ -743,17 +743,17 @@ export function useTelemetrySimulation() {
               currentWaypointIndex: waypointIndex + 1,
             });
 
-            // Auto-pause at recharge waypoints — drone stops, speed becomes 0
+            // Auto-pause at recharge/landed waypoints — drone stops, speed becomes 0
             const mission = missions.find((m) => m.id === missionId);
             const reachedWp = mission?.waypoints[waypointIndex];
-            if (reachedWp?.isRechargePoint) {
+            if (reachedWp?.waypointAction === "Recharge" || reachedWp?.waypointAction === "Landed") {
               pauseMission(missionId);
               updateDroneTelemetry(drone.id, { groundSpeed: 0 });
               addAlert({
                 droneId: drone.id,
                 severity: "info",
-                title: "Recharge Point",
-                message: `${drone.name} stopped at recharge waypoint ${waypointIndex + 1}. Press Play to resume flight.`,
+                title: reachedWp.waypointAction === "Recharge" ? "Recharge Point" : "Landed",
+                message: `${drone.name} stopped at ${reachedWp.waypointAction.toLowerCase()} waypoint ${waypointIndex + 1}. Press Play to resume flight.`,
               });
             }
           }

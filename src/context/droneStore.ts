@@ -80,7 +80,7 @@ export interface Waypoint {
   action?: "none" | "photo" | "video_start" | "video_stop" | "hover" | "land";
   yaw?: number;
   gimbalPitch?: number;
-  isRechargePoint?: boolean;
+  waypointAction?: "Takeoff" | "Recharge" | "Landed";
 }
 
 // Mission structure

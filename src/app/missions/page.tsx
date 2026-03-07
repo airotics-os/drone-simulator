@@ -29,6 +29,7 @@ import {
   Radar,
   Drone as DroneIcon,
   PlaneTakeoff,
+  PlaneLanding,
   BatteryCharging,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
@@ -938,10 +939,11 @@ export default function MissionsPage() {
       }
     }
 
-    // Assign stable waypointNumber before saving
+    // Assign stable waypointNumber + default first waypoint to Takeoff
     const numberedWaypoints = waypointsToSave.map((wp, i) => ({
       ...wp,
       waypointNumber: wp.waypointNumber ?? i + 1,
+      waypointAction: i === 0 && !wp.waypointAction ? ("Takeoff" as const) : wp.waypointAction,
     }));
 
     addRoute({
@@ -2336,10 +2338,16 @@ export default function MissionsPage() {
                                         const fromIdx =
                                           dragWpRef.current.fromIdx;
                                         if (fromIdx === idx) return;
-                                        const wps = [...route.waypoints];
+                                        const wps = [...route.waypoints].map(
+                                          (w) => ({ ...w, waypointAction: undefined }),
+                                        );
                                         const [moved] = wps.splice(fromIdx, 1);
                                         wps.splice(idx, 0, moved);
                                         reorderWaypoints(route.id, wps);
+                                        addNotification(
+                                          "Waypoint actions reset after reorder — please reassign.",
+                                          "warning",
+                                        );
                                         dragWpRef.current = null;
                                       }}
                                     >
@@ -2416,7 +2424,7 @@ export default function MissionsPage() {
                                                   {wp.name ||
                                                     `Waypoint ${wp.waypointNumber ?? idx + 1}`}
                                                 </span>
-                                                {idx === 0 && (
+                                                {wp.waypointAction === "Takeoff" && (
                                                   <span
                                                     className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0"
                                                     style={{
@@ -2429,10 +2437,16 @@ export default function MissionsPage() {
                                                     Takeoff
                                                   </span>
                                                 )}
-                                                {wp.isRechargePoint && (
+                                                {wp.waypointAction === "Recharge" && (
                                                   <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-emerald-500/20 text-emerald-400">
                                                     <BatteryCharging className="w-2.5 h-2.5" />
                                                     Recharge
+                                                  </span>
+                                                )}
+                                                {wp.waypointAction === "Landed" && (
+                                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-amber-500/20 text-amber-400">
+                                                    <PlaneLanding className="w-2.5 h-2.5" />
+                                                    Landed
                                                   </span>
                                                 )}
                                               </div>
@@ -2845,44 +2859,53 @@ export default function MissionsPage() {
                                                       sec
                                                     </span>
                                                   </div>
-                                                  {/* Recharge Point toggle (not for takeoff waypoint) */}
-                                                  {idx !== 0 && (
-                                                    <div className="flex items-center gap-2">
-                                                      <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                          updateWaypointInRoute(
-                                                            route.id,
-                                                            wp.id,
-                                                            {
-                                                              isRechargePoint:
-                                                                !(
-                                                                  wp.isRechargePoint ??
-                                                                  false
-                                                                ),
-                                                            },
-                                                          )
+                                                  {/* Waypoint Action dropdown */}
+                                                  <div className="flex items-center gap-2">
+                                                    <Activity className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0 ml-0.5" />
+                                                    <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
+                                                      Action
+                                                    </label>
+                                                    <select
+                                                      value={wp.waypointAction ?? ""}
+                                                      onChange={(e) => {
+                                                        const val = (e.target.value || undefined) as
+                                                          | "Takeoff"
+                                                          | "Recharge"
+                                                          | "Landed"
+                                                          | undefined;
+                                                        const wps = route.waypoints;
+                                                        const isLast = idx === wps.length - 1;
+
+                                                        // Rule 3: last waypoint cannot be Takeoff
+                                                        if (val === "Takeoff" && isLast) {
+                                                          addNotification("Last waypoint cannot be set to Takeoff.", "error");
+                                                          return;
                                                         }
-                                                        className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
-                                                          wp.isRechargePoint
-                                                            ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
-                                                            : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
-                                                        }`}
-                                                      >
-                                                        <div
-                                                          className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
-                                                            wp.isRechargePoint
-                                                              ? "left-[16px]"
-                                                              : "left-[2px]"
-                                                          }`}
-                                                        />
-                                                      </button>
-                                                      <BatteryCharging className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
-                                                      <label className="text-[9px] text-muted-foreground flex-shrink-0">
-                                                        Recharge Point
-                                                      </label>
-                                                    </div>
-                                                  )}
+
+                                                        // Rule 2: no consecutive Takeoff or Landed
+                                                        if (val === "Takeoff" || val === "Landed") {
+                                                          const prevAction = idx > 0 ? wps[idx - 1].waypointAction : undefined;
+                                                          const nextAction = idx < wps.length - 1 ? wps[idx + 1].waypointAction : undefined;
+                                                          if (prevAction === val || nextAction === val) {
+                                                            addNotification(`Two consecutive waypoints cannot both be "${val}".`, "error");
+                                                            return;
+                                                          }
+                                                        }
+
+                                                        updateWaypointInRoute(
+                                                          route.id,
+                                                          wp.id,
+                                                          { waypointAction: val },
+                                                        );
+                                                      }}
+                                                      className={INPUT_3D}
+                                                    >
+                                                      <option value="" className="bg-[#1a1a2e] text-foreground">None</option>
+                                                      <option value="Takeoff" className="bg-[#1a1a2e] text-foreground">Takeoff</option>
+                                                      <option value="Recharge" className="bg-[#1a1a2e] text-foreground">Recharge</option>
+                                                      <option value="Landed" className="bg-[#1a1a2e] text-foreground">Landed</option>
+                                                    </select>
+                                                  </div>
                                                 </div>
                                               </div>
                                             </div>

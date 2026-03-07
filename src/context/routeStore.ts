@@ -19,7 +19,7 @@ export interface RouteWaypoint {
   holdTime?: number;
   camera?: CameraAction;
   cameraEnabled?: boolean;
-  isRechargePoint?: boolean;
+  waypointAction?: "Takeoff" | "Recharge" | "Landed";
   /** Stable display number assigned at creation, persists across reorder */
   waypointNumber?: number;
 }
