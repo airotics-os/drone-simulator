@@ -4,6 +4,7 @@ import { Minimize2, Maximize2, Video, X } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore } from "@/context/droneStore";
+import type { Waypoint } from "@/context/droneStore";
 
 const ACTIVE_STATUSES = new Set([
   "flying",
@@ -33,7 +34,6 @@ function getBatteryColor(pct: number): string {
 }
 
 function buildCompassTapeHTML(): string {
-  // Build a wide tape with degree marks from -180 to 540 (covers full wrap)
   let marks = "";
   for (let deg = -180; deg <= 540; deg += 5) {
     const normDeg = ((deg % 360) + 360) % 360;
@@ -50,6 +50,84 @@ function buildCompassTapeHTML(): string {
   return marks;
 }
 
+/** Draw or update route line + waypoint dots on the FPV map */
+function updateRouteOnMap(
+  map: maplibregl.Map,
+  waypoints: Waypoint[],
+  waypointMarkersRef: React.MutableRefObject<maplibregl.Marker[]>,
+) {
+  // Build GeoJSON line
+  const coords = waypoints.map((wp) => [wp.longitude, wp.latitude]);
+
+  const geojson: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features:
+      coords.length >= 2
+        ? [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "LineString", coordinates: coords },
+            },
+          ]
+        : [],
+  };
+
+  const src = map.getSource("fpv-route") as maplibregl.GeoJSONSource | undefined;
+  if (src) {
+    src.setData(geojson);
+  } else {
+    map.addSource("fpv-route", { type: "geojson", data: geojson });
+
+    // Glow layer
+    map.addLayer({
+      id: "fpv-route-glow",
+      type: "line",
+      source: "fpv-route",
+      paint: {
+        "line-color": "#22c55e",
+        "line-width": 6,
+        "line-opacity": 0.25,
+        "line-blur": 4,
+      },
+    });
+
+    // Main route line
+    map.addLayer({
+      id: "fpv-route-line",
+      type: "line",
+      source: "fpv-route",
+      paint: {
+        "line-color": "#22c55e",
+        "line-width": 2,
+        "line-opacity": 0.8,
+        "line-dasharray": [2, 2],
+      },
+    });
+  }
+
+  // Clear old waypoint markers
+  waypointMarkersRef.current.forEach((m) => m.remove());
+  waypointMarkersRef.current = [];
+
+  // Add small waypoint dots
+  waypoints.forEach((wp, i) => {
+    const el = document.createElement("div");
+    const isFirst = i === 0;
+    const isLast = i === waypoints.length - 1;
+    const size = isFirst || isLast ? 8 : 5;
+    const color = isFirst ? "#3b82f6" : isLast ? "#ef4444" : "rgba(34,197,94,0.7)";
+    const border = isFirst || isLast ? "1.5px solid rgba(255,255,255,0.6)" : "1px solid rgba(255,255,255,0.3)";
+
+    el.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${border};pointer-events:none;`;
+
+    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([wp.longitude, wp.latitude])
+      .addTo(map);
+    waypointMarkersRef.current.push(marker);
+  });
+}
+
 export function DroneFPVMinimap() {
   const selectedDroneId = useDroneStore((s) => s.selectedDroneId);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -59,6 +137,9 @@ export function DroneFPVMinimap() {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const droneMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const trailMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const waypointMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const lastMissionIdRef = useRef<string | undefined>(undefined);
 
   // HUD element refs
   const altitudeRef = useRef<HTMLSpanElement>(null);
@@ -68,6 +149,7 @@ export function DroneFPVMinimap() {
   const gpsRef = useRef<HTMLSpanElement>(null);
   const compassTapeRef = useRef<HTMLDivElement>(null);
   const chevronRef = useRef<HTMLDivElement>(null);
+  const wpIndexRef = useRef<HTMLSpanElement>(null);
 
   // Determine visibility based on drone state
   useEffect(() => {
@@ -123,13 +205,32 @@ export function DroneFPVMinimap() {
     // Hide MapLibre logo
     map.getContainer().querySelector(".maplibregl-ctrl-logo")?.remove();
 
-    // Create directional chevron marker
+    // -- Drone marker: quadcopter silhouette with spinning rotors --
     const markerEl = document.createElement("div");
     markerEl.style.cssText =
-      "width:20px;height:20px;display:flex;align-items:center;justify-content:center;";
+      "width:48px;height:48px;display:flex;align-items:center;justify-content:center;position:relative;";
     markerEl.innerHTML = `
-      <svg width="16" height="16" viewBox="0 0 16 16" style="filter:drop-shadow(0 0 4px rgba(34,197,94,0.8));">
-        <path d="M8 1 L14 13 L8 9 L2 13 Z" fill="rgba(34,197,94,0.7)" stroke="#22c55e" stroke-width="1.5" stroke-linejoin="round"/>
+      <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(34,197,94,0.35) 0%,transparent 65%);animation:fpvPulse 2s ease-in-out infinite;"></div>
+      <svg width="40" height="40" viewBox="0 0 40 40" style="position:relative;z-index:1;filter:drop-shadow(0 0 8px rgba(34,197,94,0.8));">
+        <!-- Arms -->
+        <line x1="20" y1="20" x2="8" y2="8" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <line x1="20" y1="20" x2="32" y2="8" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <line x1="20" y1="20" x2="8" y2="32" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <line x1="20" y1="20" x2="32" y2="32" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <!-- Rotors (spinning) -->
+        <circle cx="8" cy="8" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:fpvSpin 0.4s linear infinite;transform-origin:8px 8px;"/>
+        <circle cx="32" cy="8" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:fpvSpin 0.4s linear infinite reverse;transform-origin:32px 8px;"/>
+        <circle cx="8" cy="32" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:fpvSpin 0.4s linear infinite reverse;transform-origin:8px 32px;"/>
+        <circle cx="32" cy="32" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:fpvSpin 0.4s linear infinite;transform-origin:32px 32px;"/>
+        <!-- Rotor centers -->
+        <circle cx="8" cy="8" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <circle cx="32" cy="8" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <circle cx="8" cy="32" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <circle cx="32" cy="32" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <!-- Body -->
+        <rect x="16" y="16" width="8" height="8" rx="2" fill="rgba(34,197,94,0.85)" stroke="#22c55e" stroke-width="1"/>
+        <!-- Direction indicator (front) -->
+        <path d="M18 16 L20 12 L22 16" fill="none" stroke="#4ade80" stroke-width="1.5" stroke-linejoin="round"/>
       </svg>
     `;
 
@@ -143,20 +244,54 @@ export function DroneFPVMinimap() {
 
     droneMarkerRef.current = marker;
     chevronRef.current = markerEl;
+
+    // -- Trail dot (shows previous position) --
+    const trailEl = document.createElement("div");
+    trailEl.style.cssText =
+      "width:6px;height:6px;border-radius:50%;background:rgba(34,197,94,0.4);pointer-events:none;";
+    const trailMarker = new maplibregl.Marker({ element: trailEl, anchor: "center" })
+      .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
+      .addTo(map);
+    trailMarkerRef.current = trailMarker;
+
     mapRef.current = map;
+    lastMissionIdRef.current = undefined;
+
+    // Draw route once map loads
+    map.on("load", () => {
+      const state = useDroneStore.getState();
+      const currentDrone = state.drones.find((d) => d.id === selectedDroneId);
+      if (currentDrone?.currentMissionId) {
+        const mission = state.missions.find(
+          (m) => m.id === currentDrone.currentMissionId,
+        );
+        if (mission && mission.waypoints.length > 0) {
+          updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+          lastMissionIdRef.current = mission.id;
+        }
+      }
+    });
 
     return () => {
+      waypointMarkersRef.current.forEach((m) => m.remove());
+      waypointMarkersRef.current = [];
+      trailMarker.remove();
       marker.remove();
       map.remove();
       mapRef.current = null;
       droneMarkerRef.current = null;
+      trailMarkerRef.current = null;
       chevronRef.current = null;
+      lastMissionIdRef.current = undefined;
     };
   }, [isVisible, isClosed, selectedDroneId, isExpanded]);
 
   // Real-time FPV camera + HUD updates via store subscription
   useEffect(() => {
     if (!selectedDroneId || !isVisible || isClosed) return;
+
+    let prevLng = 0;
+    let prevLat = 0;
 
     const unsub = useDroneStore.subscribe((state) => {
       const map = mapRef.current;
@@ -171,6 +306,13 @@ export function DroneFPVMinimap() {
       const { telemetry: t } = drone;
       const lngLat: [number, number] = [t.longitude, t.latitude];
 
+      // Update trail marker to previous position
+      if (trailMarkerRef.current && prevLng !== 0) {
+        trailMarkerRef.current.setLngLat([prevLng, prevLat]);
+      }
+      prevLng = t.longitude;
+      prevLat = t.latitude;
+
       // Update camera
       map.jumpTo({
         center: lngLat,
@@ -182,6 +324,19 @@ export function DroneFPVMinimap() {
       // Update drone marker position
       if (droneMarkerRef.current) {
         droneMarkerRef.current.setLngLat(lngLat);
+      }
+
+      // Update route if mission changed
+      if (drone.currentMissionId !== lastMissionIdRef.current) {
+        lastMissionIdRef.current = drone.currentMissionId;
+        if (drone.currentMissionId && map.isStyleLoaded()) {
+          const mission = state.missions.find(
+            (m) => m.id === drone.currentMissionId,
+          );
+          if (mission && mission.waypoints.length > 0) {
+            updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+          }
+        }
       }
 
       // --- HUD updates via refs (no re-renders) ---
@@ -224,9 +379,22 @@ export function DroneFPVMinimap() {
         gpsRef.current.textContent = `${t.gpsSatellites} SAT`;
       }
 
+      // Waypoint index
+      if (wpIndexRef.current) {
+        const mission = drone.currentMissionId
+          ? state.missions.find((m) => m.id === drone.currentMissionId)
+          : null;
+        if (mission) {
+          const wpIdx = mission.currentWaypointIndex ?? 0;
+          wpIndexRef.current.textContent = `WP ${wpIdx + 1}/${mission.waypoints.length}`;
+          wpIndexRef.current.style.display = "";
+        } else {
+          wpIndexRef.current.style.display = "none";
+        }
+      }
+
       // Compass heading tape
       if (compassTapeRef.current) {
-        // Center the tape: each degree = 2px, offset for center alignment
         const offset = -(t.heading + 180) * 2;
         compassTapeRef.current.style.transform = `translateX(calc(50% + ${offset}px))`;
       }
@@ -475,7 +643,7 @@ export function DroneFPVMinimap() {
           />
         </div>
 
-        {/* Bottom-left: LIVE badge + GPS */}
+        {/* Bottom-left: LIVE badge + GPS + Waypoint */}
         <div
           style={{
             position: "absolute",
@@ -496,7 +664,7 @@ export function DroneFPVMinimap() {
                 height: "5px",
                 borderRadius: "50%",
                 background: "#ef4444",
-                animation: "pulse 2s infinite",
+                animation: "fpvPulse 2s infinite",
               }}
             />
             <span
@@ -511,6 +679,15 @@ export function DroneFPVMinimap() {
               GPS
             </span>
             <span ref={gpsRef}>-- SAT</span>
+          </div>
+          {/* Waypoint progress */}
+          <div style={{ ...hudPillStyle, ...hudTextStyle }}>
+            <span
+              ref={wpIndexRef}
+              style={{ color: "#22c55e", fontWeight: 700, fontSize: "8px" }}
+            >
+              --
+            </span>
           </div>
         </div>
 
@@ -535,11 +712,15 @@ export function DroneFPVMinimap() {
         </div>
       </div>
 
-      {/* Pulse animation for LIVE badge */}
+      {/* Animations */}
       <style>{`
-        @keyframes pulse {
+        @keyframes fpvPulse {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.3; }
+        }
+        @keyframes fpvSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
       `}</style>
     </div>

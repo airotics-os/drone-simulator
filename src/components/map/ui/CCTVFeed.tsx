@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore, DroneStatus } from "@/context/droneStore";
+import type { Waypoint } from "@/context/droneStore";
 
 const ACTIVE_STATUSES = new Set<DroneStatus>([
   "flying",
@@ -61,6 +62,79 @@ const statusConfig: Record<DroneStatus, { color: string; label: string }> = {
   offline: { color: "#6b7280", label: "OFFLINE" },
 };
 
+/** Draw or update route line + waypoint dots on a CCTV map */
+function updateRouteOnMap(
+  map: maplibregl.Map,
+  waypoints: Waypoint[],
+  waypointMarkersRef: React.MutableRefObject<maplibregl.Marker[]>,
+) {
+  const coords = waypoints.map((wp) => [wp.longitude, wp.latitude]);
+
+  const geojson: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features:
+      coords.length >= 2
+        ? [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "LineString", coordinates: coords },
+            },
+          ]
+        : [],
+  };
+
+  const src = map.getSource("cctv-route") as maplibregl.GeoJSONSource | undefined;
+  if (src) {
+    src.setData(geojson);
+  } else {
+    map.addSource("cctv-route", { type: "geojson", data: geojson });
+
+    map.addLayer({
+      id: "cctv-route-glow",
+      type: "line",
+      source: "cctv-route",
+      paint: {
+        "line-color": "#22c55e",
+        "line-width": 5,
+        "line-opacity": 0.2,
+        "line-blur": 3,
+      },
+    });
+
+    map.addLayer({
+      id: "cctv-route-line",
+      type: "line",
+      source: "cctv-route",
+      paint: {
+        "line-color": "#22c55e",
+        "line-width": 1.5,
+        "line-opacity": 0.7,
+        "line-dasharray": [2, 2],
+      },
+    });
+  }
+
+  waypointMarkersRef.current.forEach((m) => m.remove());
+  waypointMarkersRef.current = [];
+
+  waypoints.forEach((wp, i) => {
+    const el = document.createElement("div");
+    const isFirst = i === 0;
+    const isLast = i === waypoints.length - 1;
+    const size = isFirst || isLast ? 7 : 4;
+    const color = isFirst ? "#3b82f6" : isLast ? "#ef4444" : "rgba(34,197,94,0.6)";
+    const border = isFirst || isLast ? "1.5px solid rgba(255,255,255,0.5)" : "1px solid rgba(255,255,255,0.2)";
+
+    el.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${border};pointer-events:none;`;
+
+    const marker = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([wp.longitude, wp.latitude])
+      .addTo(map);
+    waypointMarkersRef.current.push(marker);
+  });
+}
+
 interface CCTVFeedProps {
   droneId: string;
   onRemove: (id: string) => void;
@@ -73,16 +147,21 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const waypointMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const lastMissionIdRef = useRef<string | undefined>(undefined);
 
   // HUD refs
   const nameRef = useRef<HTMLSpanElement>(null);
   const statusRef = useRef<HTMLSpanElement>(null);
   const altRef = useRef<HTMLSpanElement>(null);
+  const vSpeedRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
   const batteryRef = useRef<HTMLSpanElement>(null);
   const gpsRef = useRef<HTMLSpanElement>(null);
   const compassRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLSpanElement>(null);
+  const wpIndexRef = useRef<HTMLSpanElement>(null);
+  const horizonRef = useRef<HTMLDivElement>(null);
 
   // Initialize map
   useEffect(() => {
@@ -112,10 +191,29 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
 
     map.getContainer().querySelector(".maplibregl-ctrl-logo")?.remove();
 
+    // Quadcopter marker with spinning rotors
     const markerEl = document.createElement("div");
     markerEl.style.cssText =
-      "width:20px;height:20px;display:flex;align-items:center;justify-content:center;";
-    markerEl.innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" style="filter:drop-shadow(0 0 4px rgba(34,197,94,0.8));"><path d="M8 1 L14 13 L8 9 L2 13 Z" fill="rgba(34,197,94,0.7)" stroke="#22c55e" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+      "width:36px;height:36px;display:flex;align-items:center;justify-content:center;position:relative;";
+    markerEl.innerHTML = `
+      <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(34,197,94,0.3) 0%,transparent 65%);animation:cctvPulse 2s ease-in-out infinite;"></div>
+      <svg width="30" height="30" viewBox="0 0 40 40" style="position:relative;z-index:1;filter:drop-shadow(0 0 6px rgba(34,197,94,0.8));">
+        <line x1="20" y1="20" x2="8" y2="8" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <line x1="20" y1="20" x2="32" y2="8" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <line x1="20" y1="20" x2="8" y2="32" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <line x1="20" y1="20" x2="32" y2="32" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <circle cx="8" cy="8" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:cctvSpin 0.4s linear infinite;transform-origin:8px 8px;"/>
+        <circle cx="32" cy="8" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:cctvSpin 0.4s linear infinite reverse;transform-origin:32px 8px;"/>
+        <circle cx="8" cy="32" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:cctvSpin 0.4s linear infinite reverse;transform-origin:8px 32px;"/>
+        <circle cx="32" cy="32" r="5" fill="none" stroke="rgba(34,197,94,0.5)" stroke-width="1" stroke-dasharray="3 2" style="animation:cctvSpin 0.4s linear infinite;transform-origin:32px 32px;"/>
+        <circle cx="8" cy="8" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <circle cx="32" cy="8" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <circle cx="8" cy="32" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <circle cx="32" cy="32" r="1.5" fill="#22c55e" opacity="0.8"/>
+        <rect x="16" y="16" width="8" height="8" rx="2" fill="rgba(34,197,94,0.85)" stroke="#22c55e" stroke-width="1"/>
+        <path d="M18 16 L20 12 L22 16" fill="none" stroke="#4ade80" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+    `;
 
     const marker = new maplibregl.Marker({
       element: markerEl,
@@ -127,12 +225,31 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
 
     markerRef.current = marker;
     mapRef.current = map;
+    lastMissionIdRef.current = undefined;
+
+    // Draw route once map loads
+    map.on("load", () => {
+      const state = useDroneStore.getState();
+      const currentDrone = state.drones.find((d) => d.id === droneId);
+      if (currentDrone?.currentMissionId) {
+        const mission = state.missions.find(
+          (m) => m.id === currentDrone.currentMissionId,
+        );
+        if (mission && mission.waypoints.length > 0) {
+          updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+          lastMissionIdRef.current = mission.id;
+        }
+      }
+    });
 
     return () => {
+      waypointMarkersRef.current.forEach((m) => m.remove());
+      waypointMarkersRef.current = [];
       marker.remove();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
+      lastMissionIdRef.current = undefined;
     };
   }, [droneId]);
 
@@ -162,6 +279,19 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
       map.jumpTo({ center: lngLat, bearing: t.heading, zoom: 17, pitch: 80 });
       markerRef.current?.setLngLat(lngLat);
 
+      // Update route if mission changed
+      if (drone.currentMissionId !== lastMissionIdRef.current) {
+        lastMissionIdRef.current = drone.currentMissionId;
+        if (drone.currentMissionId && map.isStyleLoaded()) {
+          const mission = state.missions.find(
+            (m) => m.id === drone.currentMissionId,
+          );
+          if (mission && mission.waypoints.length > 0) {
+            updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+          }
+        }
+      }
+
       // HUD updates
       if (nameRef.current) nameRef.current.textContent = drone.name;
       if (statusRef.current) {
@@ -171,6 +301,25 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
       }
       if (altRef.current)
         altRef.current.textContent = `${t.altitude.toFixed(1)}m`;
+
+      // Vertical speed
+      if (vSpeedRef.current) {
+        const arrow =
+          t.verticalSpeed > 0.2
+            ? "\u25B2"
+            : t.verticalSpeed < -0.2
+              ? "\u25BC"
+              : "\u25C6";
+        const color =
+          t.verticalSpeed > 0.2
+            ? "#22c55e"
+            : t.verticalSpeed < -0.2
+              ? "#ef4444"
+              : "rgba(255,255,255,0.5)";
+        vSpeedRef.current.textContent = `${arrow} ${Math.abs(t.verticalSpeed).toFixed(1)}`;
+        vSpeedRef.current.style.color = color;
+      }
+
       if (speedRef.current)
         speedRef.current.textContent = `${t.groundSpeed.toFixed(1)} m/s`;
       if (batteryRef.current) {
@@ -183,6 +332,26 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
       if (compassRef.current) {
         const offset = -(t.heading + 180) * 2;
         compassRef.current.style.transform = `translateX(calc(50% + ${offset}px))`;
+      }
+
+      // Waypoint index
+      if (wpIndexRef.current) {
+        const mission = drone.currentMissionId
+          ? state.missions.find((m) => m.id === drone.currentMissionId)
+          : null;
+        if (mission) {
+          const wpIdx = mission.currentWaypointIndex ?? 0;
+          wpIndexRef.current.textContent = `WP ${wpIdx + 1}/${mission.waypoints.length}`;
+          wpIndexRef.current.style.display = "";
+        } else {
+          wpIndexRef.current.style.display = "none";
+        }
+      }
+
+      // Artificial horizon - tilt based on vertical speed
+      if (horizonRef.current) {
+        const tilt = Math.max(-15, Math.min(15, t.verticalSpeed * 3));
+        horizonRef.current.style.transform = `translate(-50%, -50%) rotate(${tilt}deg)`;
       }
     });
 
@@ -211,7 +380,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
       ref={containerRef}
       className="relative w-full h-full rounded-lg overflow-hidden border border-border bg-black group"
     >
-      {/* Header bar — drag handle */}
+      {/* Header bar -- drag handle */}
       <div
         className="cctv-drag-handle"
         style={{
@@ -265,7 +434,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
               }}
               onMouseDown={(e) => e.stopPropagation()}
               className="opacity-0 group-hover:opacity-100 transition-opacity"
-              title={`Size: ${currentSize || "1x1"} — click to cycle`}
+              title={`Size: ${currentSize || "1x1"} -- click to cycle`}
               style={{
                 background: "rgba(59,130,246,0.2)",
                 border: "1px solid rgba(59,130,246,0.4)",
@@ -307,7 +476,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
         </div>
       </div>
 
-      {/* Map + HUD overlays — hidden when minimized */}
+      {/* Map + HUD overlays */}
       <>
         {/* Map */}
         <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
@@ -336,6 +505,82 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
           }}
         />
 
+        {/* Artificial Horizon */}
+        <div
+          ref={horizonRef}
+          style={{
+            position: "absolute",
+            top: "50%",
+            left: "50%",
+            transform: "translate(-50%, -50%)",
+            pointerEvents: "none",
+            zIndex: 2,
+            width: "80%",
+            height: 0,
+          }}
+        >
+          {/* Horizon line */}
+          <div
+            style={{
+              position: "absolute",
+              width: "100%",
+              height: "1px",
+              background: "linear-gradient(90deg, transparent 0%, rgba(34,197,94,0.3) 20%, rgba(34,197,94,0.15) 45%, transparent 50%, rgba(34,197,94,0.15) 55%, rgba(34,197,94,0.3) 80%, transparent 100%)",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+            }}
+          />
+          {/* Pitch ladder marks - above */}
+          <div
+            style={{
+              position: "absolute",
+              width: "30%",
+              height: "1px",
+              background: "rgba(255,255,255,0.1)",
+              top: "-20px",
+              left: "50%",
+              transform: "translateX(-50%)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              width: "20%",
+              height: "1px",
+              background: "rgba(255,255,255,0.07)",
+              top: "-40px",
+              left: "50%",
+              transform: "translateX(-50%)",
+            }}
+          />
+          {/* Pitch ladder marks - below */}
+          <div
+            style={{
+              position: "absolute",
+              width: "30%",
+              height: "1px",
+              background: "rgba(255,255,255,0.1)",
+              top: "20px",
+              left: "50%",
+              transform: "translateX(-50%)",
+              borderTop: "1px dashed rgba(255,255,255,0.1)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              width: "20%",
+              height: "1px",
+              background: "rgba(255,255,255,0.07)",
+              top: "40px",
+              left: "50%",
+              transform: "translateX(-50%)",
+              borderTop: "1px dashed rgba(255,255,255,0.07)",
+            }}
+          />
+        </div>
+
         {/* Crosshair */}
         <div
           style={{
@@ -344,15 +589,15 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             left: "50%",
             transform: "translate(-50%, -50%)",
             pointerEvents: "none",
-            zIndex: 2,
+            zIndex: 3,
           }}
         >
           <div
             style={{
               position: "absolute",
-              width: 20,
+              width: 24,
               height: 1,
-              background: "rgba(255,255,255,0.3)",
+              background: "rgba(255,255,255,0.4)",
               top: "50%",
               left: "50%",
               transform: "translate(-50%, -50%)",
@@ -362,8 +607,8 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             style={{
               position: "absolute",
               width: 1,
-              height: 20,
-              background: "rgba(255,255,255,0.3)",
+              height: 24,
+              background: "rgba(255,255,255,0.4)",
               top: "50%",
               left: "50%",
               transform: "translate(-50%, -50%)",
@@ -372,15 +617,20 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
           <div
             style={{
               position: "absolute",
-              width: 3,
-              height: 3,
+              width: 4,
+              height: 4,
               borderRadius: "50%",
-              background: "rgba(255,255,255,0.4)",
+              background: "rgba(255,255,255,0.5)",
               top: "50%",
               left: "50%",
               transform: "translate(-50%, -50%)",
             }}
           />
+          {/* Corner brackets */}
+          <div style={{ position: "absolute", top: -12, left: -12, width: 8, height: 8, borderTop: "1px solid rgba(34,197,94,0.4)", borderLeft: "1px solid rgba(34,197,94,0.4)" }} />
+          <div style={{ position: "absolute", top: -12, right: -12, width: 8, height: 8, borderTop: "1px solid rgba(34,197,94,0.4)", borderRight: "1px solid rgba(34,197,94,0.4)" }} />
+          <div style={{ position: "absolute", bottom: -12, left: -12, width: 8, height: 8, borderBottom: "1px solid rgba(34,197,94,0.4)", borderLeft: "1px solid rgba(34,197,94,0.4)" }} />
+          <div style={{ position: "absolute", bottom: -12, right: -12, width: 8, height: 8, borderBottom: "1px solid rgba(34,197,94,0.4)", borderRight: "1px solid rgba(34,197,94,0.4)" }} />
         </div>
 
         {/* Compass tape */}
@@ -390,7 +640,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             top: 26,
             left: "50%",
             transform: "translateX(-50%)",
-            zIndex: 3,
+            zIndex: 4,
             pointerEvents: "none",
             ...pill,
             width: 120,
@@ -423,6 +673,46 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
           />
         </div>
 
+        {/* Left side: Altitude ladder */}
+        <div
+          style={{
+            position: "absolute",
+            top: "50%",
+            left: 6,
+            transform: "translateY(-50%)",
+            zIndex: 4,
+            pointerEvents: "none",
+            ...pill,
+            flexDirection: "column",
+            gap: "2px",
+            padding: "4px 5px",
+          }}
+        >
+          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 7, ...hudText }}>ALT</span>
+          <span ref={altRef} style={{ ...hudText, fontSize: "10px", fontWeight: 700 }}>--m</span>
+          <span ref={vSpeedRef} style={{ ...hudText, fontSize: "8px" }}>{"\u25C6"} 0.0</span>
+        </div>
+
+        {/* Right side: Speed */}
+        <div
+          style={{
+            position: "absolute",
+            top: "50%",
+            right: 6,
+            transform: "translateY(-50%)",
+            zIndex: 4,
+            pointerEvents: "none",
+            ...pill,
+            flexDirection: "column",
+            gap: "2px",
+            padding: "4px 5px",
+          }}
+        >
+          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 7, ...hudText }}>GS</span>
+          <span ref={speedRef} style={{ ...hudText, fontSize: "10px", fontWeight: 700 }}>-- m/s</span>
+          <span ref={headingRef} style={{ ...hudText, fontSize: "8px", color: "rgba(255,255,255,0.5)" }}>--°</span>
+        </div>
+
         {/* Bottom HUD bar */}
         <div
           style={{
@@ -430,7 +720,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             bottom: 0,
             left: 0,
             right: 0,
-            zIndex: 3,
+            zIndex: 4,
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -443,32 +733,22 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
         >
           <div style={{ display: "flex", gap: 6 }}>
             <div style={pill}>
-              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>
-                ALT
-              </span>
-              <span ref={altRef}>--m</span>
+              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>GPS</span>
+              <span ref={gpsRef}>-- SAT</span>
             </div>
             <div style={pill}>
-              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>
-                GS
+              <span
+                ref={wpIndexRef}
+                style={{ color: "#22c55e", fontWeight: 700, fontSize: "8px" }}
+              >
+                --
               </span>
-              <span ref={speedRef}>-- m/s</span>
             </div>
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <div style={pill}>
-              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>
-                GPS
-              </span>
-              <span ref={gpsRef}>-- SAT</span>
-            </div>
-            <div style={pill}>
-              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>
-                BAT
-              </span>
-              <span ref={batteryRef} style={{ fontWeight: 700 }}>
-                --%
-              </span>
+              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>BAT</span>
+              <span ref={batteryRef} style={{ fontWeight: 700 }}>--%</span>
             </div>
           </div>
         </div>
@@ -478,6 +758,10 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
         @keyframes cctvPulse {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.3; }
+        }
+        @keyframes cctvSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
       `}</style>
     </div>
