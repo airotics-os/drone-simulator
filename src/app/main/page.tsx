@@ -191,15 +191,26 @@ function CollisionIndicator() {
 }
 
 // --- Drone Monitor (CCTV) Tab Content ---
-const MONITOR_COLS = 3;
+
+// Compute optimal grid dimensions based on feed count
+function getGridDimensions(count: number): { cols: number; rows: number } {
+  if (count <= 1) return { cols: 1, rows: 1 };
+  if (count === 2) return { cols: 2, rows: 1 };
+  if (count <= 4) return { cols: 2, rows: 2 };
+  if (count <= 6) return { cols: 3, rows: 2 };
+  if (count <= 9) return { cols: 3, rows: 3 };
+  if (count <= 12) return { cols: 4, rows: 3 };
+  return { cols: 4, rows: 4 };
+}
 
 function buildMonitorLayout(ids: string[]): LayoutItem[] {
+  const { cols } = getGridDimensions(ids.length);
   return ids.map((id, i) => ({
     i: id,
-    x: i % MONITOR_COLS,
-    y: Math.floor(i / MONITOR_COLS) * 2,
+    x: i % cols,
+    y: Math.floor(i / cols),
     w: 1,
-    h: 2,
+    h: 1,
     minW: 1,
     minH: 1,
   }));
@@ -212,18 +223,22 @@ function DroneMonitorContent() {
 
   const count = cctvDroneIds.length;
 
+  const { cols, rows } = getGridDimensions(count);
+
   const layoutRef = useRef<LayoutItem[]>(buildMonitorLayout(cctvDroneIds));
   const [, forceRender] = useState(0);
   const containerWidthRef = useRef(900);
+  const containerHeightRef = useRef(600);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
-  // Measure container width without triggering re-renders
+  // Measure container size without triggering excessive re-renders
   useEffect(() => {
     if (!gridContainerRef.current) return;
     const ro = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry) {
         containerWidthRef.current = entry.contentRect.width;
+        containerHeightRef.current = entry.contentRect.height;
         forceRender((n) => n + 1);
       }
     });
@@ -235,6 +250,7 @@ function DroneMonitorContent() {
   const prevIdsRef = useRef(cctvDroneIds);
   if (prevIdsRef.current !== cctvDroneIds) {
     prevIdsRef.current = cctvDroneIds;
+    const newCols = getGridDimensions(cctvDroneIds.length).cols;
     const existingMap = new Map(layoutRef.current.map((l) => [l.i, l]));
     const newIds = cctvDroneIds.filter((id) => !existingMap.has(id));
     const kept = layoutRef.current.filter((l) => cctvDroneIds.includes(l.i));
@@ -243,10 +259,10 @@ function DroneMonitorContent() {
     newIds.forEach((id, i) => {
       kept.push({
         i: id,
-        x: (kept.length + i) % MONITOR_COLS,
-        y: maxY + Math.floor(i / MONITOR_COLS) * 2,
+        x: (kept.length + i) % newCols,
+        y: maxY + Math.floor(i / newCols),
         w: 1,
-        h: 2,
+        h: 1,
         minW: 1,
         minH: 1,
       });
@@ -259,9 +275,11 @@ function DroneMonitorContent() {
   }, []);
 
   const containerWidth = containerWidthRef.current;
+  const containerHeight = containerHeightRef.current;
+  const MARGIN = 4;
   const rowHeight = Math.max(
-    120,
-    Math.floor((containerWidth / MONITOR_COLS) * 0.55),
+    100,
+    Math.floor((containerHeight - MARGIN * (rows + 1)) / rows),
   );
 
   return (
@@ -310,9 +328,9 @@ function DroneMonitorContent() {
             layout={layoutRef.current}
             width={containerWidth}
             gridConfig={{
-              cols: MONITOR_COLS,
+              cols,
               rowHeight,
-              margin: [4, 4] as const,
+              margin: [MARGIN, MARGIN] as const,
               containerPadding: [0, 0] as const,
             }}
             dragConfig={{
