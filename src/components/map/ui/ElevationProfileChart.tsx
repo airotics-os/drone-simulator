@@ -828,6 +828,17 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       .attr("pointer-events", "none")
       .text((d) => Math.round(d.mslAltitude));
 
+    dotGroups
+      .append("text")
+      .attr("class", "wp-label")
+      .attr("text-anchor", "middle")
+      .attr("dy", -(DOT_R + 4))
+      .attr("fill", "rgba(255,255,255,0.6)")
+      .attr("font-size", "8px")
+      .attr("font-weight", "600")
+      .attr("pointer-events", "none")
+      .text((d) => d.name);
+
     /* Drag */
     const drag = d3
       .drag<SVGGElement, DataPoint>()
