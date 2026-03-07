@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useMemo, useCallback } from "react";
+import { useEffect, useRef, useMemo, useCallback, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";
 import { useDroneStore } from "@/context/droneStore";
@@ -164,6 +164,7 @@ export function RouteLayer() {
   const { mainMapRef } = useMapLibreContext();
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
+  const [styleReloadKey, setStyleReloadKey] = useState(0);
 
   // Stable key: only changes when active drone/mission assignments change, NOT on telemetry ticks
   const activeDroneKey = useDroneStore((state) => {
@@ -286,6 +287,17 @@ export function RouteLayer() {
     selectedDroneId,
     stations,
   ]);
+
+  // Re-draw routes when basemap style changes (setStyle removes all sources/layers)
+  useEffect(() => {
+    const map = mainMapRef.current;
+    if (!map) return;
+    const onStyleData = () => setStyleReloadKey((k) => k + 1);
+    map.on("style.load", onStyleData);
+    return () => {
+      map.off("style.load", onStyleData);
+    };
+  }, [mainMapRef]);
 
   // Imperative cleanup helper — safe to call any time
   const animFrameRef = useRef<number | null>(null);
@@ -603,7 +615,7 @@ export function RouteLayer() {
     animFrameRef.current = requestAnimationFrame(animateFlow);
 
     return cleanup;
-  }, [effectiveRoutes, mainMapRef, cleanup]);
+  }, [effectiveRoutes, mainMapRef, cleanup, styleReloadKey]);
 
   return null;
 }
