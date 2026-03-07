@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 
 import { CesiumProvider } from "@/context/CesiumContext";
 import { MapLibreProvider } from "@/context/MapLibreContext";
@@ -20,6 +20,13 @@ import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
 import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
+import {
+  GridLayout,
+  Layout,
+  LayoutItem,
+  verticalCompactor,
+} from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
 import {
   Clock,
   Wifi,
@@ -184,14 +191,19 @@ function CollisionIndicator() {
 }
 
 // --- Drone Monitor (CCTV) Tab Content ---
-type FeedSize = "1x1" | "2x1" | "1x2" | "2x2";
-const FEED_SIZE_CYCLE: FeedSize[] = ["1x1", "2x1", "1x2", "2x2"];
-const FEED_SPAN: Record<FeedSize, { col: number; row: number }> = {
-  "1x1": { col: 1, row: 1 },
-  "2x1": { col: 2, row: 1 },
-  "1x2": { col: 1, row: 2 },
-  "2x2": { col: 2, row: 2 },
-};
+const MONITOR_COLS = 3;
+
+function buildMonitorLayout(ids: string[]): LayoutItem[] {
+  return ids.map((id, i) => ({
+    i: id,
+    x: i % MONITOR_COLS,
+    y: Math.floor(i / MONITOR_COLS) * 2,
+    w: 1,
+    h: 2,
+    minW: 1,
+    minH: 1,
+  }));
+}
 
 function DroneMonitorContent() {
   const cctvDroneIds = useDroneStore((s) => s.cctvDroneIds);
@@ -199,19 +211,58 @@ function DroneMonitorContent() {
   const clearCctvDrones = useDroneStore((s) => s.clearCctvDrones);
 
   const count = cctvDroneIds.length;
-  const [feedSizes, setFeedSizes] = useState<Record<string, FeedSize>>({});
 
-  const cycleFeedSize = (id: string) => {
-    setFeedSizes((prev) => {
-      const current = prev[id] || "1x1";
-      const idx = FEED_SIZE_CYCLE.indexOf(current);
-      const next = FEED_SIZE_CYCLE[(idx + 1) % FEED_SIZE_CYCLE.length];
-      return { ...prev, [id]: next };
+  const layoutRef = useRef<LayoutItem[]>(buildMonitorLayout(cctvDroneIds));
+  const [, forceRender] = useState(0);
+  const containerWidthRef = useRef(900);
+  const gridContainerRef = useRef<HTMLDivElement>(null);
+
+  // Measure container width without triggering re-renders
+  useEffect(() => {
+    if (!gridContainerRef.current) return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        containerWidthRef.current = entry.contentRect.width;
+        forceRender((n) => n + 1);
+      }
     });
-  };
+    ro.observe(gridContainerRef.current);
+    return () => ro.disconnect();
+  }, []);
 
-  // Compute grid columns: 1 for 1 feed, 2 for 2-4, 3 for 5+
-  const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
+  // Rebuild layout only when drone list changes (add/remove)
+  const prevIdsRef = useRef(cctvDroneIds);
+  if (prevIdsRef.current !== cctvDroneIds) {
+    prevIdsRef.current = cctvDroneIds;
+    const existingMap = new Map(layoutRef.current.map((l) => [l.i, l]));
+    const newIds = cctvDroneIds.filter((id) => !existingMap.has(id));
+    const kept = layoutRef.current.filter((l) => cctvDroneIds.includes(l.i));
+    const maxY =
+      kept.length > 0 ? Math.max(...kept.map((l) => l.y + l.h)) : 0;
+    newIds.forEach((id, i) => {
+      kept.push({
+        i: id,
+        x: (kept.length + i) % MONITOR_COLS,
+        y: maxY + Math.floor(i / MONITOR_COLS) * 2,
+        w: 1,
+        h: 2,
+        minW: 1,
+        minH: 1,
+      });
+    });
+    layoutRef.current = kept;
+  }
+
+  const handleLayoutChange = useCallback((newLayout: Layout) => {
+    layoutRef.current = [...newLayout];
+  }, []);
+
+  const containerWidth = containerWidthRef.current;
+  const rowHeight = Math.max(
+    120,
+    Math.floor((containerWidth / MONITOR_COLS) * 0.55),
+  );
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden">
@@ -253,38 +304,48 @@ function DroneMonitorContent() {
           </div>
         </div>
       ) : (
-        <div
-          className="flex-1 min-h-0 overflow-auto p-1"
-          style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${cols}, 1fr)`,
-            gridAutoRows: "minmax(200px, 1fr)",
-            gap: "4px",
-          }}
-        >
-          {cctvDroneIds.map((id) => {
-            const size = feedSizes[id] || "1x1";
-            const span = FEED_SPAN[size];
-            return (
-              <div
-                key={id}
-                style={{
-                  gridColumn: `span ${Math.min(span.col, cols)}`,
-                  gridRow: `span ${span.row}`,
-                  minHeight: 0,
-                }}
-              >
-                <CCTVFeed
-                  droneId={id}
-                  onRemove={toggleCctvDrone}
-                  currentSize={size}
-                  onCycleSize={cycleFeedSize}
-                />
+        <div ref={gridContainerRef} className="flex-1 min-h-0 overflow-auto p-1">
+          <GridLayout
+            className="layout"
+            layout={layoutRef.current}
+            width={containerWidth}
+            gridConfig={{
+              cols: MONITOR_COLS,
+              rowHeight,
+              margin: [4, 4] as const,
+              containerPadding: [0, 0] as const,
+            }}
+            dragConfig={{
+              enabled: true,
+              handle: ".cctv-drag-handle",
+            }}
+            resizeConfig={{
+              enabled: true,
+              handles: ["se"] as const,
+            }}
+            compactor={verticalCompactor}
+            onLayoutChange={handleLayoutChange}
+          >
+            {cctvDroneIds.map((id) => (
+              <div key={id}>
+                <CCTVFeed droneId={id} onRemove={toggleCctvDrone} />
               </div>
-            );
-          })}
+            ))}
+          </GridLayout>
         </div>
       )}
+
+      <style>{`
+        .react-grid-item > .react-resizable-handle::after {
+          border-right-color: rgba(255, 255, 255, 0.3) !important;
+          border-bottom-color: rgba(255, 255, 255, 0.3) !important;
+        }
+        .react-grid-item.react-grid-placeholder {
+          background: rgba(59, 130, 246, 0.15) !important;
+          border: 1px dashed rgba(59, 130, 246, 0.4) !important;
+          border-radius: 8px;
+        }
+      `}</style>
     </div>
   );
 }
