@@ -8,11 +8,13 @@ import {
   Color,
   Math as CesiumMath,
   HeadingPitchRange,
-  VerticalOrigin,
   NearFarScalar,
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
   PolylineGlowMaterialProperty,
+  IonResource,
+  HeadingPitchRoll,
+  Transforms,
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
 import { getRouteAltitudeAtPosition } from "@/components/map/cesium/logic/routeAltitudeCache";
@@ -28,11 +30,11 @@ const ACTIVE_STATUSES = new Set([
   "landing",
 ]);
 
-const MIN_DISTANCE = 30;
+const MIN_DISTANCE = 20;
 const MAX_DISTANCE = 1500;
-const DEFAULT_DISTANCE = 150;
-const ZOOM_STEP = 30;
-const PITCH = CesiumMath.toRadians(-20);
+const DEFAULT_DISTANCE = 80;
+const ZOOM_STEP = 20;
+const PITCH = CesiumMath.toRadians(-12);
 
 export function ThirdPersonView({
   viewerRef: mainViewerRef,
@@ -51,7 +53,6 @@ export function ThirdPersonView({
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
   const distanceRef = useRef(DEFAULT_DISTANCE);
-  const prevHeadingRef = useRef(0);
 
   // HUD refs for direct DOM updates (no re-renders)
   const altRef = useRef<HTMLSpanElement>(null);
@@ -119,7 +120,7 @@ export function ThirdPersonView({
         vrButton: false,
         navigationInstructionsInitiallyVisible: false,
         scene3DOnly: true,
-        shouldAnimate: false,
+        shouldAnimate: true,
       });
 
       if (destroyed) {
@@ -177,23 +178,78 @@ export function ThirdPersonView({
           alt + 10,
         );
 
-        // Add drone entity
+        const headingRad = CesiumMath.toRadians(drone.telemetry.heading);
+        const hpr = new HeadingPitchRoll(headingRad, 0, 0);
+        const orientation = Transforms.headingPitchRollQuaternion(pos, hpr);
+
+        // Load 3D drone model from Cesium Ion
+        let modelLoaded = false;
+        try {
+          const resource = await IonResource.fromAssetId(3388132);
+          if (destroyed) return;
+
+          viewer.entities.add({
+            id: "tp-drone",
+            position: pos,
+            orientation: orientation as any,
+            model: {
+              uri: resource,
+              scale: 0.2,
+              minimumPixelSize: 100,
+              maximumScale: 400,
+              silhouetteColor: Color.CYAN.withAlpha(0.6),
+              silhouetteSize: 1.5,
+            },
+          });
+          modelLoaded = true;
+        } catch (err) {
+          console.warn("[3PV] Failed to load 3D drone model from Ion:", err);
+        }
+
+        // Fallback or overlay: always add a visible beacon point
+        if (!modelLoaded) {
+          viewer.entities.add({
+            id: "tp-drone",
+            position: pos,
+            orientation: orientation as any,
+            point: {
+              pixelSize: 18,
+              color: Color.CYAN,
+              outlineColor: Color.WHITE,
+              outlineWidth: 3,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            },
+            label: {
+              text: "▲",
+              font: "bold 20px sans-serif",
+              fillColor: Color.CYAN,
+              outlineColor: Color.BLACK,
+              outlineWidth: 2,
+              style: 2,
+              pixelOffset: new Cartesian2(0, -20),
+              disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            },
+          });
+        }
+
+        // Always add a separate beacon marker (visible even if model clips terrain)
         viewer.entities.add({
-          id: "tp-drone",
+          id: "tp-drone-beacon",
           position: pos,
-          billboard: {
-            image: buildDroneBillboard(),
-            scale: 0.4,
-            verticalOrigin: VerticalOrigin.CENTER,
+          point: {
+            pixelSize: 8,
+            color: Color.CYAN.withAlpha(0.7),
+            outlineColor: Color.WHITE.withAlpha(0.5),
+            outlineWidth: 1,
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
         });
 
-        // Initial camera position
+        // Initial camera position — behind the drone looking forward
         viewer.camera.lookAt(
           pos,
           new HeadingPitchRange(
-            CesiumMath.toRadians(drone.telemetry.heading),
+            CesiumMath.toRadians(drone.telemetry.heading) + Math.PI,
             PITCH,
             distanceRef.current,
           ),
@@ -224,8 +280,6 @@ export function ThirdPersonView({
 
     thirdPersonActiveRef.current = true;
 
-    let prevLat = 0;
-    let prevLng = 0;
     let lastMissionId: string | undefined;
 
     const unsub = useDroneStore.subscribe((state) => {
@@ -238,6 +292,7 @@ export function ThirdPersonView({
 
       const { telemetry: t } = drone;
 
+      // Use exact same altitude formula as CesiumDroneLayer for perfect sync
       const routeAlt = getRouteAltitudeAtPosition(
         drone.id,
         t.latitude,
@@ -251,40 +306,31 @@ export function ThirdPersonView({
         effectiveAlt + 10,
       );
 
-      // Update drone entity position
+      // Use telemetry heading directly — matches simulation and main map
+      const camHeading = CesiumMath.toRadians(t.heading);
+
+      // Update drone entity position and 3D model orientation
       const entity = viewer.entities.getById("tp-drone");
       if (entity) {
         (entity as any).position = dronePos;
+        if (entity.model) {
+          const hpr = new HeadingPitchRoll(camHeading, 0, 0);
+          const orientation = Transforms.headingPitchRollQuaternion(dronePos, hpr);
+          (entity as any).orientation = orientation;
+        }
       }
 
-      // Compute heading from movement
-      const dLat = t.latitude - prevLat;
-      const dLng = t.longitude - prevLng;
-      const hasPrev = prevLat !== 0 || prevLng !== 0;
-      const hasMoved =
-        Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
-
-      let camHeading: number;
-      if (hasPrev && hasMoved) {
-        camHeading = CesiumMath.toRadians(
-          90 - (Math.atan2(dLat, dLng) * 180) / Math.PI,
-        );
-        prevHeadingRef.current = camHeading;
-      } else if (t.heading !== 0) {
-        camHeading = CesiumMath.toRadians(t.heading);
-        prevHeadingRef.current = camHeading;
-      } else {
-        camHeading = prevHeadingRef.current;
+      // Update beacon position too
+      const beacon = viewer.entities.getById("tp-drone-beacon");
+      if (beacon) {
+        (beacon as any).position = dronePos;
       }
 
-      prevLat = t.latitude;
-      prevLng = t.longitude;
-
-      // Chase camera
+      // Chase camera — behind the drone looking forward
       try {
         viewer.camera.lookAt(
           dronePos,
-          new HeadingPitchRange(camHeading, PITCH, distanceRef.current),
+          new HeadingPitchRange(camHeading + Math.PI, PITCH, distanceRef.current),
         );
       } catch {}
 
@@ -382,7 +428,7 @@ export function ThirdPersonView({
         <div className="flex items-center gap-1.5">
           <Eye className="w-3.5 h-3.5 text-primary" />
           <span className="text-[10px] font-semibold text-foreground">
-            3D VIEW
+            3PV
           </span>
           <span className="text-[9px] text-muted-foreground truncate max-w-[100px]">
             {droneName}
@@ -526,68 +572,6 @@ export function ThirdPersonView({
 }
 
 // ---- Helpers ----
-
-function buildDroneBillboard(): HTMLCanvasElement {
-  const size = 128;
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext("2d")!;
-  const cx = size / 2;
-  const cy = size / 2;
-
-  // Glow
-  const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 56);
-  glow.addColorStop(0, "rgba(34,197,94,0.3)");
-  glow.addColorStop(1, "rgba(34,197,94,0)");
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Arms
-  const arms = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
-  for (const a of arms) {
-    const ex = cx + Math.cos(a) * 34;
-    const ey = cy + Math.sin(a) * 34;
-    ctx.strokeStyle = "rgba(34,197,94,0.8)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-    // Rotor
-    ctx.strokeStyle = "rgba(34,197,94,0.5)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(ex, ey, 14, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#22c55e";
-    ctx.beginPath();
-    ctx.arc(ex, ey, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Body
-  ctx.fillStyle = "rgba(34,197,94,0.9)";
-  ctx.beginPath();
-  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#22c55e";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Direction triangle
-  ctx.fillStyle = "#4ade80";
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - 16);
-  ctx.lineTo(cx - 4, cy - 11);
-  ctx.lineTo(cx + 4, cy - 11);
-  ctx.closePath();
-  ctx.fill();
-
-  return c;
-}
 
 function drawRoute(viewer: Viewer, missionId: string | undefined) {
   // Remove old route entities
