@@ -3186,11 +3186,31 @@ export default function MissionsPage() {
                                                           }
                                                         }
 
+                                                        // Clear previous waypoint with same action (only one Takeoff / one Landed allowed)
+                                                        if (val === "Takeoff" || val === "Landed") {
+                                                          const prev = wps.find((w) => w.id !== wp.id && w.waypointAction === val);
+                                                          if (prev) {
+                                                            updateWaypointInRoute(route.id, prev.id, { waypointAction: undefined });
+                                                          }
+                                                        }
+
                                                         updateWaypointInRoute(
                                                           route.id,
                                                           wp.id,
                                                           { waypointAction: val },
                                                         );
+
+                                                        // If clearing Takeoff/Landed and no other WP has it, reassign to default
+                                                        if (!val && (wp.waypointAction === "Takeoff" || wp.waypointAction === "Landed")) {
+                                                          const cleared = wp.waypointAction;
+                                                          const otherHasIt = wps.some((w) => w.id !== wp.id && w.waypointAction === cleared);
+                                                          if (!otherHasIt) {
+                                                            const defaultWp = cleared === "Takeoff" ? wps[0] : wps[wps.length - 1];
+                                                            if (defaultWp && defaultWp.id !== wp.id) {
+                                                              updateWaypointInRoute(route.id, defaultWp.id, { waypointAction: cleared });
+                                                            }
+                                                          }
+                                                        }
                                                       }}
                                                       className={INPUT_3D}
                                                     >

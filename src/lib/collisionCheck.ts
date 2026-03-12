@@ -77,7 +77,7 @@ export function hasRouteCollision(routeId: string): boolean {
     }
   }
 
-  // 3. Fallback: check waypoint-level data
+  // 3. Fallback: check waypoint-level data (WP0 already filtered out)
   for (const wp of wps) {
     const msl =
       wp.mslAltitude ??

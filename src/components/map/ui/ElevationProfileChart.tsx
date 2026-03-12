@@ -21,6 +21,8 @@ interface DataPoint {
   mslAltitude: number;
   wpId: string;
   name: string;
+  isStartPoint?: boolean;
+  isEndPoint?: boolean;
 }
 
 interface TerrainPoint {
@@ -161,11 +163,11 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       isPolygon && rawWps.length >= 3 ? [...rawWps, { ...rawWps[0] }] : rawWps;
 
     const dists = cumulativeDistances(wps);
-    return wps.map((wp, i) => {
+    const wpData: DataPoint[] = wps.map((wp, i) => {
       const elev = wp.elevation ?? 0;
       const msl = wp.mslAltitude ?? elev + (wp.relAltitude ?? wp.altitude ?? 0);
       return {
-        index: i,
+        index: -1, // re-assigned below
         distance: dists[i],
         elevation: elev,
         mslAltitude: msl,
@@ -176,6 +178,44 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
             : wp.name || `WP${i + 1}`,
       };
     });
+
+    // Find takeoff/landed waypoints (fall back to first/last)
+    const takeoffIdx = wps.findIndex((wp) => wp.waypointAction === "Takeoff");
+    const landedIdx = wps.findIndex((wp) => wp.waypointAction === "Landed");
+    const tIdx = takeoffIdx >= 0 ? takeoffIdx : 0;
+    const lIdx = landedIdx >= 0 ? landedIdx : wpData.length - 1;
+    const takeoffWp = wpData[tIdx];
+    const landedWp = wpData[lIdx];
+
+    // Synthesize visual-only Start and Land points at takeoff/landed positions
+    const startPt: DataPoint = {
+      index: -1,
+      distance: takeoffWp.distance,
+      elevation: takeoffWp.elevation,
+      mslAltitude: 0,
+      wpId: "__start__",
+      name: "Start",
+      isStartPoint: true,
+    };
+    const endPt: DataPoint = {
+      index: -1,
+      distance: landedWp.distance,
+      elevation: landedWp.elevation,
+      mslAltitude: 0,
+      wpId: "__land__",
+      name: "Land",
+      isEndPoint: true,
+    };
+
+    // Insert start before takeoff WP, end after landed WP
+    const all = [...wpData];
+    all.splice(tIdx, 0, startPt);
+    // Adjust landed index since we inserted one element before it
+    const adjustedLIdx = lIdx >= tIdx ? lIdx + 1 : lIdx;
+    all.splice(adjustedLIdx + 1, 0, endPt);
+
+    // Assign sequential index
+    return all.map((d, i) => ({ ...d, index: i }));
   }, [route, isPolygon]);
 
   // Fingerprint waypoint positions to detect changes and invalidate cache
@@ -569,8 +609,17 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
     const collisionG = chartG.append("g").attr("class", "collision-layer");
 
     /** Build collision zones from terrain/surface samples vs interpolated MSL */
+    // Filter out start/end points so collision MSL interpolation ignores takeoff/landing
+    const flightData = data.filter((d) => !d.isStartPoint && !d.isEndPoint);
+
     const buildCollisionZones = (mslValues: number[]) => {
       collisionG.selectAll("*").remove();
+
+      // MSL values for flight waypoints only (excluding start/end)
+      const flightMslValues = data
+        .map((d, i) => ({ skip: d.isStartPoint || d.isEndPoint, msl: mslValues[i] }))
+        .filter((d) => !d.skip)
+        .map((d) => d.msl);
 
       // --- Terrain collision zones (red: MSL <= terrain) ---
       const terrainZones: Array<
@@ -583,7 +632,7 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       }> = [];
 
       for (const pt of terrainPts) {
-        const mslAtDist = interpolateMsl(pt.distance, data, mslValues);
+        const mslAtDist = interpolateMsl(pt.distance, flightData, flightMslValues);
         if (mslAtDist < pt.elevation) {
           currentTerrainZone.push({
             distance: pt.distance,
@@ -617,7 +666,7 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
             i < surfacePts.length
               ? Math.max(surfacePts[i].surfaceHeight, pt.elevation)
               : pt.elevation;
-          const mslAtDist = interpolateMsl(pt.distance, data, mslValues);
+          const mslAtDist = interpolateMsl(pt.distance, flightData, flightMslValues);
 
           // Building collision: drone below surface but above terrain
           if (mslAtDist > pt.elevation && mslAtDist < surfaceH) {
@@ -707,6 +756,9 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
 
       // Update dot colors based on collision type
       chartG.selectAll<SVGGElement, DataPoint>(".msl-group").each(function (d) {
+        // Skip collision coloring for start/end points
+        if (d.isStartPoint || d.isEndPoint) return;
+
         const msl = mslValues[d.index];
         const terrainElev = d.elevation;
         const surfaceH =
@@ -749,7 +801,8 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       });
     };
 
-    /* MSL dashed connector */
+    /* MSL dashed connector (flight waypoints only, excluding start/end) */
+    const flightOnlyData = data.filter((d) => !d.isStartPoint && !d.isEndPoint);
     const mslLineGen = d3
       .line<DataPoint>()
       .x((d) => xScale(d.distance))
@@ -758,17 +811,17 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
 
     const mslPath = chartG
       .append("path")
-      .datum(data)
+      .datum(flightOnlyData)
       .attr("d", mslLineGen)
       .attr("fill", "none")
       .attr("stroke", "rgba(96,165,250,0.3)")
       .attr("stroke-width", 1.5)
       .attr("stroke-dasharray", "6,4");
 
-    /* Vertical dashed lines terrain → MSL */
+    /* Vertical dashed lines terrain → MSL (flight waypoints only) */
     chartG
       .selectAll(".vert-line")
-      .data(data)
+      .data(flightOnlyData)
       .enter()
       .append("line")
       .attr("class", "vert-line")
@@ -787,10 +840,11 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
         ...d,
         mslAltitude: mslValues[i],
       }));
-      mslPath.datum(updated).attr("d", mslLineGen);
+      const updatedFlight = updated.filter((d) => !d.isStartPoint && !d.isEndPoint);
+      mslPath.datum(updatedFlight).attr("d", mslLineGen);
       chartG
         .selectAll<SVGLineElement, DataPoint>(".vert-line")
-        .data(updated)
+        .data(updatedFlight)
         .attr("y2", (d) => yScale(d.mslAltitude));
 
       // Recompute collision zones
@@ -813,8 +867,20 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
     dotGroups
       .append("circle")
       .attr("r", DOT_R)
-      .attr("fill", "rgba(30,58,95,0.9)")
-      .attr("stroke", "rgb(96,165,250)")
+      .attr("fill", (d) =>
+        d.isStartPoint
+          ? "rgba(20,83,45,0.9)"
+          : d.isEndPoint
+            ? "rgba(120,53,15,0.9)"
+            : "rgba(30,58,95,0.9)",
+      )
+      .attr("stroke", (d) =>
+        d.isStartPoint
+          ? "rgb(34,197,94)"
+          : d.isEndPoint
+            ? "rgb(249,115,22)"
+            : "rgb(96,165,250)",
+      )
       .attr("stroke-width", 2);
 
     dotGroups
@@ -822,22 +888,94 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       .attr("class", "msl-label")
       .attr("text-anchor", "middle")
       .attr("dy", "0.35em")
-      .attr("fill", "rgb(200,220,255)")
+      .attr("fill", (d) =>
+        d.isStartPoint
+          ? "rgb(187,247,208)"
+          : d.isEndPoint
+            ? "rgb(254,215,170)"
+            : "rgb(200,220,255)",
+      )
       .attr("font-size", "9px")
       .attr("font-weight", "700")
       .attr("pointer-events", "none")
-      .text((d) => Math.round(d.mslAltitude));
+      .text((d) =>
+        d.isStartPoint ? "▲" : d.isEndPoint ? "▼" : Math.round(d.mslAltitude),
+      );
 
     dotGroups
       .append("text")
       .attr("class", "wp-label")
       .attr("text-anchor", "middle")
       .attr("dy", -(DOT_R + 4))
-      .attr("fill", "rgba(255,255,255,0.6)")
+      .attr("fill", (d) =>
+        d.isStartPoint
+          ? "rgba(34,197,94,0.7)"
+          : d.isEndPoint
+            ? "rgba(249,115,22,0.7)"
+            : "rgba(255,255,255,0.6)",
+      )
       .attr("font-size", "8px")
       .attr("font-weight", "600")
       .attr("pointer-events", "none")
       .text((d) => d.name);
+
+    /* ── Takeoff line: dashed line from Start (ground) up to takeoff WP ── */
+    const startIdx = data.findIndex((d) => d.isStartPoint);
+    const takeoffWpPt = startIdx >= 0 && startIdx + 1 < data.length ? data[startIdx + 1] : null;
+    if (startIdx >= 0 && takeoffWpPt) {
+      const sPt = data[startIdx];
+      chartG
+        .append("line")
+        .attr("x1", xScale(sPt.distance))
+        .attr("x2", xScale(takeoffWpPt.distance))
+        .attr("y1", yScale(sPt.mslAltitude))
+        .attr("y2", yScale(takeoffWpPt.mslAltitude))
+        .attr("stroke", "rgba(34,197,94,0.5)")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-dasharray", "4,3");
+
+      const midY =
+        (yScale(sPt.mslAltitude) + yScale(takeoffWpPt.mslAltitude)) / 2;
+      const midX =
+        (xScale(sPt.distance) + xScale(takeoffWpPt.distance)) / 2;
+      chartG
+        .append("text")
+        .attr("x", midX + 6)
+        .attr("y", midY)
+        .attr("fill", "rgba(34,197,94,0.5)")
+        .attr("font-size", "7px")
+        .attr("font-weight", "600")
+        .text("TAKEOFF");
+    }
+
+    /* ── Landing line: dashed line from landed WP down to Land (ground) ── */
+    const endIdx = data.findIndex((d) => d.isEndPoint);
+    const landedWpPt = endIdx > 0 ? data[endIdx - 1] : null;
+    if (endIdx >= 0 && landedWpPt) {
+      const ePt = data[endIdx];
+      chartG
+        .append("line")
+        .attr("x1", xScale(landedWpPt.distance))
+        .attr("x2", xScale(ePt.distance))
+        .attr("y1", yScale(landedWpPt.mslAltitude))
+        .attr("y2", yScale(ePt.mslAltitude))
+        .attr("stroke", "rgba(249,115,22,0.5)")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-dasharray", "4,3");
+
+      const landMidY =
+        (yScale(landedWpPt.mslAltitude) + yScale(ePt.mslAltitude)) / 2;
+      const landMidX =
+        (xScale(landedWpPt.distance) + xScale(ePt.distance)) / 2;
+      chartG
+        .append("text")
+        .attr("x", landMidX + 6)
+        .attr("y", landMidY)
+        .attr("fill", "rgba(249,115,22,0.5)")
+        .attr("font-size", "7px")
+        .attr("font-weight", "600")
+        .text("LANDING");
+    }
 
     /* Drag */
     const drag = d3
@@ -885,7 +1023,10 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
         }
       });
 
-    dotGroups.call(drag);
+    // Only apply drag to flight waypoints (start/end are fixed at ground)
+    dotGroups.filter((d) => !d.isStartPoint && !d.isEndPoint).call(drag);
+    // Remove drag cursor from start/end points
+    dotGroups.filter((d) => !!d.isStartPoint || !!d.isEndPoint).style("cursor", "default");
 
     /* Initial collision check */
     buildCollisionZones(dragStateRef.current);
