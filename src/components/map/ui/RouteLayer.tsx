@@ -8,6 +8,7 @@ import { computeLineCoords } from "@/lib/pathInterpolation";
 
 const COLOR_START = "#4ade80";
 const COLOR_END = "#f87171";
+const COLOR_RECHARGE = "#facc15"; // amber/yellow for recharge waypoints
 
 /** Find the station closest to a given lat/lng (within a small threshold). */
 function findStationByCoord(
@@ -150,6 +151,7 @@ interface RouteInfo {
   endLabel: string;
   isFlightRoute: boolean;
   surveyBoundary?: [number, number][]; // original polygon boundary for survey missions
+  waypointActions?: (string | undefined)[]; // per-waypoint actions (Takeoff/Recharge/Landed)
 }
 
 const ACTIVE_DRONE_STATUSES = new Set([
@@ -244,13 +246,25 @@ export function RouteLayer() {
 
       const denseCoords = computeLineCoords(coords, mission.shapeType);
 
+      // Derive start/end labels from waypoint actions
+      const actions = mission.waypoints.map((wp) => wp.waypointAction);
+      const takeoffIdx = actions.findIndex((a) => a === "Takeoff");
+      const landedIdx = actions.findIndex((a) => a === "Landed");
+
+      let startLbl = startStation?.name ?? "Start";
+      if (takeoffIdx >= 0) startLbl = `Takeoff (WP${takeoffIdx + 1})`;
+
+      let endLbl = endStation?.name ?? "End";
+      if (landedIdx >= 0) endLbl = `Landed (WP${landedIdx + 1})`;
+
       routes[drone.id] = {
         coordinates: coords,
         denseCoordinates: denseCoords,
-        startLabel: startStation?.name ?? "Start",
-        endLabel: endStation?.name ?? "End",
+        startLabel: startLbl,
+        endLabel: endLbl,
         isFlightRoute: mission.type === "custom",
         surveyBoundary: mission.surveyBoundary,
+        waypointActions: actions,
       };
     }
 
@@ -550,9 +564,16 @@ export function RouteLayer() {
         });
       }
 
-      // Station markers at raw (original) waypoint start and end
-      const startCoord = route.coordinates[0];
-      const endCoord = route.coordinates[route.coordinates.length - 1];
+      // Determine start/end positions based on waypoint actions
+      const actions = route.waypointActions ?? [];
+      const takeoffIdx = actions.findIndex((a) => a === "Takeoff");
+      const landedIdx = actions.findIndex((a) => a === "Landed");
+
+      const startIdx = takeoffIdx >= 0 ? takeoffIdx : 0;
+      const endIdx = landedIdx >= 0 ? landedIdx : route.coordinates.length - 1;
+
+      const startCoord = route.coordinates[startIdx];
+      const endCoord = route.coordinates[endIdx];
 
       const createMarker = route.isFlightRoute
         ? createRouteEndpointEl
@@ -575,6 +596,25 @@ export function RouteLayer() {
         .setLngLat(endCoord)
         .addTo(map);
       newMarkers.push(endMarker);
+
+      // Recharge waypoint markers
+      actions.forEach((action, i) => {
+        if (action !== "Recharge") return;
+        if (i === startIdx || i === endIdx) return;
+        const coord = route.coordinates[i];
+        if (!coord) return;
+        const rechargeEl = createRouteEndpointEl(
+          COLOR_RECHARGE,
+          `Recharge (WP${i + 1})`,
+        );
+        const rechargeMarker = new maplibregl.Marker({
+          element: rechargeEl,
+          anchor: "bottom",
+        })
+          .setLngLat(coord)
+          .addTo(map);
+        newMarkers.push(rechargeMarker);
+      });
     }
 
     prevIds.current = currentIds;

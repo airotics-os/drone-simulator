@@ -92,7 +92,7 @@ interface DensePath {
   coords: [number, number][]; // [lng, lat][]
   cumDist: number[]; // cumulative distance at each coord index
   totalLength: number;
-  waypointDistances: number[]; // distance along path for each original waypoint
+  waypointDistances: number[]; // distance along path for each traversal-ordered waypoint
   originalWaypoints: {
     latitude: number;
     longitude: number;
@@ -100,6 +100,8 @@ interface DensePath {
     mslAltitude?: number;
     speed?: number;
   }[];
+  wpOrder: number[]; // maps traversal index → original mission waypoint index
+  waypointActions: (string | undefined)[]; // action at each traversal step
 }
 
 const pathCache = new Map<string, DensePath>();
@@ -107,13 +109,36 @@ const dronePathProgress = new Map<string, number>();
 
 function buildDensePath(mission: Mission): DensePath {
   const wps = mission.waypoints;
-  const rawCoords: [number, number][] = wps.map((wp) => [
+  const shapeType = mission.shapeType ?? "line";
+
+  // Determine flight direction based on Takeoff/Landed waypoint actions
+  const takeoffIdx = wps.findIndex((wp) => wp.waypointAction === "Takeoff");
+  const landedIdx = wps.findIndex((wp) => wp.waypointAction === "Landed");
+  const isReverse =
+    takeoffIdx >= 0 && landedIdx >= 0 && takeoffIdx > landedIdx;
+
+  // Build traversal order (which original waypoint indices to visit, in order)
+  let wpOrder: number[];
+  if (isReverse) {
+    wpOrder = [];
+    for (let i = takeoffIdx; i >= landedIdx; i--) wpOrder.push(i);
+  } else if (takeoffIdx >= 0 && landedIdx >= 0) {
+    wpOrder = [];
+    for (let i = takeoffIdx; i <= landedIdx; i++) wpOrder.push(i);
+  } else {
+    wpOrder = wps.map((_, i) => i);
+  }
+
+  // Reorder waypoints for path building
+  const orderedWps = wpOrder.map((i) => wps[i]);
+
+  const rawCoords: [number, number][] = orderedWps.map((wp) => [
     wp.longitude,
     wp.latitude,
   ]);
-  const shapeType = mission.shapeType ?? "line";
 
   // Look up matching flight route from routeStore for surfaceHeight data
+  // (match against original order)
   const flightRoutes = useRouteStore.getState().routes;
   const matchedRoute = flightRoutes.find((fr) => {
     if (fr.waypoints.length !== wps.length) return false;
@@ -140,14 +165,13 @@ function buildDensePath(mission: Mission): DensePath {
   }
   const totalLength = cumDist[cumDist.length - 1];
 
-  // Map each original waypoint to its closest distance on the dense path
+  // Map each traversal-ordered waypoint to its closest distance on the dense path
   let waypointDistances: number[];
 
-  if (shapeType === "circle" && wps.length === 2) {
-    // Circle: center (wp0) maps to start, edge (wp1) maps to end
+  if (shapeType === "circle" && orderedWps.length === 2) {
     waypointDistances = [0, totalLength];
   } else {
-    waypointDistances = wps.map((wp) => {
+    waypointDistances = orderedWps.map((wp) => {
       let bestDist = Infinity;
       let bestCum = 0;
       for (let i = 0; i < denseCoords.length; i++) {
@@ -171,8 +195,11 @@ function buildDensePath(mission: Mission): DensePath {
     cumDist,
     totalLength,
     waypointDistances,
-    originalWaypoints: wps.map((wp, i) => {
-      const routeWp = matchedRoute?.waypoints[i];
+    wpOrder,
+    waypointActions: wpOrder.map((i) => wps[i].waypointAction),
+    originalWaypoints: orderedWps.map((wp, oi) => {
+      const origIdx = wpOrder[oi];
+      const routeWp = matchedRoute?.waypoints[origIdx];
       const surfaceH = routeWp?.surfaceHeight ?? 0;
       const baseMsl = wp.mslAltitude ?? routeWp?.mslAltitude ?? wp.altitude;
       // Ensure altitude clears building rooftops
@@ -304,6 +331,7 @@ interface SimulationResult {
     missionId: string;
     waypointIndex: number;
     isLast: boolean;
+    waypointAction?: string;
   };
 }
 
@@ -443,13 +471,14 @@ function simulateDrone(
           telemetry.groundSpeed ** 2 + telemetry.verticalSpeed ** 2,
         );
 
-        // Check waypoint progression — fire reachedWaypoint when passing original waypoints
+        // Check waypoint progression — fire reachedWaypoint when passing traversal waypoints
         const wpDist = densePath.waypointDistances[wpIndex];
         if (wpDist !== undefined && progress >= wpDist) {
           reachedWaypoint = {
             missionId: mission.id,
             waypointIndex: wpIndex,
-            isLast: wpIndex >= mission.waypoints.length - 1,
+            isLast: wpIndex >= densePath.wpOrder.length - 1,
+            waypointAction: densePath.waypointActions?.[wpIndex],
           };
         }
 
@@ -525,15 +554,33 @@ function simulateDrone(
     }
 
     case "landing": {
+      const descentRate = 5; // m/s descent
       telemetry.altitude = Math.max(
-        telemetry.altitude - 2 * adjustedDeltaTime,
+        telemetry.altitude - descentRate * adjustedDeltaTime,
         0,
       );
-      telemetry.verticalSpeed = -2;
+      telemetry.altitudeMSL = Math.max(
+        telemetry.altitudeMSL - descentRate * adjustedDeltaTime,
+        0,
+      );
+      telemetry.verticalSpeed = -descentRate;
       telemetry.groundSpeed = Math.max(
         0,
-        telemetry.groundSpeed - 1 * adjustedDeltaTime,
+        telemetry.groundSpeed - 2 * adjustedDeltaTime,
       );
+
+      // When altitude reaches ground, signal landing complete
+      if (telemetry.altitude <= 0.5) {
+        telemetry.altitude = 0;
+        telemetry.altitudeMSL = 0;
+        telemetry.verticalSpeed = 0;
+        telemetry.groundSpeed = 0;
+        reachedWaypoint = {
+          missionId: drone.currentMissionId ?? "",
+          waypointIndex: -2, // special sentinel: landing complete
+          isLast: true,
+        };
+      }
       break;
     }
 
@@ -721,9 +768,11 @@ export function useTelemetrySimulation() {
         updateDroneTelemetry(drone.id, result.telemetry);
 
         if (result.reachedWaypoint) {
-          const { missionId, waypointIndex, isLast } = result.reachedWaypoint;
-          if (isLast) {
-            // Clean up path cache and progress on mission complete
+          const { missionId, waypointIndex, isLast, waypointAction } =
+            result.reachedWaypoint;
+
+          // ─── Special sentinel: landing complete (waypointIndex === -2) ───
+          if (waypointIndex === -2) {
             clearPathCacheForMission(missionId);
             clearDroneProgress(drone.id);
             collisionPausedDrones.delete(drone.id);
@@ -735,19 +784,29 @@ export function useTelemetrySimulation() {
             addAlert({
               droneId: drone.id,
               severity: "info",
-              title: "Mission Complete",
-              message: `${drone.name} has completed its route.`,
+              title: "Mission Complete — Landed",
+              message: `${drone.name} has landed. Mission completed.`,
             });
-          } else {
-            updateMission(missionId, {
-              currentWaypointIndex: waypointIndex + 1,
-            });
-
-            const mission = missions.find((m) => m.id === missionId);
-            const reachedWp = mission?.waypoints[waypointIndex];
-
-            if (reachedWp?.waypointAction === "Landed") {
-              // Landed waypoint completes the mission
+          }
+          // ─── Last waypoint in traversal reached ───
+          else if (isLast) {
+            if (waypointAction === "Landed") {
+              // Last waypoint is a Landed action → transition to landing phase
+              clearPathCacheForMission(missionId);
+              clearDroneProgress(drone.id);
+              collisionPausedDrones.delete(drone.id);
+              updateDrone(drone.id, {
+                status: "landing" as DroneStatus,
+              });
+              updateDroneTelemetry(drone.id, { groundSpeed: 0 });
+              addAlert({
+                droneId: drone.id,
+                severity: "info",
+                title: "Landing",
+                message: `${drone.name} is descending.`,
+              });
+            } else {
+              // Normal last waypoint — complete mission
               clearPathCacheForMission(missionId);
               clearDroneProgress(drone.id);
               collisionPausedDrones.delete(drone.id);
@@ -759,10 +818,33 @@ export function useTelemetrySimulation() {
               addAlert({
                 droneId: drone.id,
                 severity: "info",
-                title: "Mission Complete — Landed",
-                message: `${drone.name} has landed at waypoint ${waypointIndex + 1}. Mission completed.`,
+                title: "Mission Complete",
+                message: `${drone.name} has completed its route.`,
               });
-            } else if (reachedWp?.waypointAction === "Recharge") {
+            }
+          }
+          // ─── Intermediate waypoint reached ───
+          else {
+            updateMission(missionId, {
+              currentWaypointIndex: waypointIndex + 1,
+            });
+
+            if (waypointAction === "Landed") {
+              // Intermediate Landed waypoint → transition to landing phase
+              clearPathCacheForMission(missionId);
+              clearDroneProgress(drone.id);
+              collisionPausedDrones.delete(drone.id);
+              updateDrone(drone.id, {
+                status: "landing" as DroneStatus,
+              });
+              updateDroneTelemetry(drone.id, { groundSpeed: 0 });
+              addAlert({
+                droneId: drone.id,
+                severity: "info",
+                title: "Landing",
+                message: `${drone.name} is descending.`,
+              });
+            } else if (waypointAction === "Recharge") {
               // Recharge waypoint pauses the mission
               pauseMission(missionId);
               updateDroneTelemetry(drone.id, { groundSpeed: 0 });
@@ -770,7 +852,7 @@ export function useTelemetrySimulation() {
                 droneId: drone.id,
                 severity: "info",
                 title: "Recharge Point",
-                message: `${drone.name} stopped at recharge waypoint ${waypointIndex + 1}. Press Play to resume flight.`,
+                message: `${drone.name} stopped at recharge point. Press Play to resume flight.`,
               });
             }
           }
