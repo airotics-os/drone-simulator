@@ -31,6 +31,7 @@ import {
   PlaneTakeoff,
   PlaneLanding,
   BatteryCharging,
+  ArrowUpDown,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -95,6 +96,94 @@ const INPUT_3D_READONLY =
   "w-full bg-black/10 border border-white/[0.03] rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground shadow-[inset_0_2px_4px_rgba(0,0,0,0.1)] cursor-not-allowed";
 const SECTION_CARD =
   "rounded-lg bg-gradient-to-b from-white/[0.04] to-transparent p-2.5 shadow-[inset_0_1px_3px_rgba(0,0,0,0.12),0_1px_0_rgba(255,255,255,0.03)] space-y-2";
+
+/** Minimum allowed flight altitude in metres (above ground / relative). */
+const MIN_ALTITUDE = 20;
+/** Maximum allowed flight altitude in metres (above ground / relative — regulatory ceiling). */
+const MAX_ALTITUDE = 120;
+/** Maximum climb rate in m/s. */
+const MAX_CLIMB_RATE = 5;
+/** Maximum descent rate in m/s (positive value — compared against absolute descent). */
+const MAX_DESCENT_RATE = 3;
+/** Minimum allowed speed in m/s. */
+const MIN_SPEED = 1;
+/** Maximum allowed speed in m/s. */
+const MAX_SPEED = 30;
+/** Maximum turn angle in degrees at any waypoint (0 = straight, 180 = full U-turn). */
+const MAX_TURN_ANGLE = 90;
+
+/** Haversine distance (metres) between two waypoints. */
+function haversineDistance(a: RouteWaypoint, b: RouteWaypoint): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLng = toRad(b.longitude - a.longitude);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.latitude)) *
+      Math.cos(toRad(b.latitude)) *
+      Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+/**
+ * Compute climb/descent rate (m/s) between two consecutive waypoints.
+ * Positive = climbing, negative = descending.
+ * Returns null if speed is 0 or distance is 0 (can't compute).
+ */
+function getClimbRate(a: RouteWaypoint, b: RouteWaypoint): number | null {
+  const altA =
+    a.mslAltitude ?? (a.elevation ?? 0) + (a.relAltitude ?? a.altitude);
+  const altB =
+    b.mslAltitude ?? (b.elevation ?? 0) + (b.relAltitude ?? b.altitude);
+  const dAlt = altB - altA;
+  const hDist = haversineDistance(a, b);
+  const dist3d = Math.sqrt(hDist ** 2 + dAlt ** 2);
+  if (dist3d === 0) return null;
+  const speed = b.speed ?? a.speed ?? 10;
+  if (speed <= 0) return null;
+  const travelTime = dist3d / speed;
+  return dAlt / travelTime;
+}
+
+/**
+ * Turn angle (degrees) at waypoint B in the sequence A → B → C.
+ * 0° = straight ahead, 180° = full U-turn.
+ * Returns null if any two points coincide.
+ */
+function getTurnAngle(
+  a: RouteWaypoint,
+  b: RouteWaypoint,
+  c: RouteWaypoint,
+): number | null {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  // Bearing from B to A
+  const bearingBA = Math.atan2(
+    Math.sin(toRad(a.longitude - b.longitude)) * Math.cos(toRad(a.latitude)),
+    Math.cos(toRad(b.latitude)) * Math.sin(toRad(a.latitude)) -
+      Math.sin(toRad(b.latitude)) *
+        Math.cos(toRad(a.latitude)) *
+        Math.cos(toRad(a.longitude - b.longitude)),
+  );
+  // Bearing from B to C
+  const bearingBC = Math.atan2(
+    Math.sin(toRad(c.longitude - b.longitude)) * Math.cos(toRad(c.latitude)),
+    Math.cos(toRad(b.latitude)) * Math.sin(toRad(c.latitude)) -
+      Math.sin(toRad(b.latitude)) *
+        Math.cos(toRad(c.latitude)) *
+        Math.cos(toRad(c.longitude - b.longitude)),
+  );
+  // Angle between the incoming and outgoing directions
+  // bearingBA is the reverse of travel direction A→B, bearingBC is forward B→C
+  // The turn angle = 180° - angle between BA and BC
+  let diff = Math.abs(bearingBA - bearingBC);
+  if (diff > Math.PI) diff = 2 * Math.PI - diff;
+  const turnAngle = 180 - (diff * 180) / Math.PI;
+  // If distances are essentially zero, angle is meaningless
+  if (haversineDistance(a, b) < 0.1 || haversineDistance(b, c) < 0.1)
+    return null;
+  return turnAngle;
+}
 
 function generateCircleWaypointsFromCenterEdge(
   center: RouteWaypoint,
@@ -871,7 +960,111 @@ export default function MissionsPage() {
   const handleSaveRoute = useCallback(async () => {
     if (!routeForm.name.trim() || !canFinishDrawing) return;
 
-    let waypointsToSave = activeDrawingWaypoints;
+    // Validate altitude floor & ceiling
+    const violations: string[] = [];
+    const belowMin = activeDrawingWaypoints.filter(
+      (wp) => (wp.relAltitude ?? wp.altitude) < MIN_ALTITUDE,
+    );
+    if (belowMin.length > 0) {
+      violations.push(
+        `${belowMin.length} waypoint(s) below minimum altitude (${MIN_ALTITUDE}m)`,
+      );
+    }
+    const aboveMax = activeDrawingWaypoints.filter(
+      (wp) => (wp.relAltitude ?? wp.altitude) > MAX_ALTITUDE,
+    );
+    if (aboveMax.length > 0) {
+      violations.push(
+        `${aboveMax.length} waypoint(s) above maximum altitude (${MAX_ALTITUDE}m)`,
+      );
+    }
+    // Check turn angle at each middle waypoint
+    for (let i = 1; i < activeDrawingWaypoints.length - 1; i++) {
+      const angle = getTurnAngle(
+        activeDrawingWaypoints[i - 1],
+        activeDrawingWaypoints[i],
+        activeDrawingWaypoints[i + 1],
+      );
+      if (angle !== null && angle > MAX_TURN_ANGLE) {
+        violations.push(
+          `WP${i + 1}: turn angle ${angle.toFixed(0)}° exceeds max ${MAX_TURN_ANGLE}°`,
+        );
+      }
+    }
+
+    // Check climb/descent rate between consecutive waypoints
+    for (let i = 0; i < activeDrawingWaypoints.length - 1; i++) {
+      const rate = getClimbRate(
+        activeDrawingWaypoints[i],
+        activeDrawingWaypoints[i + 1],
+      );
+      if (rate !== null) {
+        if (rate > MAX_CLIMB_RATE) {
+          violations.push(
+            `WP${i + 1}→${i + 2}: climb rate ${rate.toFixed(1)} m/s exceeds ${MAX_CLIMB_RATE} m/s`,
+          );
+        } else if (rate < -MAX_DESCENT_RATE) {
+          violations.push(
+            `WP${i + 1}→${i + 2}: descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds ${MAX_DESCENT_RATE} m/s`,
+          );
+        }
+      }
+    }
+
+    // Check speed bounds on waypoints that have speed enabled
+    activeDrawingWaypoints.forEach((wp, i) => {
+      if (wp.speedEnabled && wp.speed != null) {
+        if (wp.speed < MIN_SPEED) {
+          violations.push(
+            `WP${i + 1}: speed ${wp.speed} m/s below minimum ${MIN_SPEED} m/s`,
+          );
+        } else if (wp.speed > MAX_SPEED) {
+          violations.push(
+            `WP${i + 1}: speed ${wp.speed} m/s exceeds maximum ${MAX_SPEED} m/s`,
+          );
+        }
+      }
+    });
+
+    if (violations.length > 0) {
+      addNotification(
+        `${violations.join("; ")}. Altitude has been adjusted where possible.`,
+        "warning",
+      );
+    }
+
+    // Clamp speed values
+    let waypointsToSave = activeDrawingWaypoints.map((wp) => {
+      if (wp.speedEnabled && wp.speed != null) {
+        const clampedSpeed = Math.min(Math.max(wp.speed, MIN_SPEED), MAX_SPEED);
+        if (clampedSpeed !== wp.speed) {
+          wp = { ...wp, speed: clampedSpeed };
+        }
+      }
+      return wp;
+    }).map((wp) => {
+      const rel = wp.relAltitude ?? wp.altitude;
+      const clampedRel = Math.min(Math.max(rel, MIN_ALTITUDE), MAX_ALTITUDE);
+      /* surfaceHeight is MSL (terrain + building roof); fall back to elevation */
+      const ground = Math.max(wp.elevation ?? 0, wp.surfaceHeight ?? 0);
+      const minMsl = ground + MIN_ALTITUDE;
+      const maxMsl = ground + MAX_ALTITUDE;
+      const msl = wp.mslAltitude ?? (wp.elevation ?? 0) + rel;
+      const clampedMsl = Math.min(Math.max(msl, minMsl), maxMsl);
+      if (clampedRel !== rel || clampedMsl !== msl) {
+        return {
+          ...wp,
+          altitude: Math.min(Math.max(wp.altitude, MIN_ALTITUDE), MAX_ALTITUDE),
+          relAltitude: clampedRel,
+          aglAltitude: Math.min(
+            Math.max(wp.aglAltitude ?? wp.altitude, MIN_ALTITUDE),
+            MAX_ALTITUDE,
+          ),
+          mslAltitude: clampedMsl,
+        };
+      }
+      return wp;
+    });
     const shapeType = routeDrawMode || "line";
 
     // Circle: generate perimeter waypoints from center + edge
@@ -2316,7 +2509,7 @@ export default function MissionsPage() {
                                   {route.waypoints.map((wp, idx) => (
                                     <div
                                       key={wp.id}
-                                      className={`relative flex transition-all duration-150 ${dragOverWpIdx === idx && dragWpRef.current?.routeId === route.id ? "border-t-2 border-primary/60" : "border-t-2 border-transparent"}`}
+                                      className={`relative flex flex-col transition-all duration-150 ${dragOverWpIdx === idx && dragWpRef.current?.routeId === route.id ? "border-t-2 border-primary/60" : "border-t-2 border-transparent"}`}
                                       onDragOver={(e) => {
                                         e.preventDefault();
                                         e.dataTransfer.dropEffect = "move";
@@ -2616,23 +2809,43 @@ export default function MissionsPage() {
                                                       <input
                                                         type="number"
                                                         step="any"
+                                                        min={MIN_ALTITUDE}
+                                                        max={MAX_ALTITUDE}
                                                         value={
                                                           wp.relAltitude ??
                                                           wp.altitude
                                                         }
-                                                        onChange={(e) =>
+                                                        onChange={(e) => {
+                                                          const v =
+                                                            parseFloat(
+                                                              e.target.value,
+                                                            ) || 0;
+                                                          if (v < MIN_ALTITUDE) {
+                                                            addNotification(
+                                                              `Minimum altitude is ${MIN_ALTITUDE}m. Value clamped.`,
+                                                              "warning",
+                                                            );
+                                                          } else if (v > MAX_ALTITUDE) {
+                                                            addNotification(
+                                                              `Maximum altitude is ${MAX_ALTITUDE}m. Value clamped.`,
+                                                              "warning",
+                                                            );
+                                                          }
                                                           updateWaypointInRoute(
                                                             route.id,
                                                             wp.id,
                                                             {
                                                               relAltitude:
-                                                                parseFloat(
-                                                                  e.target
-                                                                    .value,
-                                                                ) || 0,
+                                                                Math.min(
+                                                                  Math.max(
+                                                                    v,
+                                                                    MIN_ALTITUDE,
+                                                                  ),
+                                                                  MAX_ALTITUDE,
+                                                                ),
                                                             },
-                                                          )
-                                                        }
+                                                          );
+                                                        }}
                                                         className={INPUT_3D}
                                                       />
                                                     </div>
@@ -2643,23 +2856,43 @@ export default function MissionsPage() {
                                                       <input
                                                         type="number"
                                                         step="any"
+                                                        min={MIN_ALTITUDE}
+                                                        max={MAX_ALTITUDE}
                                                         value={
                                                           wp.aglAltitude ??
                                                           wp.altitude
                                                         }
-                                                        onChange={(e) =>
+                                                        onChange={(e) => {
+                                                          const v =
+                                                            parseFloat(
+                                                              e.target.value,
+                                                            ) || 0;
+                                                          if (v < MIN_ALTITUDE) {
+                                                            addNotification(
+                                                              `Minimum altitude is ${MIN_ALTITUDE}m. Value clamped.`,
+                                                              "warning",
+                                                            );
+                                                          } else if (v > MAX_ALTITUDE) {
+                                                            addNotification(
+                                                              `Maximum altitude is ${MAX_ALTITUDE}m. Value clamped.`,
+                                                              "warning",
+                                                            );
+                                                          }
                                                           updateWaypointInRoute(
                                                             route.id,
                                                             wp.id,
                                                             {
                                                               aglAltitude:
-                                                                parseFloat(
-                                                                  e.target
-                                                                    .value,
-                                                                ) || 0,
+                                                                Math.min(
+                                                                  Math.max(
+                                                                    v,
+                                                                    MIN_ALTITUDE,
+                                                                  ),
+                                                                  MAX_ALTITUDE,
+                                                                ),
                                                             },
-                                                          )
-                                                        }
+                                                          );
+                                                        }}
                                                         className={INPUT_3D}
                                                       />
                                                     </div>
@@ -2670,6 +2903,18 @@ export default function MissionsPage() {
                                                       <input
                                                         type="number"
                                                         step="any"
+                                                        min={
+                                                          Math.max(
+                                                            wp.elevation ?? 0,
+                                                            wp.surfaceHeight ?? 0,
+                                                          ) + MIN_ALTITUDE
+                                                        }
+                                                        max={
+                                                          Math.max(
+                                                            wp.elevation ?? 0,
+                                                            wp.surfaceHeight ?? 0,
+                                                          ) + MAX_ALTITUDE
+                                                        }
                                                         value={
                                                           wp.mslAltitude ??
                                                           (wp.elevation ?? 0) +
@@ -2677,19 +2922,49 @@ export default function MissionsPage() {
                                                               wp.altitude ??
                                                               0)
                                                         }
-                                                        onChange={(e) =>
+                                                        onChange={(e) => {
+                                                          const v =
+                                                            parseFloat(
+                                                              e.target.value,
+                                                            ) || 0;
+                                                          /* surfaceHeight is already MSL (terrain + building roof) */
+                                                          const ground =
+                                                            Math.max(
+                                                              wp.elevation ?? 0,
+                                                              wp.surfaceHeight ?? 0,
+                                                            );
+                                                          const minMsl =
+                                                            ground +
+                                                            MIN_ALTITUDE;
+                                                          const maxMsl =
+                                                            ground +
+                                                            MAX_ALTITUDE;
+                                                          if (v < minMsl) {
+                                                            addNotification(
+                                                              `MSL must be at least ${MIN_ALTITUDE}m above surface (min ${minMsl.toFixed(1)}m). Value clamped.`,
+                                                              "warning",
+                                                            );
+                                                          } else if (v > maxMsl) {
+                                                            addNotification(
+                                                              `MSL exceeds ${MAX_ALTITUDE}m above surface (max ${maxMsl.toFixed(1)}m). Value clamped.`,
+                                                              "warning",
+                                                            );
+                                                          }
                                                           updateWaypointInRoute(
                                                             route.id,
                                                             wp.id,
                                                             {
                                                               mslAltitude:
-                                                                parseFloat(
-                                                                  e.target
-                                                                    .value,
-                                                                ) || 0,
+                                                                Math.min(
+                                                                  Math.max(
+                                                                    v,
+                                                                    minMsl,
+                                                                  ),
+                                                                  maxMsl,
+                                                                ),
                                                             },
-                                                          )
-                                                        }
+                                                          );
+                                                        }}
                                                         className={INPUT_3D}
                                                       />
                                                     </div>
@@ -2738,6 +3013,8 @@ export default function MissionsPage() {
                                                     <input
                                                       type="number"
                                                       step="any"
+                                                      min={MIN_SPEED}
+                                                      max={MAX_SPEED}
                                                       value={wp.speed ?? ""}
                                                       disabled={
                                                         !(
@@ -2745,18 +3022,35 @@ export default function MissionsPage() {
                                                           false
                                                         )
                                                       }
-                                                      onChange={(e) =>
+                                                      onChange={(e) => {
+                                                        const v =
+                                                          parseFloat(
+                                                            e.target.value,
+                                                          ) || undefined;
+                                                        if (v != null && v < MIN_SPEED) {
+                                                          addNotification(
+                                                            `Minimum speed is ${MIN_SPEED} m/s. Value clamped.`,
+                                                            "warning",
+                                                          );
+                                                        } else if (v != null && v > MAX_SPEED) {
+                                                          addNotification(
+                                                            `Maximum speed is ${MAX_SPEED} m/s. Value clamped.`,
+                                                            "warning",
+                                                          );
+                                                        }
                                                         updateWaypointInRoute(
                                                           route.id,
                                                           wp.id,
                                                           {
-                                                            speed:
-                                                              parseFloat(
-                                                                e.target.value,
-                                                              ) || undefined,
+                                                            speed: v != null
+                                                              ? Math.min(
+                                                                  Math.max(v, MIN_SPEED),
+                                                                  MAX_SPEED,
+                                                                )
+                                                              : undefined,
                                                           },
-                                                        )
-                                                      }
+                                                        );
+                                                      }}
                                                       className={
                                                         INPUT_3D_DISABLED
                                                       }
@@ -2912,6 +3206,53 @@ export default function MissionsPage() {
                                           )}
                                         </div>
                                       </div>
+                                      {/* ─── Climb / Descent rate warning ─── */}
+                                      {idx < route.waypoints.length - 1 &&
+                                        (() => {
+                                          const rate = getClimbRate(
+                                            wp,
+                                            route.waypoints[idx + 1],
+                                          );
+                                          if (rate === null) return null;
+                                          const isClimbViolation =
+                                            rate > MAX_CLIMB_RATE;
+                                          const isDescentViolation =
+                                            rate < -MAX_DESCENT_RATE;
+                                          if (
+                                            !isClimbViolation &&
+                                            !isDescentViolation
+                                          )
+                                            return null;
+                                          return (
+                                            <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-orange-500/10 text-orange-400 border border-orange-500/20">
+                                              <ArrowUpDown className="w-3 h-3 flex-shrink-0" />
+                                              {isClimbViolation
+                                                ? `Climb rate ${rate.toFixed(1)} m/s exceeds max ${MAX_CLIMB_RATE} m/s`
+                                                : `Descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds max ${MAX_DESCENT_RATE} m/s`}
+                                            </div>
+                                          );
+                                        })()}
+                                      {/* ─── Turn angle warning ─── */}
+                                      {idx > 0 &&
+                                        idx < route.waypoints.length - 1 &&
+                                        (() => {
+                                          const angle = getTurnAngle(
+                                            route.waypoints[idx - 1],
+                                            wp,
+                                            route.waypoints[idx + 1],
+                                          );
+                                          if (
+                                            angle === null ||
+                                            angle <= MAX_TURN_ANGLE
+                                          )
+                                            return null;
+                                          return (
+                                            <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                              <Navigation className="w-3 h-3 flex-shrink-0" />
+                                              {`Turn ${angle.toFixed(0)}° at WP${wp.waypointNumber ?? idx + 1} exceeds max ${MAX_TURN_ANGLE}°`}
+                                            </div>
+                                          );
+                                        })()}
                                     </div>
                                   ))}
                                 </div>
