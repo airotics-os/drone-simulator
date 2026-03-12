@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useDroneStore, Drone, DroneStatus } from "@/context/droneStore";
+import { useRouteStore } from "@/context/routeStore";
 import {
   Battery,
   Signal,
@@ -11,6 +12,7 @@ import {
   Radio,
   Target,
   Video,
+  Route,
 } from "lucide-react";
 
 interface FleetSidebarProps {
@@ -78,6 +80,11 @@ function DroneCard({
   const { telemetry } = drone;
   const mission = useDroneStore((state) =>
     state.missions.find((m) => m.id === drone.currentMissionId),
+  );
+  const sourceRoute = useRouteStore((state) =>
+    mission?.sourceRouteId
+      ? state.routes.find((r) => r.id === mission.sourceRouteId)
+      : undefined,
   );
 
   return (
@@ -209,22 +216,43 @@ function DroneCard({
         </div>
       </div>
 
-      {/* Mission info */}
-      {mission && (
-        <div className="pt-2 border-t border-border/50 flex items-center justify-between">
+      {/* Mission & Route info */}
+      <div className="pt-2 border-t border-border/50 space-y-1">
+        {mission ? (
+          <>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Target className="w-3 h-3 text-primary" />
+                <span className="text-xs text-muted-foreground">Mission:</span>
+                <span className="text-xs font-semibold text-primary truncate max-w-[100px]">
+                  {mission.name}
+                </span>
+              </div>
+              <span className="text-[10px] text-muted-foreground">
+                WP {(mission.currentWaypointIndex ?? 0) + 1}/
+                {mission.waypoints.length}
+              </span>
+            </div>
+            {sourceRoute && (
+              <div className="flex items-center gap-1.5">
+                <Route className="w-3 h-3 text-cyan-400" />
+                <span className="text-xs text-muted-foreground">Route:</span>
+                <span className="text-xs font-semibold text-cyan-400 truncate max-w-[120px]">
+                  {sourceRoute.name}
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  ({sourceRoute.shapeType ?? "line"})
+                </span>
+              </div>
+            )}
+          </>
+        ) : (
           <div className="flex items-center gap-1.5">
-            <Target className="w-3 h-3 text-primary" />
-            <span className="text-xs text-muted-foreground">Mission:</span>
-            <span className="text-xs font-semibold text-primary truncate max-w-[100px]">
-              {mission.name}
-            </span>
+            <Route className="w-3 h-3 text-muted-foreground/50" />
+            <span className="text-xs text-muted-foreground/60">No route assigned</span>
           </div>
-          <span className="text-[10px] text-muted-foreground">
-            WP {(mission.currentWaypointIndex ?? 0) + 1}/
-            {mission.waypoints.length}
-          </span>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

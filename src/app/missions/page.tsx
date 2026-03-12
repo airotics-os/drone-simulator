@@ -345,6 +345,8 @@ export default function MissionsPage() {
   const startMission = useDroneStore((s) => s.startMission);
   const storeSelectedDroneId = useDroneStore((s) => s.selectedDroneId);
   const selectDroneInStore = useDroneStore((s) => s.selectDrone);
+  const cleanupDeletedRoute = useDroneStore((s) => s.cleanupDeletedRoute);
+  const cleanupDeletedStation = useDroneStore((s) => s.cleanupDeletedStation);
 
   // Route store
   const routes = useRouteStore((s) => s.routes);
@@ -1160,14 +1162,15 @@ export default function MissionsPage() {
     addNotification,
   ]);
 
-  // Delete route
+  // Delete route — also clean up linked missions/drones in droneStore
   const handleDeleteRoute = useCallback(
     (id: string) => {
+      cleanupDeletedRoute(id);
       deleteRoute(id);
       setDeleteRouteConfirmId(null);
       if (selectedRouteId === id) setSelectedRouteId(null);
     },
-    [deleteRoute, selectedRouteId],
+    [deleteRoute, cleanupDeletedRoute, selectedRouteId],
   );
 
   const openCreate = () => {
@@ -1224,6 +1227,7 @@ export default function MissionsPage() {
   };
 
   const handleDelete = (id: number) => {
+    cleanupDeletedStation(id);
     deleteStation(id);
     setDeleteConfirmId(null);
     if (selectedStationId === id) {

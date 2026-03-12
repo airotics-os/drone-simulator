@@ -230,6 +230,10 @@ interface DroneStore {
     >,
   ) => void;
 
+  // Cross-store cleanup
+  cleanupDeletedRoute: (routeId: string) => void;
+  cleanupDeletedStation: (stationId: number) => void;
+
   // CCTV
   cctvDroneIds: string[];
   toggleCctvDrone: (id: string) => void;
@@ -321,11 +325,23 @@ export const useDroneStore = create<DroneStore>()(
             })),
 
           removeDrone: (id) =>
-            set((state) => ({
-              drones: state.drones.filter((d) => d.id !== id),
-              selectedDroneId:
-                state.selectedDroneId === id ? null : state.selectedDroneId,
-            })),
+            set((state) => {
+              const { [id]: _, ...restRoutes } = state.droneRoutes;
+              return {
+                drones: state.drones.filter((d) => d.id !== id),
+                missions: state.missions.filter((m) => m.droneId !== id),
+                droneRoutes: restRoutes,
+                cctvDroneIds: state.cctvDroneIds.filter((did) => did !== id),
+                selectedDroneId:
+                  state.selectedDroneId === id ? null : state.selectedDroneId,
+                activeMissionId:
+                  state.missions.find(
+                    (m) => m.id === state.activeMissionId && m.droneId === id,
+                  )
+                    ? null
+                    : state.activeMissionId,
+              };
+            }),
 
           selectDrone: (id) =>
             set((state) => {
@@ -636,6 +652,60 @@ export const useDroneStore = create<DroneStore>()(
                   : m,
               ),
             })),
+
+          // Cross-store cleanup: remove missions linked to a deleted route and clear drone references
+          cleanupDeletedRoute: (routeId) =>
+            set((state) => {
+              const linkedMissionIds = new Set(
+                state.missions
+                  .filter((m) => m.sourceRouteId === routeId)
+                  .map((m) => m.id),
+              );
+              if (linkedMissionIds.size === 0) return state;
+              return {
+                missions: state.missions.filter(
+                  (m) => !linkedMissionIds.has(m.id),
+                ),
+                drones: state.drones.map((d) =>
+                  d.currentMissionId && linkedMissionIds.has(d.currentMissionId)
+                    ? {
+                        ...d,
+                        currentMissionId: undefined,
+                        status:
+                          d.status === "flying" || d.status === "hovering"
+                            ? ("idle" as DroneStatus)
+                            : d.status,
+                        isTracking: false,
+                      }
+                    : d,
+                ),
+                activeMissionId:
+                  state.activeMissionId &&
+                  linkedMissionIds.has(state.activeMissionId)
+                    ? null
+                    : state.activeMissionId,
+              };
+            }),
+
+          // Cross-store cleanup: remove droneRoutes referencing a deleted station
+          cleanupDeletedStation: (stationId) =>
+            set((state) => {
+              const cleaned: Record<
+                string,
+                { startStationId: number; endStationId: number }
+              > = {};
+              for (const [droneId, route] of Object.entries(
+                state.droneRoutes,
+              )) {
+                if (
+                  route.startStationId !== stationId &&
+                  route.endStationId !== stationId
+                ) {
+                  cleaned[droneId] = route;
+                }
+              }
+              return { droneRoutes: cleaned };
+            }),
 
           // CCTV actions
           toggleCctvDrone: (id) =>

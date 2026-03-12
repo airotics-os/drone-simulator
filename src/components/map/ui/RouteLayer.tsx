@@ -168,18 +168,12 @@ export function RouteLayer() {
   const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
   const [styleReloadKey, setStyleReloadKey] = useState(0);
 
-  // Stable key: only changes when active drone/mission assignments change, NOT on telemetry ticks
+  // Stable key: only changes when drone/mission assignments change, NOT on telemetry ticks
   const activeDroneKey = useDroneStore((state) => {
     const parts: string[] = [];
     for (const drone of state.drones) {
-      if (ACTIVE_DRONE_STATUSES.has(drone.status) && drone.currentMissionId) {
+      if (drone.currentMissionId) {
         parts.push(`${drone.id}:${drone.currentMissionId}`);
-      }
-    }
-    if (state.selectedDroneId) {
-      const sel = state.drones.find((d) => d.id === state.selectedDroneId);
-      if (sel?.currentMissionId && !ACTIVE_DRONE_STATUSES.has(sel.status)) {
-        parts.push(`${sel.id}:${sel.currentMissionId}`);
       }
     }
     return parts.sort().join(",");
@@ -190,9 +184,6 @@ export function RouteLayer() {
     const parts: string[] = [];
     for (const drone of state.drones) {
       if (!drone.currentMissionId) continue;
-      const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
-      const isSelected = drone.id === state.selectedDroneId;
-      if (!isActive && !isSelected) continue;
       const mission = state.missions.find(
         (m) => m.id === drone.currentMissionId,
       );
@@ -216,9 +207,6 @@ export function RouteLayer() {
     const state = useDroneStore.getState();
 
     for (const drone of state.drones) {
-      const isActive = ACTIVE_DRONE_STATUSES.has(drone.status);
-      const isSelected = drone.id === selectedDroneId;
-      if (!isActive && !isSelected) continue;
       if (!drone.currentMissionId) continue;
 
       const mission = state.missions.find(
