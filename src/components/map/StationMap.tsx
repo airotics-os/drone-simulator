@@ -291,7 +291,7 @@ export default function StationMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
   const droneMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
-  const [activeBasemap, setActiveBasemap] = useState("dark-matter");
+  const [activeBasemap, setActiveBasemap] = useState("blue");
 
   // Keep fresh ref so dragend closures always call the latest callback
   const onStationDragRef = useRef(onStationDrag);
@@ -311,7 +311,7 @@ export default function StationMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      style: "/styles/blue-basemap.json",
       center: [127.03407279619852, 37.55601117278012],
       zoom: 13,
       pitch: 0,
