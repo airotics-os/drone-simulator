@@ -18,7 +18,7 @@ export default function MainMapLibreMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const { mainMapRef } = useMapLibreContext();
   const setMapCenter = useMapCenterStore((s) => s.setCenter);
-  const [activeBasemap, setActiveBasemap] = useState("positron");
+  const [activeBasemap, setActiveBasemap] = useState("blue");
   const [mapReady, setMapReady] = useState(false);
   const [cameraPosition, setCameraPosition] = useState<{
     center: [number, number];

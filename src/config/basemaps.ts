@@ -11,6 +11,13 @@ export interface MapLibreStyle {
 
 export const mapLibreStyles: MapLibreStyle[] = [
   {
+    id: "blue",
+    name: "Blue",
+    image: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/preview.png",
+    styleUrl: "/styles/blue-basemap.json",
+    description: "Dark blue tactical style",
+  },
+  {
     id: "positron",
     name: "Positron",
     image: "https://basemaps.cartocdn.com/gl/positron-gl-style/preview.png",
