@@ -20,6 +20,13 @@ export function setRouteAltitudes(
   cache.set(droneId, { coordinates, altitudes });
 }
 
+/** Get full cached route data (dense coordinates + altitudes) for a drone */
+export function getRouteCachedData(
+  droneId: string,
+): CachedRoute | null {
+  return cache.get(droneId) ?? null;
+}
+
 /** Called on cleanup */
 export function clearRouteAltitudes(droneId: string) {
   cache.delete(droneId);

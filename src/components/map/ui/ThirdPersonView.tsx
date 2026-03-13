@@ -12,12 +12,9 @@ import {
   createWorldTerrainAsync,
   createOsmBuildingsAsync,
   PolylineGlowMaterialProperty,
-  IonResource,
-  HeadingPitchRoll,
-  Transforms,
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
-import { getRouteAltitudeAtPosition } from "@/components/map/cesium/logic/routeAltitudeCache";
+import { getRouteAltitudeAtPosition, getRouteCachedData } from "@/components/map/cesium/logic/routeAltitudeCache";
 import { Eye, Minimize2, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useCesiumContext } from "@/context/CesiumContext";
 import type { MutableRefObject } from "react";
@@ -178,69 +175,31 @@ export function ThirdPersonView({
           alt + 10,
         );
 
-        const headingRad = CesiumMath.toRadians(drone.telemetry.heading);
-        const hpr = new HeadingPitchRoll(headingRad, 0, 0);
-        const orientation = Transforms.headingPitchRollQuaternion(pos, hpr);
+        // Create drone billboard using canvas (matches main map style)
+        const droneBillboard = createDroneBillboardForTPV();
 
-        // Load 3D drone model from Cesium Ion
-        let modelLoaded = false;
-        try {
-          const resource = await IonResource.fromAssetId(3388132);
-          if (destroyed) return;
+        viewer.entities.add({
+          id: "tp-drone",
+          position: pos,
+          billboard: {
+            image: droneBillboard,
+            scale: 0.6,
+            verticalOrigin: 0, // CENTER
+            disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            rotation: -CesiumMath.toRadians(drone.telemetry.heading),
+            alignedAxis: Cartesian3.UNIT_Z,
+          },
+        });
 
-          viewer.entities.add({
-            id: "tp-drone",
-            position: pos,
-            orientation: orientation as any,
-            model: {
-              uri: resource,
-              scale: 0.2,
-              minimumPixelSize: 100,
-              maximumScale: 400,
-              silhouetteColor: Color.CYAN.withAlpha(0.6),
-              silhouetteSize: 1.5,
-            },
-          });
-          modelLoaded = true;
-        } catch (err) {
-          console.warn("[3PV] Failed to load 3D drone model from Ion:", err);
-        }
-
-        // Fallback or overlay: always add a visible beacon point
-        if (!modelLoaded) {
-          viewer.entities.add({
-            id: "tp-drone",
-            position: pos,
-            orientation: orientation as any,
-            point: {
-              pixelSize: 18,
-              color: Color.CYAN,
-              outlineColor: Color.WHITE,
-              outlineWidth: 3,
-              disableDepthTestDistance: Number.POSITIVE_INFINITY,
-            },
-            label: {
-              text: "▲",
-              font: "bold 20px sans-serif",
-              fillColor: Color.CYAN,
-              outlineColor: Color.BLACK,
-              outlineWidth: 2,
-              style: 2,
-              pixelOffset: new Cartesian2(0, -20),
-              disableDepthTestDistance: Number.POSITIVE_INFINITY,
-            },
-          });
-        }
-
-        // Always add a separate beacon marker (visible even if model clips terrain)
+        // Beacon marker below (visible even if billboard clips terrain)
         viewer.entities.add({
           id: "tp-drone-beacon",
           position: pos,
           point: {
-            pixelSize: 8,
-            color: Color.CYAN.withAlpha(0.7),
-            outlineColor: Color.WHITE.withAlpha(0.5),
-            outlineWidth: 1,
+            pixelSize: 10,
+            color: Color.CYAN.withAlpha(0.8),
+            outlineColor: Color.WHITE.withAlpha(0.6),
+            outlineWidth: 2,
             disableDepthTestDistance: Number.POSITIVE_INFINITY,
           },
         });
@@ -281,6 +240,7 @@ export function ThirdPersonView({
     thirdPersonActiveRef.current = true;
 
     let lastMissionId: string | undefined;
+    let routeRedrawCounter = 0;
 
     const unsub = useDroneStore.subscribe((state) => {
       const viewer = viewerRef.current;
@@ -309,14 +269,12 @@ export function ThirdPersonView({
       // Use telemetry heading directly — matches simulation and main map
       const camHeading = CesiumMath.toRadians(t.heading);
 
-      // Update drone entity position and 3D model orientation
+      // Update drone entity position and billboard rotation
       const entity = viewer.entities.getById("tp-drone");
       if (entity) {
         (entity as any).position = dronePos;
-        if (entity.model) {
-          const hpr = new HeadingPitchRoll(camHeading, 0, 0);
-          const orientation = Transforms.headingPitchRollQuaternion(dronePos, hpr);
-          (entity as any).orientation = orientation;
+        if (entity.billboard) {
+          (entity.billboard.rotation as any).setValue(-camHeading);
         }
       }
 
@@ -334,11 +292,16 @@ export function ThirdPersonView({
         );
       } catch {}
 
-      // Update route if mission changed
+      // Update route if mission changed or periodically re-sync with altitude cache
       if (drone.currentMissionId !== lastMissionId) {
         lastMissionId = drone.currentMissionId;
+        routeRedrawCounter = 0;
+        drawRoute(viewer, drone.currentMissionId);
+      } else if (drone.currentMissionId && routeRedrawCounter > 0 && routeRedrawCounter % 30 === 0 && routeRedrawCounter <= 90) {
+        // Re-draw route at ~3s, 6s, 9s to pick up Phase 2 altitude updates
         drawRoute(viewer, drone.currentMissionId);
       }
+      routeRedrawCounter++;
 
       // --- HUD updates ---
       if (altRef.current) {
@@ -585,18 +548,36 @@ function drawRoute(viewer: Viewer, missionId: string | undefined) {
   const mission = state.missions.find((m) => m.id === missionId);
   if (!mission || mission.waypoints.length < 2) return;
 
-  const positions = mission.waypoints.map((wp) =>
-    Cartesian3.fromDegrees(
-      wp.longitude,
-      wp.latitude,
-      (wp.mslAltitude ?? wp.altitude) + 5,
-    ),
-  );
+  // Find the drone that owns this mission to read the route altitude cache
+  const drone = state.drones.find((d) => d.currentMissionId === missionId);
+  const cachedRoute = drone ? getRouteCachedData(drone.id) : null;
+
+  // Use cached dense route data (synced with CesiumRouteLayer) if available,
+  // otherwise fall back to raw mission waypoints
+  let positions: Cartesian3[];
+  let groundPositions: Cartesian3[];
+
+  if (cachedRoute && cachedRoute.coordinates.length >= 2) {
+    positions = cachedRoute.coordinates.map(([lng, lat], i) =>
+      Cartesian3.fromDegrees(lng, lat, cachedRoute.altitudes[i]),
+    );
+    groundPositions = cachedRoute.coordinates.map(([lng, lat]) =>
+      Cartesian3.fromDegrees(lng, lat, 0),
+    );
+  } else {
+    positions = mission.waypoints.map((wp) =>
+      Cartesian3.fromDegrees(
+        wp.longitude,
+        wp.latitude,
+        (wp.mslAltitude ?? wp.altitude) + 5,
+      ),
+    );
+    groundPositions = mission.waypoints.map((wp) =>
+      Cartesian3.fromDegrees(wp.longitude, wp.latitude, 0),
+    );
+  }
 
   // Ground-level glow corridor (wide, semi-transparent)
-  const groundPositions = mission.waypoints.map((wp) =>
-    Cartesian3.fromDegrees(wp.longitude, wp.latitude, 0),
-  );
   viewer.entities.add({
     id: "tp-route-ground-glow",
     polyline: {
@@ -656,9 +637,12 @@ function drawRoute(viewer: Viewer, missionId: string | undefined) {
     },
   });
 
-  // Waypoint markers with glow
+  // Waypoint markers with glow (always from mission waypoints for labeling)
   mission.waypoints.forEach((wp, i) => {
-    const alt = (wp.mslAltitude ?? wp.altitude) + 5;
+    // Use cached altitude if available for consistent positioning
+    const alt = cachedRoute
+      ? (getRouteAltitudeAtPosition(drone!.id, wp.latitude, wp.longitude) ?? (wp.mslAltitude ?? wp.altitude))
+      : (wp.mslAltitude ?? wp.altitude) + 5;
     const isFirst = i === 0;
     const isLast = i === mission.waypoints.length - 1;
     viewer.entities.add({
@@ -690,4 +674,124 @@ function drawRoute(viewer: Viewer, missionId: string | undefined) {
       },
     });
   });
+}
+
+/** Create a drone-shaped billboard canvas for the 3PV */
+function createDroneBillboardForTPV(): HTMLCanvasElement {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const armLen = 38;
+  const rotorR = 17;
+
+  // Cyan/teal color scheme for 3PV
+  const r = 0, g = 220, b = 255;
+  const br = 120, bg = 255, bb = 255;
+
+  // Outer glow halo
+  const halo = ctx.createRadialGradient(cx, cy, 10, cx, cy, 62);
+  halo.addColorStop(0, `rgba(${r},${g},${b},0.35)`);
+  halo.addColorStop(0.5, `rgba(${r},${g},${b},0.12)`);
+  halo.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4 arms at 45-degree angles
+  const angles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+
+  for (const a of angles) {
+    const ex = cx + Math.cos(a) * armLen;
+    const ey = cy + Math.sin(a) * armLen;
+
+    // Arm
+    ctx.save();
+    ctx.lineWidth = 5;
+    ctx.shadowColor = `rgba(${r},${g},${b},0.7)`;
+    ctx.shadowBlur = 5;
+    const armGrad = ctx.createLinearGradient(cx, cy, ex, ey);
+    armGrad.addColorStop(0, `rgba(${br},${bg},${bb},1)`);
+    armGrad.addColorStop(1, `rgba(${r},${g},${b},0.8)`);
+    ctx.strokeStyle = armGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.restore();
+
+    // Rotor disc glow
+    const rotorGrad = ctx.createRadialGradient(ex, ey, 0, ex, ey, rotorR);
+    rotorGrad.addColorStop(0, `rgba(${r},${g},${b},0.45)`);
+    rotorGrad.addColorStop(0.5, `rgba(${r},${g},${b},0.15)`);
+    rotorGrad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    ctx.fillStyle = rotorGrad;
+    ctx.beginPath();
+    ctx.arc(ex, ey, rotorR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotor ring
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(${br},${bg},${bb},0.8)`;
+    ctx.beginPath();
+    ctx.arc(ex, ey, rotorR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Motor hub
+    ctx.beginPath();
+    ctx.arc(ex, ey, 4, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${br},${bg},${bb},1)`;
+    ctx.fill();
+  }
+
+  // Body outer glow
+  ctx.save();
+  ctx.shadowColor = `rgba(${r},${g},${b},0.9)`;
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(${r},${g},${b},1)`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Body fill
+  const bodyGrad = ctx.createRadialGradient(cx, cy - 3, 0, cx, cy, 14);
+  bodyGrad.addColorStop(0, `rgba(${br},${bg},${bb},1)`);
+  bodyGrad.addColorStop(0.4, `rgba(${r},${g},${b},1)`);
+  bodyGrad.addColorStop(1, `rgba(0,${Math.floor(g * 0.5)},${Math.floor(b * 0.5)},0.9)`);
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Camera lens
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(20,20,30,0.85)";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx - 1, cy - 1, 2, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.fill();
+
+  // Front direction indicator (triangle pointing up = north/forward)
+  ctx.save();
+  ctx.shadowColor = `rgba(${r},${g},${b},1)`;
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = `rgba(${br},${bg},${bb},1)`;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 22);
+  ctx.lineTo(cx - 5, cy - 15);
+  ctx.lineTo(cx + 5, cy - 15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  return canvas;
 }
