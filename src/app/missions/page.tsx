@@ -2452,20 +2452,20 @@ export default function MissionsPage() {
                                 setRouteEditMode(false);
                               }
                             }}
-                            className="flex items-center gap-3 pl-4 pr-3 py-3 cursor-pointer select-none"
+                            className="flex items-center gap-2.5 pl-4 pr-3 py-3 cursor-pointer select-none"
                           >
                             {/* Route color orb */}
                             <div
-                              className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                              className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
                               style={{
                                 background: `linear-gradient(135deg, ${route.color}, ${route.color}aa)`,
                                 boxShadow: `0 3px 10px ${route.color}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
                               }}
                             >
-                              <Route className="w-4 h-4 text-white" />
+                              <Route className="w-3.5 h-3.5 text-white" />
                             </div>
 
-                            {/* Route info */}
+                            {/* Route info — always visible, truncates if needed */}
                             <div className="flex-1 min-w-0">
                               {routeEditMode && selectedRouteId === route.id ? (
                                 <input
@@ -2509,98 +2509,102 @@ export default function MissionsPage() {
                               </div>
                             </div>
 
-                            {/* Edit route (add waypoints) */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (
-                                  routeEditMode &&
-                                  selectedRouteId === route.id
-                                ) {
-                                  setRouteEditMode(false);
-                                } else {
-                                  // Cancel any active drawing first
-                                  setRouteDrawMode(null);
-                                  setActiveDrawingWaypoints([]);
-                                  setPathDragEnabled(false);
-                                  // Enter edit mode for this route
-                                  setSelectedRouteId(route.id);
-                                  setRouteEditMode(true);
-                                }
-                              }}
-                              className={`p-1.5 rounded-lg transition-all flex-shrink-0 ${
-                                routeEditMode && selectedRouteId === route.id
-                                  ? "bg-green-500/25 text-green-400 shadow-[0_0_8px_rgba(34,197,94,0.3)]"
-                                  : "bg-white/[0.06] hover:bg-green-500/20 text-green-400/60 hover:text-green-400 hover:shadow-[0_0_6px_rgba(34,197,94,0.2)]"
-                              }`}
-                              title={
-                                routeEditMode && selectedRouteId === route.id
-                                  ? "Stop editing"
-                                  : "Edit route"
-                              }
+                            {/* Action buttons — always visible */}
+                            <div
+                              className="flex items-center gap-1 flex-shrink-0"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* AI tools toggle */}
-                            {(route.hasCollision ||
-                              (route.waypoints.length >= 3 &&
-                                route.shapeType !== "circle" &&
-                                route.shapeType !== "polygon")) && (
+                              {/* Edit route */}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setAiMenuRouteId(
+                                  if (
+                                    routeEditMode &&
+                                    selectedRouteId === route.id
+                                  ) {
+                                    setRouteEditMode(false);
+                                  } else {
+                                    setRouteDrawMode(null);
+                                    setActiveDrawingWaypoints([]);
+                                    setPathDragEnabled(false);
+                                    setSelectedRouteId(route.id);
+                                    setRouteEditMode(true);
+                                  }
+                                }}
+                                className={`p-1.5 rounded-lg transition-all ${
+                                  routeEditMode && selectedRouteId === route.id
+                                    ? "bg-green-500/25 text-green-400 shadow-[0_0_8px_rgba(34,197,94,0.3)]"
+                                    : "bg-white/[0.06] hover:bg-green-500/20 text-green-400/60 hover:text-green-400"
+                                }`}
+                                title={
+                                  routeEditMode && selectedRouteId === route.id
+                                    ? "Stop editing"
+                                    : "Edit route"
+                                }
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* AI tools toggle */}
+                              {(route.hasCollision ||
+                                (route.waypoints.length >= 3 &&
+                                  route.shapeType !== "circle" &&
+                                  route.shapeType !== "polygon")) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setAiMenuRouteId(
+                                      aiMenuRouteId === route.id
+                                        ? null
+                                        : route.id,
+                                    );
+                                  }}
+                                  className={`p-1.5 rounded-lg transition-all ${
                                     aiMenuRouteId === route.id
+                                      ? "bg-purple-500/25 text-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.3)]"
+                                      : route.hasCollision
+                                        ? "bg-orange-500/20 text-orange-400 hover:bg-orange-500/30"
+                                        : "bg-white/[0.06] hover:bg-purple-500/20 text-purple-400/60 hover:text-purple-400"
+                                  }`}
+                                  title="AI routing tools"
+                                >
+                                  <Wand2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+
+                              {/* Elevation chart */}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setElevationChartRouteId(
+                                    elevationChartRouteId === route.id
                                       ? null
                                       : route.id,
                                   );
                                 }}
-                                className={`p-1.5 rounded-lg transition-all flex-shrink-0 ${
-                                  aiMenuRouteId === route.id
-                                    ? "bg-purple-500/25 text-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.3)]"
-                                    : route.hasCollision
-                                      ? "bg-orange-500/20 text-orange-400 hover:bg-orange-500/30"
-                                      : "bg-white/[0.06] hover:bg-purple-500/20 text-purple-400/60 hover:text-purple-400"
-                                }`}
-                                title="AI routing tools"
-                              >
-                                <Wand2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {/* Elevation chart */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setElevationChartRouteId(
+                                className={`p-1.5 rounded-lg transition-all ${
                                   elevationChartRouteId === route.id
-                                    ? null
-                                    : route.id,
-                                );
-                              }}
-                              className={`p-1.5 rounded-lg transition-all flex-shrink-0 ${
-                                elevationChartRouteId === route.id
-                                  ? "bg-blue-500/25 text-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]"
-                                  : "bg-white/[0.06] hover:bg-blue-500/20 text-blue-400/60 hover:text-blue-400 hover:shadow-[0_0_6px_rgba(59,130,246,0.2)]"
-                              }`}
-                              title="Elevation Profile"
-                            >
-                              <AreaChart className="w-4 h-4" />
-                            </button>
+                                    ? "bg-blue-500/25 text-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]"
+                                    : "bg-white/[0.06] hover:bg-blue-500/20 text-blue-400/60 hover:text-blue-400"
+                                }`}
+                                title="Elevation Profile"
+                              >
+                                <AreaChart className="w-4 h-4" />
+                              </button>
 
-                            {/* Delete */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeleteRouteConfirmId(route.id);
-                              }}
-                              className="p-1.5 rounded-lg hover:bg-destructive/15 text-muted-foreground/50 hover:text-destructive transition-colors flex-shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                              {/* Delete */}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteRouteConfirmId(route.id);
+                                }}
+                                className="p-1.5 rounded-lg hover:bg-destructive/15 text-muted-foreground/50 hover:text-destructive transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
 
-                            {/* Animated chevron */}
+                            {/* Chevron — always visible */}
                             <div
                               className={`transition-transform duration-300 flex-shrink-0 ${
                                 isRouteSelected ? "rotate-180" : ""
