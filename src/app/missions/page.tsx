@@ -32,6 +32,8 @@ import {
   PlaneLanding,
   BatteryCharging,
   ArrowUpDown,
+  Shuffle,
+  Wand2,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -63,6 +65,11 @@ import {
   destroyHiddenViewer,
 } from "@/lib/buildingHeight";
 import { ElevationProfileChart } from "@/components/map/ui/ElevationProfileChart";
+import {
+  optimizeWaypointOrder,
+  totalRouteDistance,
+} from "@/lib/routeOptimizer";
+import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -419,6 +426,7 @@ export default function MissionsPage() {
   // Waypoint drag-and-drop state
   const dragWpRef = useRef<{ routeId: string; fromIdx: number } | null>(null);
   const [dragOverWpIdx, setDragOverWpIdx] = useState<number | null>(null);
+  const [aiMenuRouteId, setAiMenuRouteId] = useState<string | null>(null);
 
   // Helper: get the next waypoint number for a route
   const getNextWpNumber = useCallback((route: FlightRoute) => {
@@ -472,6 +480,67 @@ export default function MissionsPage() {
   const dismissNotification = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
+
+  // ── AI Routing: Optimize waypoint order (TSP nearest-neighbor + 2-opt) ──
+  const handleOptimizeRoute = useCallback(
+    (route: FlightRoute) => {
+      if (route.waypoints.length < 3) {
+        addNotification("Need at least 3 waypoints to optimize.", "warning");
+        return;
+      }
+      if (route.shapeType === "circle" || route.shapeType === "polygon") {
+        addNotification(
+          "Optimization is not applicable to circle or polygon routes.",
+          "warning",
+        );
+        return;
+      }
+      const before = totalRouteDistance(route.waypoints);
+      const optimized = optimizeWaypointOrder(route.waypoints);
+      const after = totalRouteDistance(optimized);
+      const savedM = Math.round(before - after);
+      if (savedM <= 0) {
+        addNotification("Route is already optimal — no improvement found.", "warning");
+        return;
+      }
+      reorderWaypoints(route.id, optimized);
+      addNotification(
+        `Route optimized — saved ~${savedM >= 1000 ? (savedM / 1000).toFixed(1) + " km" : savedM + " m"} of flight distance.`,
+        "warning",
+      );
+    },
+    [reorderWaypoints, addNotification],
+  );
+
+  // ── AI Routing: Fix collision altitudes ──
+  const handleFixCollisions = useCallback(
+    (route: FlightRoute) => {
+      const hasElevData = route.waypoints.some(
+        (wp) => (wp.elevation ?? 0) > 0 || (wp.surfaceHeight ?? 0) > 0,
+      );
+      if (!hasElevData) {
+        addNotification(
+          "No elevation data available — open the Elevation Profile first to fetch terrain data.",
+          "warning",
+        );
+        return;
+      }
+      const { waypoints: fixed, fixedCount } = rerouteAroundCollisions(
+        route.waypoints,
+      );
+      if (fixedCount === 0) {
+        addNotification("No collisions detected — route looks clear.", "warning");
+        return;
+      }
+      reorderWaypoints(route.id, fixed);
+      updateRoute(route.id, { hasCollision: false });
+      addNotification(
+        `Fixed ${fixedCount} waypoint${fixedCount > 1 ? "s" : ""} — altitudes raised to clear obstacles.`,
+        "warning",
+      );
+    },
+    [reorderWaypoints, updateRoute, addNotification],
+  );
 
   // Track selected tool during route edit mode
   const [editTool, setEditTool] = useState<DrawingTool>(null);
@@ -2453,6 +2522,69 @@ export default function MissionsPage() {
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
+
+                            {/* AI tools dropdown */}
+                            {(route.hasCollision ||
+                              (route.waypoints.length >= 3 &&
+                                route.shapeType !== "circle" &&
+                                route.shapeType !== "polygon")) && (
+                              <div className="relative flex-shrink-0">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setAiMenuRouteId(
+                                      aiMenuRouteId === route.id
+                                        ? null
+                                        : route.id,
+                                    );
+                                  }}
+                                  className={`p-1.5 rounded-lg transition-all ${
+                                    aiMenuRouteId === route.id
+                                      ? "bg-purple-500/25 text-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.3)]"
+                                      : route.hasCollision
+                                        ? "bg-orange-500/20 text-orange-400 hover:bg-orange-500/30"
+                                        : "bg-white/[0.06] hover:bg-purple-500/20 text-purple-400/60 hover:text-purple-400"
+                                  }`}
+                                  title="AI routing tools"
+                                >
+                                  <Wand2 className="w-3.5 h-3.5" />
+                                </button>
+
+                                {aiMenuRouteId === route.id && (
+                                  <div
+                                    className="absolute right-0 top-full mt-1 z-50 min-w-[170px] rounded-lg border border-white/[0.08] bg-card/95 backdrop-blur-sm shadow-xl py-1"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {route.waypoints.length >= 3 &&
+                                      route.shapeType !== "circle" &&
+                                      route.shapeType !== "polygon" && (
+                                        <button
+                                          onClick={() => {
+                                            setAiMenuRouteId(null);
+                                            handleOptimizeRoute(route);
+                                          }}
+                                          className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-purple-400 hover:bg-purple-500/10 transition-colors"
+                                        >
+                                          <Shuffle className="w-3.5 h-3.5 flex-shrink-0" />
+                                          Optimize order
+                                        </button>
+                                      )}
+                                    {route.hasCollision && (
+                                      <button
+                                        onClick={() => {
+                                          setAiMenuRouteId(null);
+                                          handleFixCollisions(route);
+                                        }}
+                                        className="flex items-center gap-2 w-full px-3 py-1.5 text-xs text-orange-400 hover:bg-orange-500/10 transition-colors"
+                                      >
+                                        <Wand2 className="w-3.5 h-3.5 flex-shrink-0" />
+                                        Fix collisions
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                             {/* Elevation chart */}
                             <button
