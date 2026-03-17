@@ -1,138 +1,84 @@
 import { type RouteWaypoint } from "@/context/routeStore";
+import { type SurfacePoint } from "@/context/elevationStore";
 
 /** Minimum clearance above detected obstacle (metres). */
-const SAFETY_MARGIN_M = 25;
+export const COLLISION_SAFETY_MARGIN_M = 25;
 
-function getFlightMsl(wp: RouteWaypoint): number {
-  return (
-    wp.mslAltitude ??
-    (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0)
-  );
-}
-
-function getObstacleMsl(wp: RouteWaypoint): number {
-  const terrain = wp.elevation ?? 0;
-  const surface = wp.surfaceHeight ?? terrain;
-  return Math.max(terrain, surface);
-}
-
-function waypointHasCollision(wp: RouteWaypoint): boolean {
-  const msl = getFlightMsl(wp);
-  const obstacle = getObstacleMsl(wp);
-  // Only flag if we have real elevation data (obstacle > 0)
-  return obstacle > 0 && msl < obstacle;
-}
-
-/**
- * Adjust a single waypoint's altitude to clear its detected obstacle.
- * Updates relAltitude, altitude, mslAltitude, and aglAltitude coherently.
- */
-function fixWaypointAltitude(wp: RouteWaypoint): RouteWaypoint {
-  if (!waypointHasCollision(wp)) return wp;
-
-  const terrain = wp.elevation ?? 0;
-  const obstacleMsl = getObstacleMsl(wp);
-  const newMsl = obstacleMsl + SAFETY_MARGIN_M;
-  const newRelAlt = Math.max(newMsl - terrain, SAFETY_MARGIN_M);
-
-  return {
-    ...wp,
-    relAltitude: newRelAlt,
-    altitude: newRelAlt,
-    mslAltitude: terrain + newRelAlt,
-    aglAltitude: newRelAlt,
-  };
+interface TerrainPoint {
+  distance: number;
+  elevation: number;
 }
 
 export interface RerouteResult {
   waypoints: RouteWaypoint[];
   /** Number of waypoints whose altitude was adjusted */
   fixedCount: number;
-  /** Indices of the fixed waypoints */
-  fixedIndices: number[];
 }
 
 /**
- * Adjust waypoint altitudes to clear terrain and building collisions.
+ * Fix waypoint altitudes using the dense terrain/surface profiles from the
+ * elevation store (same data the chart uses).
  *
- * Strategy:
- * 1. For each waypoint where mslAltitude < obstacleHeight, bump the altitude
- *    to obstacleHeight + SAFETY_MARGIN.
- * 2. Smooth transitions: if a waypoint is fixed, blend its neighbours' altitudes
- *    upward so the climb/descent is gradual (one waypoint look-ahead/behind).
+ * For each waypoint we scan the profile points within its adjacent segments
+ * (segment before it and segment after it) to find the highest obstacle,
+ * then raise the waypoint altitude to clear it + SAFETY_MARGIN.
  *
- * Does NOT insert new waypoints — only adjusts altitudes of existing ones.
- * Requires elevation/surfaceHeight data on the waypoints to work accurately.
+ * This catches collisions that happen *between* waypoints, not just at them.
  */
-export function rerouteAroundCollisions(waypoints: RouteWaypoint[]): RerouteResult {
-  if (waypoints.length === 0) {
-    return { waypoints, fixedCount: 0, fixedIndices: [] };
+export function rerouteAroundCollisions(
+  waypoints: RouteWaypoint[],
+  cumDists: number[],
+  terrainProfile: TerrainPoint[],
+  surfaceProfile: SurfacePoint[] | undefined,
+): RerouteResult {
+  if (waypoints.length < 2 || terrainProfile.length === 0) {
+    return { waypoints, fixedCount: 0 };
   }
 
-  // Pass 1: fix each colliding waypoint
-  const pass1 = waypoints.map(fixWaypointAltitude);
-  const fixedIndices = waypoints
-    .map((wp, i) => (waypointHasCollision(wp) ? i : -1))
-    .filter((i) => i >= 0);
+  // Build a lookup: profile index → max obstacle MSL height
+  // For each profile point, obstacle = max(terrain, surface)
+  const obstacleAtPt = terrainProfile.map((pt, i) => {
+    const surface = surfaceProfile?.[i]?.surfaceHeight ?? pt.elevation;
+    return Math.max(pt.elevation, surface);
+  });
 
-  if (fixedIndices.length === 0) {
-    return { waypoints, fixedCount: 0, fixedIndices: [] };
-  }
+  // For each waypoint, find the highest obstacle in its neighbourhood:
+  // the segment before it (cumDists[i-1]..cumDists[i]) and
+  // the segment after it (cumDists[i]..cumDists[i+1]).
+  const requiredMsl: number[] = waypoints.map((_, i) => {
+    const rangeStart = cumDists[Math.max(0, i - 1)];
+    const rangeEnd = cumDists[Math.min(waypoints.length - 1, i + 1)];
 
-  // Pass 2: smooth neighbours — lift adjacent waypoints to at least half the
-  // delta so the drone doesn't have to make a sudden vertical jump.
-  const pass2 = [...pass1];
-  for (const idx of fixedIndices) {
-    const fixedMsl = getFlightMsl(pass1[idx]);
-
-    // Look behind
-    if (idx > 0) {
-      const prev = pass2[idx - 1];
-      const prevMsl = getFlightMsl(prev);
-      const targetMsl = (prevMsl + fixedMsl) / 2;
-      if (targetMsl > prevMsl) {
-        const terrain = prev.elevation ?? 0;
-        const newRelAlt = Math.max(targetMsl - terrain, prev.relAltitude ?? prev.altitude ?? 0);
-        pass2[idx - 1] = {
-          ...prev,
-          relAltitude: newRelAlt,
-          altitude: newRelAlt,
-          mslAltitude: terrain + newRelAlt,
-          aglAltitude: newRelAlt,
-        };
+    let maxObstacle = 0;
+    for (let ti = 0; ti < terrainProfile.length; ti++) {
+      const d = terrainProfile[ti].distance;
+      if (d >= rangeStart && d <= rangeEnd) {
+        maxObstacle = Math.max(maxObstacle, obstacleAtPt[ti]);
       }
     }
+    return maxObstacle + COLLISION_SAFETY_MARGIN_M;
+  });
 
-    // Look ahead
-    if (idx < pass2.length - 1) {
-      const next = pass2[idx + 1];
-      const nextMsl = getFlightMsl(next);
-      const targetMsl = (fixedMsl + nextMsl) / 2;
-      if (targetMsl > nextMsl) {
-        const terrain = next.elevation ?? 0;
-        const newRelAlt = Math.max(targetMsl - terrain, next.relAltitude ?? next.altitude ?? 0);
-        pass2[idx + 1] = {
-          ...next,
-          relAltitude: newRelAlt,
-          altitude: newRelAlt,
-          mslAltitude: terrain + newRelAlt,
-          aglAltitude: newRelAlt,
-        };
-      }
-    }
-  }
+  let fixedCount = 0;
+  const fixed = waypoints.map((wp, i) => {
+    const needed = requiredMsl[i];
+    const terrain = wp.elevation ?? 0;
+    const currentMsl =
+      wp.mslAltitude ??
+      terrain + (wp.relAltitude ?? wp.altitude ?? 0);
 
-  return {
-    waypoints: pass2,
-    fixedCount: fixedIndices.length,
-    fixedIndices,
-  };
-}
+    if (needed <= currentMsl) return wp; // already clear
 
-/**
- * Check if a route has any waypoints with elevation data that indicate collision.
- * Used to decide whether to show the "Fix Collisions" button.
- */
-export function routeHasWaypointCollisions(waypoints: RouteWaypoint[]): boolean {
-  return waypoints.some(waypointHasCollision);
+    fixedCount++;
+    const newRelAlt = Math.max(needed - terrain, COLLISION_SAFETY_MARGIN_M);
+    return {
+      ...wp,
+      relAltitude: newRelAlt,
+      altitude: newRelAlt,
+      mslAltitude: terrain + newRelAlt,
+      aglAltitude: newRelAlt,
+    };
+  });
+
+  return { waypoints: fixed, fixedCount };
 }

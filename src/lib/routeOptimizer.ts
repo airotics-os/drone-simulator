@@ -14,70 +14,65 @@ export function totalRouteDistance(waypoints: RouteWaypoint[]): number {
 }
 
 /**
- * Nearest-neighbor greedy heuristic starting from the first unoptimized waypoint.
- * Locks the first waypoint (Takeoff) and last waypoint (Landed/Recharge) in place.
+ * Nearest-neighbor greedy heuristic.
+ * Always locks the first waypoint (drone start) and last waypoint (drone end).
+ * Tries every middle waypoint as the starting node and returns the best tour.
  */
 function nearestNeighbor(waypoints: RouteWaypoint[]): RouteWaypoint[] {
-  if (waypoints.length <= 2) return waypoints;
+  if (waypoints.length <= 3) return waypoints;
 
   const first = waypoints[0];
   const last = waypoints[waypoints.length - 1];
+  const middle = waypoints.slice(1, -1); // always lock first and last
 
-  const lockFirst =
-    first.waypointAction === "Takeoff" ||
-    first.waypointAction === "Recharge";
-  const lockLast =
-    last.waypointAction === "Landed" ||
-    last.waypointAction === "Recharge";
+  if (middle.length <= 1) return waypoints;
 
-  const prefix = lockFirst ? [first] : [];
-  const suffix = lockLast ? [last] : [];
+  let bestTour: RouteWaypoint[] = middle;
+  let bestDist = Infinity;
 
-  const middleStart = lockFirst ? 1 : 0;
-  const middleEnd = lockLast ? waypoints.length - 1 : waypoints.length;
-  const pool = waypoints.slice(middleStart, middleEnd);
+  // Try each middle waypoint as the starting point
+  for (let s = 0; s < middle.length; s++) {
+    const pool = [...middle];
+    const result: RouteWaypoint[] = [pool.splice(s, 1)[0]];
 
-  if (pool.length <= 1) return waypoints;
-
-  const result: RouteWaypoint[] = [pool[0]];
-  const remaining = pool.slice(1);
-
-  while (remaining.length > 0) {
-    const current = result[result.length - 1];
-    let bestIdx = 0;
-    let bestDist = Infinity;
-    for (let i = 0; i < remaining.length; i++) {
-      const d = dist(current, remaining[i]);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
+    while (pool.length > 0) {
+      const current = result[result.length - 1];
+      let bestIdx = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < pool.length; i++) {
+        const d = dist(current, pool[i]);
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = i;
+        }
       }
+      result.push(pool.splice(bestIdx, 1)[0]);
     }
-    result.push(remaining[bestIdx]);
-    remaining.splice(bestIdx, 1);
+
+    const tourDist =
+      dist(first, result[0]) +
+      totalRouteDistance(result) +
+      dist(result[result.length - 1], last);
+
+    if (tourDist < bestDist) {
+      bestDist = tourDist;
+      bestTour = result;
+    }
   }
 
-  return [...prefix, ...result, ...suffix];
+  return [first, ...bestTour, last];
 }
 
 /**
- * 2-opt improvement: repeatedly swap edges to reduce total distance.
- * Respects locked prefix/suffix (first and last if they have special actions).
+ * 2-opt improvement for open routes with fixed first and last waypoints.
+ * Only swaps edges within the middle segment [1 .. n-2].
  */
 function twoOpt(waypoints: RouteWaypoint[]): RouteWaypoint[] {
   if (waypoints.length < 4) return waypoints;
 
-  const first = waypoints[0];
-  const last = waypoints[waypoints.length - 1];
-  const lockFirst =
-    first.waypointAction === "Takeoff" ||
-    first.waypointAction === "Recharge";
-  const lockLast =
-    last.waypointAction === "Landed" ||
-    last.waypointAction === "Recharge";
-
-  const startIdx = lockFirst ? 1 : 0;
-  const endIdx = lockLast ? waypoints.length - 1 : waypoints.length;
+  // Always fix first and last — makes sense for all drone routes
+  const startIdx = 1;
+  const endIdx = waypoints.length - 1; // exclusive: last fixed wp
 
   let wps = [...waypoints];
   let improved = true;
@@ -86,14 +81,12 @@ function twoOpt(waypoints: RouteWaypoint[]): RouteWaypoint[] {
     improved = false;
     for (let i = startIdx; i < endIdx - 1; i++) {
       for (let j = i + 1; j < endIdx; j++) {
-        const before =
-          dist(wps[i - 1 < 0 ? 0 : i - 1], wps[i]) +
-          dist(wps[j], j + 1 < wps.length ? wps[j + 1] : wps[j]);
-        const after =
-          dist(wps[i - 1 < 0 ? 0 : i - 1], wps[j]) +
-          dist(wps[i], j + 1 < wps.length ? wps[j + 1] : wps[j]);
+        // Edges being considered: (i-1 → i) and (j → j+1)
+        // After swap:            (i-1 → j) and (i → j+1)
+        const d_before = dist(wps[i - 1], wps[i]) + dist(wps[j], wps[j + 1]);
+        const d_after = dist(wps[i - 1], wps[j]) + dist(wps[i], wps[j + 1]);
 
-        if (after < before - 0.5) {
+        if (d_after < d_before - 0.1) {
           // Reverse the segment [i..j]
           const segment = wps.slice(i, j + 1).reverse();
           wps = [...wps.slice(0, i), ...segment, ...wps.slice(j + 1)];
@@ -107,12 +100,11 @@ function twoOpt(waypoints: RouteWaypoint[]): RouteWaypoint[] {
 }
 
 /**
- * Optimize waypoint order using nearest-neighbor greedy + 2-opt improvement.
- * Returns optimized waypoints (waypointNumber preserved on each wp).
- * Returns null if the route type shouldn't be optimized (circle, polygon loops).
+ * Optimize waypoint order using nearest-neighbor (all starts) + 2-opt.
+ * Always keeps first and last waypoints fixed.
  */
 export function optimizeWaypointOrder(waypoints: RouteWaypoint[]): RouteWaypoint[] {
-  if (waypoints.length < 3) return waypoints;
+  if (waypoints.length < 4) return waypoints; // need at least 2 free middle points
   const greedy = nearestNeighbor(waypoints);
   return twoOpt(greedy);
 }
