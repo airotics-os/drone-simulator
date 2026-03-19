@@ -1,0 +1,432 @@
+import { NextRequest, NextResponse } from "next/server";
+
+const KIE_API_URL = "https://api.kie.ai/claude/v1/messages";
+const KIE_API_KEY = process.env.KIE_AI_API_KEY ?? "";
+
+const SYSTEM_PROMPT = `You are an AI assistant embedded in a Drone Delivery Management System. You help operators manage their drone fleet, plan missions, manage ground stations, monitor flight routes, and control operations.
+
+You have tools to read current system state and perform actions. When users ask questions, use the list/get tools first to fetch current data, then answer accurately. When asked to perform actions, use the appropriate action tools.
+
+Capabilities:
+- Drone Fleet: Add, remove, update drones; view battery/health/status
+- Route Management: Create, delete flight routes with waypoints
+- Station Management: Add, update, delete ground stations
+- Mission Management: Create, start, pause, resume, abort, remove missions
+- Alert Management: View and acknowledge system alerts
+- Flight Simulation: Start/stop simulation, set speed
+- Navigation: Navigate to any page in the app
+
+Always confirm completed actions with relevant details. Be concise and precise.`;
+
+const tools = [
+  // ---- READ TOOLS ----
+  {
+    name: "list_drones",
+    description: "List all drones in the fleet with status, battery, health",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  {
+    name: "list_routes",
+    description: "List all flight routes with waypoint count and shape type",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  {
+    name: "list_stations",
+    description: "List all ground stations with location info",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  {
+    name: "list_missions",
+    description: "List missions, optionally filtered by status",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        status_filter: {
+          type: "string",
+          enum: [
+            "planned",
+            "queued",
+            "active",
+            "paused",
+            "completed",
+            "aborted",
+            "failed",
+          ],
+          description: "Filter by mission status",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "list_alerts",
+    description: "List system alerts",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        unacknowledged_only: {
+          type: "boolean",
+          description: "Return only unacknowledged alerts",
+        },
+      },
+      required: [],
+    },
+  },
+  // ---- DRONE MANAGEMENT ----
+  {
+    name: "add_drone",
+    description: "Add a new drone to the fleet",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        name: { type: "string", description: "Drone name" },
+        model: { type: "string", description: "Drone model" },
+        serial_number: { type: "string", description: "Serial number" },
+        max_altitude: {
+          type: "number",
+          description: "Max altitude in meters (default 120)",
+        },
+        max_speed: {
+          type: "number",
+          description: "Max speed in m/s (default 15)",
+        },
+        has_camera: {
+          type: "boolean",
+          description: "Whether drone has a camera",
+        },
+        latitude: { type: "number", description: "Home latitude" },
+        longitude: { type: "number", description: "Home longitude" },
+      },
+      required: ["name", "model"],
+    },
+  },
+  {
+    name: "remove_drone",
+    description: "Remove a drone by ID or name",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        drone_id: { type: "string" },
+        drone_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "update_drone",
+    description: "Update drone name, status, or collision radius",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        drone_id: { type: "string" },
+        drone_name: { type: "string" },
+        name: { type: "string" },
+        status: {
+          type: "string",
+          enum: [
+            "idle",
+            "preflight",
+            "takeoff",
+            "flying",
+            "hovering",
+            "landing",
+            "returning",
+            "charging",
+            "maintenance",
+            "emergency",
+            "offline",
+          ],
+        },
+        collision_radius: { type: "number" },
+      },
+      required: [],
+    },
+  },
+  // ---- STATION MANAGEMENT ----
+  {
+    name: "add_station",
+    description: "Add a new ground station",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        name: { type: "string" },
+        longitude: { type: "number" },
+        latitude: { type: "number" },
+        height: { type: "number", description: "Height in meters (default 0)" },
+      },
+      required: ["name", "longitude", "latitude"],
+    },
+  },
+  {
+    name: "delete_station",
+    description: "Delete a ground station by ID or name",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        station_id: { type: "number" },
+        station_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "update_station",
+    description: "Update station name or location",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        station_id: { type: "number" },
+        station_name: { type: "string" },
+        new_name: { type: "string" },
+        longitude: { type: "number" },
+        latitude: { type: "number" },
+        height: { type: "number" },
+      },
+      required: [],
+    },
+  },
+  // ---- ROUTE MANAGEMENT ----
+  {
+    name: "add_route",
+    description: "Create a new flight route with waypoints",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        name: { type: "string" },
+        description: { type: "string" },
+        color: { type: "string", description: "Hex color (default #3b82f6)" },
+        shape_type: {
+          type: "string",
+          enum: ["point", "line", "circle", "polygon", "curve"],
+        },
+        waypoints: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              latitude: { type: "number" },
+              longitude: { type: "number" },
+              altitude: { type: "number" },
+              speed: { type: "number" },
+              name: { type: "string" },
+            },
+            required: ["latitude", "longitude", "altitude"],
+          },
+        },
+      },
+      required: ["name", "waypoints"],
+    },
+  },
+  {
+    name: "delete_route",
+    description: "Delete a flight route by ID or name",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  // ---- MISSION MANAGEMENT ----
+  {
+    name: "add_mission",
+    description: "Create a new mission",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        name: { type: "string" },
+        type: {
+          type: "string",
+          enum: ["delivery", "survey", "inspection", "patrol", "custom"],
+        },
+        priority: {
+          type: "string",
+          enum: ["low", "normal", "high", "urgent"],
+        },
+        drone_id: { type: "string", description: "Drone ID to assign" },
+        waypoints: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              latitude: { type: "number" },
+              longitude: { type: "number" },
+              altitude: { type: "number" },
+              speed: { type: "number" },
+            },
+            required: ["latitude", "longitude", "altitude"],
+          },
+        },
+      },
+      required: ["name", "type", "priority"],
+    },
+  },
+  {
+    name: "start_mission",
+    description: "Start a planned mission with a drone",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mission_id: { type: "string" },
+        mission_name: { type: "string" },
+        drone_id: { type: "string" },
+        drone_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "pause_mission",
+    description: "Pause an active mission",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mission_id: { type: "string" },
+        mission_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "resume_mission",
+    description: "Resume a paused mission",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mission_id: { type: "string" },
+        mission_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "abort_mission",
+    description: "Abort an active or paused mission",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mission_id: { type: "string" },
+        mission_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "remove_mission",
+    description: "Remove/delete a mission from the system",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mission_id: { type: "string" },
+        mission_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  // ---- ALERTS ----
+  {
+    name: "acknowledge_alert",
+    description: "Acknowledge a specific alert by ID",
+    input_schema: {
+      type: "object" as const,
+      properties: { alert_id: { type: "string" } },
+      required: ["alert_id"],
+    },
+  },
+  {
+    name: "clear_all_alerts",
+    description: "Clear all system alerts",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  // ---- SIMULATION ----
+  {
+    name: "start_simulation",
+    description: "Start the flight simulation",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  {
+    name: "stop_simulation",
+    description: "Stop the flight simulation",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  {
+    name: "set_simulation_speed",
+    description: "Set the simulation speed multiplier",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        speed: {
+          type: "number",
+          description: "Speed multiplier (1=normal, 2=2x, 0.5=half speed)",
+        },
+      },
+      required: ["speed"],
+    },
+  },
+  // ---- NAVIGATION ----
+  {
+    name: "navigate_to_page",
+    description: "Navigate to a specific page in the application",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        page: {
+          type: "string",
+          enum: [
+            "main",
+            "missions",
+            "fleet",
+            "cctv",
+            "dashboard",
+            "reports",
+            "settings",
+          ],
+        },
+      },
+      required: ["page"],
+    },
+  },
+];
+
+export async function POST(req: NextRequest) {
+  try {
+    const { messages } = await req.json();
+
+    const response = await fetch(KIE_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${KIE_API_KEY}`,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: "claude-opus-4-5",
+        max_tokens: 4096,
+        system: SYSTEM_PROMPT,
+        tools,
+        messages,
+      }),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(`KIE API error ${response.status}: ${errText}`);
+    }
+
+    const data = await response.json();
+
+    return NextResponse.json({
+      content: data.content,
+      stop_reason: data.stop_reason,
+    });
+  } catch (error) {
+    console.error("Chat API error:", error);
+    const msg = error instanceof Error ? error.message : String(error);
+    return NextResponse.json(
+      { error: msg },
+      { status: 500 },
+    );
+  }
+}

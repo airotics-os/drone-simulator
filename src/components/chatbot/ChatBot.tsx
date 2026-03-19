@@ -1,0 +1,913 @@
+"use client";
+
+import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useDroneStore } from "@/context/droneStore";
+import { useMapStore } from "@/context/mapStore";
+import { useRouteStore } from "@/context/routeStore";
+import type { Drone, Mission, Alert } from "@/context/droneStore";
+import type { Station } from "@/context/mapStore";
+import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+interface DisplayMessage {
+  role: "user" | "assistant" | "tool";
+  content: string;
+}
+
+interface ApiContentBlock {
+  type: "text" | "tool_use";
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+}
+
+interface ApiMessage {
+  role: "user" | "assistant";
+  content: string | ApiContentBlock[];
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function genId() {
+  return Math.random().toString(36).slice(2, 9);
+}
+
+function buildDefaultTelemetry(lat: number, lng: number) {
+  return {
+    timestamp: Date.now(),
+    latitude: lat,
+    longitude: lng,
+    altitude: 0,
+    altitudeMSL: 0,
+    heading: 0,
+    groundSpeed: 0,
+    verticalSpeed: 0,
+    airSpeed: 0,
+    pitch: 0,
+    roll: 0,
+    yaw: 0,
+    batteryPercent: 100,
+    batteryVoltage: 22.2,
+    batteryCurrent: 0,
+    batteryTemperature: 25,
+    estimatedFlightTime: 1800,
+    gpsStatus: "3d_fix" as const,
+    gpsSatellites: 14,
+    gpsHdop: 0.8,
+    signalStrength: 95,
+    motorRpm: [0, 0, 0, 0],
+    temperature: 30,
+    flightMode: "AUTO",
+  };
+}
+
+// ─── Tool Executor ────────────────────────────────────────────────────────────
+
+function useToolExecutor(router: ReturnType<typeof useRouter>) {
+  const droneStore = useDroneStore.getState;
+  const mapStore = useMapStore.getState;
+  const routeStore = useRouteStore.getState;
+
+  const execute = useCallback(
+    (toolName: string, input: Record<string, unknown>): string => {
+      try {
+        const ds = droneStore();
+        const ms = mapStore();
+        const rs = routeStore();
+
+        // Helper: find drone by id or name
+        const findDrone = (id?: string, name?: string): Drone | undefined => {
+          if (id) return ds.drones.find((d) => d.id === id);
+          if (name)
+            return ds.drones.find(
+              (d) => d.name.toLowerCase() === (name as string).toLowerCase(),
+            );
+          return undefined;
+        };
+
+        // Helper: find mission by id or name
+        const findMission = (id?: string, name?: string): Mission | undefined => {
+          if (id) return ds.missions.find((m) => m.id === id);
+          if (name)
+            return ds.missions.find(
+              (m) => m.name.toLowerCase() === (name as string).toLowerCase(),
+            );
+          return undefined;
+        };
+
+        // Helper: find station by id or name
+        const findStation = (
+          id?: number,
+          name?: string,
+        ): Station | undefined => {
+          if (id !== undefined) return ms.station.find((s) => s.id === id);
+          if (name)
+            return ms.station.find(
+              (s) => s.name.toLowerCase() === (name as string).toLowerCase(),
+            );
+          return undefined;
+        };
+
+        // Helper: find route by id or name
+        const findRoute = (
+          id?: string,
+          name?: string,
+        ): FlightRoute | undefined => {
+          if (id) return rs.routes.find((r) => r.id === id);
+          if (name)
+            return rs.routes.find(
+              (r) => r.name.toLowerCase() === (name as string).toLowerCase(),
+            );
+          return undefined;
+        };
+
+        switch (toolName) {
+          // ─── READ ───────────────────────────────────────────────────────────
+          case "list_drones": {
+            const drones = ds.drones;
+            if (drones.length === 0) return "No drones in fleet.";
+            return JSON.stringify(
+              drones.map((d) => ({
+                id: d.id,
+                name: d.name,
+                model: d.model,
+                status: d.status,
+                battery: `${Math.round(d.telemetry.batteryPercent)}%`,
+                health: `${d.health.overall}%`,
+                mission: d.currentMissionId ?? "none",
+              })),
+              null,
+              2,
+            );
+          }
+
+          case "list_routes": {
+            const routes = rs.routes;
+            if (routes.length === 0) return "No routes defined.";
+            return JSON.stringify(
+              routes.map((r) => ({
+                id: r.id,
+                name: r.name,
+                shapeType: r.shapeType ?? "line",
+                waypointCount: r.waypoints.length,
+                hasCollision: r.hasCollision ?? false,
+                color: r.color,
+              })),
+              null,
+              2,
+            );
+          }
+
+          case "list_stations": {
+            const stations = ms.station;
+            if (stations.length === 0) return "No stations configured.";
+            return JSON.stringify(
+              stations.map((s) => ({
+                id: s.id,
+                name: s.name,
+                longitude: s.location.longitude,
+                latitude: s.location.latitude,
+                height: s.location.height,
+                waypointGroups: s.waypointsGroup.length,
+              })),
+              null,
+              2,
+            );
+          }
+
+          case "list_missions": {
+            let missions = ds.missions;
+            const sf = input.status_filter as string | undefined;
+            if (sf) missions = missions.filter((m) => m.status === sf);
+            if (missions.length === 0)
+              return sf
+                ? `No missions with status "${sf}".`
+                : "No missions found.";
+            return JSON.stringify(
+              missions.map((m) => ({
+                id: m.id,
+                name: m.name,
+                type: m.type,
+                status: m.status,
+                priority: m.priority,
+                droneId: m.droneId ?? "unassigned",
+                waypointCount: m.waypoints.length,
+              })),
+              null,
+              2,
+            );
+          }
+
+          case "list_alerts": {
+            let alerts = ds.alerts;
+            if (input.unacknowledged_only) {
+              alerts = alerts.filter((a) => !a.acknowledged);
+            }
+            if (alerts.length === 0) return "No alerts.";
+            return JSON.stringify(
+              alerts.map((a: Alert) => ({
+                id: a.id,
+                severity: a.severity,
+                title: a.title,
+                message: a.message,
+                acknowledged: a.acknowledged,
+                time: new Date(a.timestamp).toLocaleTimeString(),
+              })),
+              null,
+              2,
+            );
+          }
+
+          // ─── DRONE MANAGEMENT ───────────────────────────────────────────────
+          case "add_drone": {
+            const lat = (input.latitude as number) ?? 37.556;
+            const lng = (input.longitude as number) ?? 127.034;
+            const newDrone: Omit<Drone, "isSelected" | "isTracking"> = {
+              id: `drone-${genId()}`,
+              name: input.name as string,
+              model: input.model as string,
+              serialNumber: (input.serial_number as string) ?? `SN-${genId()}`,
+              status: "idle",
+              telemetry: buildDefaultTelemetry(lat, lng),
+              homeLocation: { latitude: lat, longitude: lng, altitude: 0 },
+              health: {
+                overall: 100,
+                motors: [100, 100, 100, 100],
+                sensors: 100,
+                gps: 100,
+                battery: 100,
+              },
+              capabilities: {
+                maxAltitude: (input.max_altitude as number) ?? 120,
+                maxSpeed: (input.max_speed as number) ?? 15,
+                maxRange: 10000,
+                maxFlightTime: 1800,
+                payloadCapacity: 2,
+                hasCamera: (input.has_camera as boolean) ?? true,
+                hasLidar: false,
+                hasRTK: false,
+              },
+              lastMaintenance: Date.now(),
+              nextMaintenance: Date.now() + 30 * 24 * 3600 * 1000,
+              totalFlightTime: 0,
+              totalFlights: 0,
+              collisionRadius: 5,
+            };
+            useDroneStore.getState().addDrone(newDrone);
+            return `Drone "${newDrone.name}" (${newDrone.model}) added with ID ${newDrone.id}.`;
+          }
+
+          case "remove_drone": {
+            const drone = findDrone(
+              input.drone_id as string,
+              input.drone_name as string,
+            );
+            if (!drone) return "Drone not found.";
+            useDroneStore.getState().removeDrone(drone.id);
+            return `Drone "${drone.name}" removed.`;
+          }
+
+          case "update_drone": {
+            const drone = findDrone(
+              input.drone_id as string,
+              input.drone_name as string,
+            );
+            if (!drone) return "Drone not found.";
+            const updates: Partial<Drone> = {};
+            if (input.name) updates.name = input.name as string;
+            if (input.status) updates.status = input.status as Drone["status"];
+            if (input.collision_radius !== undefined)
+              updates.collisionRadius = input.collision_radius as number;
+            useDroneStore.getState().updateDrone(drone.id, updates);
+            return `Drone "${drone.name}" updated.`;
+          }
+
+          // ─── STATION MANAGEMENT ─────────────────────────────────────────────
+          case "add_station": {
+            useMapStore.getState().addStation({
+              name: input.name as string,
+              location: {
+                longitude: input.longitude as number,
+                latitude: input.latitude as number,
+                height: (input.height as number) ?? 0,
+                purpose: "start",
+              },
+              waypointsGroup: [],
+            });
+            const added = useMapStore
+              .getState()
+              .station.find((s) => s.name === (input.name as string));
+            return `Station "${input.name}" added with ID ${added?.id ?? "unknown"}.`;
+          }
+
+          case "delete_station": {
+            const st = findStation(
+              input.station_id as number,
+              input.station_name as string,
+            );
+            if (!st) return "Station not found.";
+            useMapStore.getState().deleteStation(st.id);
+            useDroneStore.getState().cleanupDeletedStation(st.id);
+            return `Station "${st.name}" deleted.`;
+          }
+
+          case "update_station": {
+            const st = findStation(
+              input.station_id as number,
+              input.station_name as string,
+            );
+            if (!st) return "Station not found.";
+            const updates: Partial<Station> = {};
+            if (input.new_name) updates.name = input.new_name as string;
+            if (
+              input.longitude !== undefined ||
+              input.latitude !== undefined ||
+              input.height !== undefined
+            ) {
+              updates.location = {
+                ...st.location,
+                longitude: (input.longitude as number) ?? st.location.longitude,
+                latitude: (input.latitude as number) ?? st.location.latitude,
+                height: (input.height as number) ?? st.location.height,
+              };
+            }
+            useMapStore.getState().updateStation(st.id, updates);
+            return `Station "${st.name}" updated.`;
+          }
+
+          // ─── ROUTE MANAGEMENT ───────────────────────────────────────────────
+          case "add_route": {
+            const rawWps = (
+              input.waypoints as Array<{
+                latitude: number;
+                longitude: number;
+                altitude: number;
+                speed?: number;
+                name?: string;
+              }>
+            ) ?? [];
+            const waypoints: RouteWaypoint[] = rawWps.map((wp, i) => ({
+              id: `wp-${genId()}`,
+              latitude: wp.latitude,
+              longitude: wp.longitude,
+              altitude: wp.altitude,
+              speed: wp.speed ?? 15,
+              name: wp.name ?? `WP${i + 1}`,
+              waypointNumber: i + 1,
+            }));
+            useRouteStore.getState().addRoute({
+              name: input.name as string,
+              description: (input.description as string) ?? "",
+              color: (input.color as string) ?? "#3b82f6",
+              shapeType:
+                (input.shape_type as FlightRoute["shapeType"]) ?? "line",
+              waypoints,
+            });
+            const added = useRouteStore
+              .getState()
+              .routes.find((r) => r.name === (input.name as string));
+            return `Route "${input.name}" created with ${waypoints.length} waypoints (ID: ${added?.id ?? "unknown"}).`;
+          }
+
+          case "delete_route": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            useRouteStore.getState().deleteRoute(route.id);
+            useDroneStore.getState().cleanupDeletedRoute(route.id);
+            return `Route "${route.name}" deleted.`;
+          }
+
+          // ─── MISSION MANAGEMENT ─────────────────────────────────────────────
+          case "add_mission": {
+            const rawWps = (
+              input.waypoints as Array<{
+                latitude: number;
+                longitude: number;
+                altitude: number;
+                speed?: number;
+              }>
+            ) ?? [];
+            const waypoints = rawWps.map((wp) => ({
+              id: `wp-${genId()}`,
+              latitude: wp.latitude,
+              longitude: wp.longitude,
+              altitude: wp.altitude,
+              speed: wp.speed ?? 15,
+            }));
+            const missionData: Omit<Mission, "id" | "createdAt"> = {
+              name: input.name as string,
+              type: (input.type as Mission["type"]) ?? "custom",
+              priority: (input.priority as Mission["priority"]) ?? "normal",
+              status: "planned",
+              waypoints,
+              droneId: (input.drone_id as string) ?? undefined,
+            };
+            useDroneStore.getState().addMission(missionData);
+            const added = useDroneStore
+              .getState()
+              .missions.find((m) => m.name === (input.name as string));
+            return `Mission "${input.name}" created (ID: ${added?.id ?? "unknown"}).`;
+          }
+
+          case "start_mission": {
+            const mission = findMission(
+              input.mission_id as string,
+              input.mission_name as string,
+            );
+            if (!mission) return "Mission not found.";
+            const drone = findDrone(
+              input.drone_id as string,
+              input.drone_name as string,
+            );
+            const droneId = drone?.id ?? mission.droneId;
+            if (!droneId) return "No drone specified or assigned to mission.";
+            if (!drone && !ds.drones.find((d) => d.id === droneId))
+              return "Drone not found.";
+            const targetDrone = ds.drones.find((d) => d.id === droneId)!;
+            if (targetDrone.telemetry.batteryPercent < 20)
+              return `Cannot start: drone battery is ${Math.round(targetDrone.telemetry.batteryPercent)}% (minimum 20%).`;
+            useDroneStore.getState().startMission(mission.id, droneId);
+            return `Mission "${mission.name}" started with drone "${targetDrone.name}".`;
+          }
+
+          case "pause_mission": {
+            const mission = findMission(
+              input.mission_id as string,
+              input.mission_name as string,
+            );
+            if (!mission) return "Mission not found.";
+            if (mission.status !== "active")
+              return `Mission is "${mission.status}", not active.`;
+            useDroneStore.getState().pauseMission(mission.id);
+            return `Mission "${mission.name}" paused.`;
+          }
+
+          case "resume_mission": {
+            const mission = findMission(
+              input.mission_id as string,
+              input.mission_name as string,
+            );
+            if (!mission) return "Mission not found.";
+            if (mission.status !== "paused")
+              return `Mission is "${mission.status}", not paused.`;
+            useDroneStore.getState().resumeMission(mission.id);
+            return `Mission "${mission.name}" resumed.`;
+          }
+
+          case "abort_mission": {
+            const mission = findMission(
+              input.mission_id as string,
+              input.mission_name as string,
+            );
+            if (!mission) return "Mission not found.";
+            useDroneStore.getState().abortMission(mission.id);
+            return `Mission "${mission.name}" aborted.`;
+          }
+
+          case "remove_mission": {
+            const mission = findMission(
+              input.mission_id as string,
+              input.mission_name as string,
+            );
+            if (!mission) return "Mission not found.";
+            useDroneStore.getState().removeMission(mission.id);
+            return `Mission "${mission.name}" removed.`;
+          }
+
+          // ─── ALERTS ─────────────────────────────────────────────────────────
+          case "acknowledge_alert": {
+            const alertId = input.alert_id as string;
+            const alert = ds.alerts.find((a) => a.id === alertId);
+            if (!alert) return "Alert not found.";
+            useDroneStore.getState().acknowledgeAlert(alertId);
+            return `Alert "${alert.title}" acknowledged.`;
+          }
+
+          case "clear_all_alerts": {
+            const count = ds.alerts.length;
+            useDroneStore.getState().clearAllAlerts();
+            return `Cleared ${count} alert(s).`;
+          }
+
+          // ─── SIMULATION ──────────────────────────────────────────────────────
+          case "start_simulation": {
+            useDroneStore.getState().startSimulation();
+            return "Flight simulation started.";
+          }
+
+          case "stop_simulation": {
+            useDroneStore.getState().stopSimulation();
+            return "Flight simulation stopped.";
+          }
+
+          case "set_simulation_speed": {
+            const speed = input.speed as number;
+            useDroneStore.getState().setSimulationSpeed(speed);
+            return `Simulation speed set to ${speed}x.`;
+          }
+
+          // ─── NAVIGATION ──────────────────────────────────────────────────────
+          case "navigate_to_page": {
+            const pageMap: Record<string, string> = {
+              main: "/main",
+              missions: "/missions",
+              fleet: "/fleet",
+              cctv: "/cctv",
+              dashboard: "/dashboard",
+              reports: "/reports",
+              settings: "/settings",
+            };
+            const page = input.page as string;
+            const path = pageMap[page];
+            if (!path) return `Unknown page "${page}".`;
+            router.push(path);
+            return `Navigating to ${page} page.`;
+          }
+
+          default:
+            return `Unknown tool: ${toolName}`;
+        }
+      } catch (err) {
+        console.error(`Tool "${toolName}" error:`, err);
+        return `Error executing ${toolName}: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [router],
+  );
+
+  return execute;
+}
+
+// ─── Main ChatBot Component ───────────────────────────────────────────────────
+
+export default function ChatBot() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [displayMessages, setDisplayMessages] = useState<DisplayMessage[]>([
+    {
+      role: "assistant",
+      content:
+        "Hello! I'm your Drone Management AI Assistant. I can help you manage drones, routes, stations, missions, alerts, and flight simulations. What can I do for you?",
+    },
+  ]);
+  // Full API message history (includes tool_use / tool_result blocks)
+  const apiMessagesRef = useRef<ApiMessage[]>([]);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const executeToolCall = useToolExecutor(router);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [displayMessages, loading]);
+
+  const runAgentLoop = useCallback(
+    async (messages: ApiMessage[]) => {
+      let history = [...messages];
+
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: history }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error ?? "API error");
+        }
+
+        const data: {
+          content: ApiContentBlock[];
+          stop_reason: string;
+        } = await res.json();
+
+        // Add assistant response to history
+        history.push({ role: "assistant", content: data.content });
+
+        if (data.stop_reason !== "tool_use") {
+          // Extract final text
+          const textBlock = data.content.find((b) => b.type === "text");
+          if (textBlock?.text) {
+            setDisplayMessages((prev) => [
+              ...prev,
+              { role: "assistant", content: textBlock.text! },
+            ]);
+          }
+          break;
+        }
+
+        // Execute tool calls
+        const toolUseBlocks = data.content.filter(
+          (b) => b.type === "tool_use",
+        );
+        const toolResults: Array<{
+          type: "tool_result";
+          tool_use_id: string;
+          content: string;
+        }> = [];
+
+        for (const block of toolUseBlocks) {
+          if (!block.id || !block.name) continue;
+
+          // Show tool execution in chat
+          setDisplayMessages((prev) => [
+            ...prev,
+            {
+              role: "tool",
+              content: `⚙ Executing: ${block.name?.replace(/_/g, " ")}...`,
+            },
+          ]);
+
+          const result = executeToolCall(
+            block.name,
+            (block.input as Record<string, unknown>) ?? {},
+          );
+          toolResults.push({
+            type: "tool_result",
+            tool_use_id: block.id,
+            content: result,
+          });
+        }
+
+        // Add tool results to history
+        history.push({
+          role: "user",
+          content: toolResults as unknown as ApiContentBlock[],
+        });
+      }
+
+      apiMessagesRef.current = history;
+    },
+    [executeToolCall],
+  );
+
+  const handleSend = useCallback(async () => {
+    const text = input.trim();
+    if (!text || loading) return;
+
+    setInput("");
+    setDisplayMessages((prev) => [...prev, { role: "user", content: text }]);
+    setLoading(true);
+
+    try {
+      const newMessage: ApiMessage = { role: "user", content: text };
+      const history = [...apiMessagesRef.current, newMessage];
+      await runAgentLoop(history);
+    } catch (err) {
+      setDisplayMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: `Error: ${err instanceof Error ? err.message : "Something went wrong."}`,
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }, [input, loading, runAgentLoop]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  return (
+    <>
+      {/* Floating toggle button */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition-all hover:bg-blue-700 hover:shadow-xl focus:outline-none"
+        aria-label="Toggle AI Assistant"
+        title="AI Assistant"
+      >
+        {open ? (
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="h-6 w-6"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        ) : (
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="h-6 w-6"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
+            />
+          </svg>
+        )}
+      </button>
+
+      {/* Chat panel */}
+      {open && (
+        <div className="fixed bottom-24 right-6 z-50 flex h-[520px] w-[380px] flex-col overflow-hidden rounded-2xl border border-gray-700 bg-gray-900 shadow-2xl">
+          {/* Header */}
+          <div className="flex items-center gap-3 border-b border-gray-700 bg-gray-800 px-4 py-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-4 w-4 text-white"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+                />
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-white">
+                Drone AI Assistant
+              </p>
+              <p className="text-xs text-gray-400">Powered by Claude</p>
+            </div>
+            <div className="ml-auto flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-green-400"></span>
+              <span className="text-xs text-gray-400">Online</span>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+            {displayMessages.map((msg, i) => {
+              if (msg.role === "tool") {
+                return (
+                  <div key={i} className="flex justify-center">
+                    <span className="rounded-full bg-gray-700 px-3 py-1 text-xs text-gray-400">
+                      {msg.content}
+                    </span>
+                  </div>
+                );
+              }
+
+              const isUser = msg.role === "user";
+              return (
+                <div
+                  key={i}
+                  className={`flex ${isUser ? "justify-end" : "justify-start"}`}
+                >
+                  {!isUser && (
+                    <div className="mr-2 mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600">
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className="h-3.5 w-3.5 text-white"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+                        />
+                      </svg>
+                    </div>
+                  )}
+                  <div
+                    className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap ${
+                      isUser
+                        ? "rounded-br-sm bg-blue-600 text-white"
+                        : "rounded-bl-sm bg-gray-700 text-gray-100"
+                    }`}
+                  >
+                    {msg.content}
+                  </div>
+                </div>
+              );
+            })}
+
+            {loading && (
+              <div className="flex justify-start">
+                <div className="mr-2 mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600">
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="h-3.5 w-3.5 text-white"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
+                    />
+                  </svg>
+                </div>
+                <div className="rounded-2xl rounded-bl-sm bg-gray-700 px-3.5 py-2">
+                  <div className="flex gap-1">
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:0ms]"></span>
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:150ms]"></span>
+                    <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:300ms]"></span>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
+
+          {/* Quick actions */}
+          <div className="border-t border-gray-700 px-4 py-2">
+            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {[
+                "List all drones",
+                "Show active missions",
+                "List routes",
+                "Show alerts",
+              ].map((q) => (
+                <button
+                  key={q}
+                  onClick={() => {
+                    setInput(q);
+                    setTimeout(() => inputRef.current?.focus(), 0);
+                  }}
+                  className="shrink-0 rounded-full border border-gray-600 bg-gray-800 px-3 py-1 text-xs text-gray-300 transition hover:border-blue-500 hover:text-white"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Input */}
+          <div className="border-t border-gray-700 bg-gray-800 px-4 py-3">
+            <div className="flex items-center gap-2 rounded-xl border border-gray-600 bg-gray-700 px-3 py-2 focus-within:border-blue-500">
+              <input
+                ref={inputRef}
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Ask me anything..."
+                className="flex-1 bg-transparent text-sm text-white placeholder-gray-400 outline-none"
+                disabled={loading}
+              />
+              <button
+                onClick={handleSend}
+                disabled={!input.trim() || loading}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-40"
+                aria-label="Send"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-3.5 w-3.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
+                  />
+                </svg>
+              </button>
+            </div>
+            <p className="mt-1.5 text-center text-xs text-gray-500">
+              Press Enter to send
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

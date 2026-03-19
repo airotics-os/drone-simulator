@@ -7,6 +7,7 @@ import NavigationSidebar from "@/components/navigation/NavigationSidebar";
 import { usePathname } from "next/navigation";
 import { UserProvider } from "@/context/UserContext";
 import { initRouteStoreSync } from "@/lib/routeStoreSync";
+import ChatBot from "@/components/chatbot/ChatBot";
 
 // Initialize route→mission sync once at module load (before any component renders)
 initRouteStoreSync();
@@ -50,6 +51,7 @@ export default function RootLayout({
           >
             {children}
           </div>
+          {!isLoginPage && <ChatBot />}
         </UserProvider>
       </body>
     </html>
