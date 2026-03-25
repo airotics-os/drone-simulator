@@ -23,6 +23,7 @@ interface DataPoint {
   name: string;
   isStartPoint?: boolean;
   isEndPoint?: boolean;
+  isRechargePoint?: boolean;
 }
 
 interface TerrainPoint {
@@ -176,6 +177,7 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
           isPolygon && i === wps.length - 1
             ? wp.name || "WP1"
             : wp.name || `WP${i + 1}`,
+        isRechargePoint: wp.waypointAction === "Recharge",
       };
     });
 
@@ -188,11 +190,12 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
     const landedWp = wpData[lIdx];
 
     // Synthesize visual-only Start and Land points at takeoff/landed positions
+    // mslAltitude set to terrain elevation so they render on the terrain line
     const startPt: DataPoint = {
       index: -1,
       distance: takeoffWp.distance,
       elevation: takeoffWp.elevation,
-      mslAltitude: 0,
+      mslAltitude: takeoffWp.elevation,
       wpId: "__start__",
       name: "Start",
       isStartPoint: true,
@@ -201,7 +204,7 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       index: -1,
       distance: landedWp.distance,
       elevation: landedWp.elevation,
-      mslAltitude: 0,
+      mslAltitude: landedWp.elevation,
       wpId: "__land__",
       name: "Land",
       isEndPoint: true,
@@ -872,14 +875,18 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
           ? "rgba(20,83,45,0.9)"
           : d.isEndPoint
             ? "rgba(120,53,15,0.9)"
-            : "rgba(30,58,95,0.9)",
+            : d.isRechargePoint
+              ? "rgba(113,87,0,0.9)"
+              : "rgba(30,58,95,0.9)",
       )
       .attr("stroke", (d) =>
         d.isStartPoint
           ? "rgb(34,197,94)"
           : d.isEndPoint
             ? "rgb(249,115,22)"
-            : "rgb(96,165,250)",
+            : d.isRechargePoint
+              ? "rgb(250,204,21)"
+              : "rgb(96,165,250)",
       )
       .attr("stroke-width", 2);
 
@@ -893,13 +900,15 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
           ? "rgb(187,247,208)"
           : d.isEndPoint
             ? "rgb(254,215,170)"
-            : "rgb(200,220,255)",
+            : d.isRechargePoint
+              ? "rgb(254,240,138)"
+              : "rgb(200,220,255)",
       )
       .attr("font-size", "9px")
       .attr("font-weight", "700")
       .attr("pointer-events", "none")
       .text((d) =>
-        d.isStartPoint ? "▲" : d.isEndPoint ? "▼" : Math.round(d.mslAltitude),
+        d.isStartPoint ? "▲" : d.isEndPoint ? "▼" : d.isRechargePoint ? "⚡" : Math.round(d.mslAltitude),
       );
 
     dotGroups
@@ -912,7 +921,9 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
           ? "rgba(34,197,94,0.7)"
           : d.isEndPoint
             ? "rgba(249,115,22,0.7)"
-            : "rgba(255,255,255,0.6)",
+            : d.isRechargePoint
+              ? "rgba(250,204,21,0.8)"
+              : "rgba(255,255,255,0.6)",
       )
       .attr("font-size", "8px")
       .attr("font-weight", "600")
@@ -976,6 +987,29 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
         .attr("font-weight", "600")
         .text("LANDING");
     }
+
+    /* ── Recharge markers: vertical dashed yellow line + "RECHARGE" label ── */
+    const rechargePts = data.filter((d) => d.isRechargePoint);
+    rechargePts.forEach((rPt) => {
+      const rx = xScale(rPt.distance);
+      chartG
+        .append("line")
+        .attr("x1", rx)
+        .attr("x2", rx)
+        .attr("y1", yScale(rPt.mslAltitude))
+        .attr("y2", yScale(rPt.elevation))
+        .attr("stroke", "rgba(250,204,21,0.55)")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-dasharray", "4,3");
+      chartG
+        .append("text")
+        .attr("x", rx + 4)
+        .attr("y", (yScale(rPt.mslAltitude) + yScale(rPt.elevation)) / 2)
+        .attr("fill", "rgba(250,204,21,0.7)")
+        .attr("font-size", "7px")
+        .attr("font-weight", "600")
+        .text("RECHARGE");
+    });
 
     /* Drag */
     const drag = d3
