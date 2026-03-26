@@ -713,8 +713,9 @@ export function RouteDrawingLayer({
           });
         }
 
-        // Waypoint markers — use persisted waypointNumber for label
+        // Waypoint markers — skip terrain path points, show only user-defined waypoints
         route.waypoints.forEach((wp, i) => {
+          if (wp.isTerrainPoint) return;
           const el = createWaypointMarkerEl(
             wp.waypointNumber ?? i + 1,
             route.color,

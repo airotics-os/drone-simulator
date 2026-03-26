@@ -2,7 +2,7 @@
 FastAPI endpoint for the 3D A* drone routing engine.
 
 POST /api/route
-  Body: { start: [lat, lon], end: [lat, lon], safety_altitude?: float, max_altitude?: float }
+  Body: { start: [lat, lon], end: [lat, lon], via_points?: [[lat, lon], ...], safety_altitude?: float, max_altitude?: float }
   Returns: GeoJSON FeatureCollection with a LineString (x=lon, y=lat, z=alt_msl)
 
 GET /health
@@ -51,6 +51,10 @@ DSM_PATH: str = os.environ.get("DSM_PATH", "data/sk_dsm_epsg5179.tif")
 class RouteRequest(BaseModel):
     start: list[float] = Field(..., min_length=2, max_length=2, description="[lat, lon]")
     end: list[float] = Field(..., min_length=2, max_length=2, description="[lat, lon]")
+    via_points: list[list[float]] = Field(
+        default_factory=list,
+        description="Optional intermediate waypoints [[lat, lon], ...] to route through in order",
+    )
     safety_altitude: float = Field(
         DEFAULT_SAFETY_ALTITUDE_M,
         ge=1.0,
@@ -74,6 +78,19 @@ class RouteRequest(BaseModel):
             raise ValueError(f"Longitude {lon} out of range [-180, 180]")
         return v
 
+    @field_validator("via_points")
+    @classmethod
+    def validate_via_points(cls, v: list[list[float]]) -> list[list[float]]:
+        for point in v:
+            if len(point) < 2:
+                raise ValueError("Each via_point must have [lat, lon]")
+            lat, lon = point[0], point[1]
+            if not (-90 <= lat <= 90):
+                raise ValueError(f"Via-point latitude {lat} out of range")
+            if not (-180 <= lon <= 180):
+                raise ValueError(f"Via-point longitude {lon} out of range")
+        return v
+
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 @app.get("/health")
@@ -85,7 +102,10 @@ def health_check() -> dict:
 @app.post("/api/route")
 def compute_route(req: RouteRequest) -> dict:
     """
-    Compute a terrain-aware 3D flight path between two GPS coordinates.
+    Compute a terrain-aware 3D flight path through one or more GPS waypoints.
+
+    If via_points are provided the route is computed as sequential A* segments:
+    start → via[0] → via[1] → … → end, then concatenated into a single LineString.
 
     Returns a GeoJSON FeatureCollection containing a single LineString feature
     with 3D coordinates [longitude, latitude, altitude_msl].
@@ -102,23 +122,35 @@ def compute_route(req: RouteRequest) -> dict:
             ),
         )
 
+    # Build ordered list of [lat, lon] checkpoints: start → vias → end
+    checkpoints = [req.start] + req.via_points + [req.end]
+
+    all_waypoints: list[tuple[float, float, float]] = []
+
     try:
-        waypoints = plan_route(
-            start_lat=req.start[0],
-            start_lon=req.start[1],
-            end_lat=req.end[0],
-            end_lon=req.end[1],
-            dsm_path=dsm_path,
-            safety_altitude=req.safety_altitude,
-            max_altitude=req.max_altitude,
-        )
+        for i in range(len(checkpoints) - 1):
+            seg_start = checkpoints[i]
+            seg_end = checkpoints[i + 1]
+            segment = plan_route(
+                start_lat=seg_start[0],
+                start_lon=seg_start[1],
+                end_lat=seg_end[0],
+                end_lon=seg_end[1],
+                dsm_path=dsm_path,
+                safety_altitude=req.safety_altitude,
+                max_altitude=req.max_altitude,
+            )
+            # Avoid duplicate junction point between segments
+            if all_waypoints and segment:
+                segment = segment[1:]
+            all_waypoints.extend(segment)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Routing error: {exc}") from exc
 
     # Build GeoJSON LineString (x=lon, y=lat, z=alt)
-    coordinates = [[lon, lat, alt] for lat, lon, alt in waypoints]
+    coordinates = [[lon, lat, alt] for lat, lon, alt in all_waypoints]
 
     feature = {
         "type": "Feature",
@@ -132,6 +164,7 @@ def compute_route(req: RouteRequest) -> dict:
             "max_altitude_m": req.max_altitude,
             "start": req.start,
             "end": req.end,
+            "via_points": req.via_points,
         },
     }
 

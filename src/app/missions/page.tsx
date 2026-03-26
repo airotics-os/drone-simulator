@@ -34,6 +34,7 @@ import {
   ArrowUpDown,
   Shuffle,
   Wand2,
+  Loader2,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -429,6 +430,9 @@ export default function MissionsPage() {
   const dragWpRef = useRef<{ routeId: string; fromIdx: number } | null>(null);
   const [dragOverWpIdx, setDragOverWpIdx] = useState<number | null>(null);
   const [aiMenuRouteId, setAiMenuRouteId] = useState<string | null>(null);
+  const [terrainRouteLoadingId, setTerrainRouteLoadingId] = useState<
+    string | null
+  >(null);
 
   // Helper: get the next waypoint number for a route
   const getNextWpNumber = useCallback((route: FlightRoute) => {
@@ -559,6 +563,211 @@ export default function MissionsPage() {
       );
     },
     [reorderWaypoints, updateRoute, addNotification],
+  );
+
+  // ── AI Routing: Terrain-aware route via backend A* engine ──
+  const handleTerrainRoute = useCallback(
+    async (route: FlightRoute) => {
+      if (route.waypoints.length < 2) {
+        addNotification(
+          "Need at least 2 waypoints for terrain routing.",
+          "warning",
+        );
+        return;
+      }
+
+      const first = route.waypoints[0];
+      const last = route.waypoints[route.waypoints.length - 1];
+      const minAlt = Math.min(...route.waypoints.map((wp) => wp.altitude));
+      const safetyAlt = Math.max(minAlt, 5);
+      const viaPoints = route.waypoints
+        .slice(1, -1)
+        .map((wp) => [wp.latitude, wp.longitude]);
+
+      setTerrainRouteLoadingId(route.id);
+      setAiMenuRouteId(null);
+
+      try {
+        const res = await fetch("/api/auto-route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: [first.latitude, first.longitude],
+            end: [last.latitude, last.longitude],
+            via_points: viaPoints,
+            safety_altitude: safetyAlt,
+            max_altitude: 120,
+          }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          addNotification(
+            `Terrain routing failed: ${data?.detail ?? "Backend error"}`,
+            "warning",
+          );
+          return;
+        }
+
+        const coords: [number, number, number][] =
+          data?.features?.[0]?.geometry?.coordinates ?? [];
+
+        if (coords.length < 2) {
+          addNotification(
+            "Backend returned an empty route — check DSM file path.",
+            "warning",
+          );
+          return;
+        }
+
+        const newWaypoints: RouteWaypoint[] = coords.map(
+          ([lon, lat, alt], i) => {
+            if (i === 0)
+              return {
+                ...first,
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+              };
+            if (i === coords.length - 1)
+              return {
+                ...last,
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+              };
+            return {
+              id: crypto.randomUUID(),
+              latitude: lat,
+              longitude: lon,
+              altitude: Math.round(alt),
+              isTerrainPoint: true,
+            };
+          },
+        );
+
+        reorderWaypoints(route.id, newWaypoints);
+        addNotification(
+          `Terrain route generated — ${newWaypoints.length} waypoints, terrain-following altitude applied.`,
+          "warning",
+        );
+      } catch {
+        addNotification(
+          "Could not reach terrain routing backend. Is it running on port 8000?",
+          "warning",
+        );
+      } finally {
+        setTerrainRouteLoadingId(null);
+      }
+    },
+    [reorderWaypoints, addNotification],
+  );
+
+  // ── AI Routing: Terrain route + optimize order combined ──
+  const handleTerrainAndOptimize = useCallback(
+    async (route: FlightRoute) => {
+      if (route.waypoints.length < 2) {
+        addNotification(
+          "Need at least 2 waypoints for terrain routing.",
+          "warning",
+        );
+        return;
+      }
+
+      const first = route.waypoints[0];
+      const last = route.waypoints[route.waypoints.length - 1];
+      const safetyAlt = Math.max(
+        Math.min(...route.waypoints.map((wp) => wp.altitude)),
+        5,
+      );
+      const viaPoints = route.waypoints
+        .slice(1, -1)
+        .map((wp) => [wp.latitude, wp.longitude]);
+
+      setTerrainRouteLoadingId(route.id);
+
+      try {
+        const res = await fetch("/api/auto-route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: [first.latitude, first.longitude],
+            end: [last.latitude, last.longitude],
+            via_points: viaPoints,
+            safety_altitude: safetyAlt,
+            max_altitude: 120,
+          }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          addNotification(
+            `Terrain routing failed: ${data?.detail ?? "Backend error"}`,
+            "warning",
+          );
+          return;
+        }
+
+        const coords: [number, number, number][] =
+          data?.features?.[0]?.geometry?.coordinates ?? [];
+
+        if (coords.length < 2) {
+          addNotification(
+            "Backend returned an empty route — check DSM file path.",
+            "warning",
+          );
+          return;
+        }
+
+        const terrainWaypoints: RouteWaypoint[] = coords.map(
+          ([lon, lat, alt], i) => {
+            if (i === 0)
+              return {
+                ...first,
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+              };
+            if (i === coords.length - 1)
+              return {
+                ...last,
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+              };
+            return {
+              id: crypto.randomUUID(),
+              latitude: lat,
+              longitude: lon,
+              altitude: Math.round(alt),
+              isTerrainPoint: true,
+            };
+          },
+        );
+
+        // Optimize order on terrain waypoints if enough points
+        const finalWaypoints =
+          terrainWaypoints.length >= 4
+            ? optimizeWaypointOrder(terrainWaypoints)
+            : terrainWaypoints;
+
+        reorderWaypoints(route.id, finalWaypoints);
+        addNotification(
+          `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied.`,
+          "warning",
+        );
+      } catch {
+        addNotification(
+          "Could not reach terrain routing backend. Is it running on port 8000?",
+          "warning",
+        );
+      } finally {
+        setTerrainRouteLoadingId(null);
+      }
+    },
+    [reorderWaypoints, addNotification],
   );
 
   // Track selected tool during route edit mode
@@ -2447,6 +2656,7 @@ export default function MissionsPage() {
                               if (isRouteSelected) {
                                 setSelectedRouteId(null);
                                 setRouteEditMode(false);
+                                setAiMenuRouteId(null);
                               } else {
                                 setSelectedRouteId(route.id);
                                 setRouteEditMode(false);
@@ -2545,9 +2755,10 @@ export default function MissionsPage() {
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* AI tools toggle */}
-                              {(route.hasCollision ||
-                                (route.waypoints.length >= 3 &&
+                              {/* AI tools toggle — only when card is open */}
+                              {isRouteSelected &&
+                                (route.hasCollision ||
+                                (route.waypoints.length >= 2 &&
                                   route.shapeType !== "circle" &&
                                   route.shapeType !== "polygon")) && (
                                 <button
@@ -2624,18 +2835,26 @@ export default function MissionsPage() {
                               <span className="text-[10px] text-muted-foreground/40 mr-1">
                                 AI
                               </span>
-                              {route.waypoints.length >= 3 &&
+                              {route.waypoints.length >= 2 &&
                                 route.shapeType !== "circle" &&
                                 route.shapeType !== "polygon" && (
                                   <button
-                                    onClick={() => {
-                                      setAiMenuRouteId(null);
-                                      handleOptimizeRoute(route);
-                                    }}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition-colors"
+                                    onClick={() =>
+                                      handleTerrainAndOptimize(route)
+                                    }
+                                    disabled={
+                                      terrainRouteLoadingId === route.id
+                                    }
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
-                                    <Shuffle className="w-3 h-3" />
-                                    Optimize order
+                                    {terrainRouteLoadingId === route.id ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Mountain className="w-3 h-3" />
+                                    )}
+                                    {terrainRouteLoadingId === route.id
+                                      ? "Optimizing…"
+                                      : "Optimize Route"}
                                   </button>
                                 )}
                               {route.hasCollision && (

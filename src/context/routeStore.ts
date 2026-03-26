@@ -22,6 +22,8 @@ export interface RouteWaypoint {
   waypointAction?: "Takeoff" | "Recharge" | "Landed";
   /** Stable display number assigned at creation, persists across reorder */
   waypointNumber?: number;
+  /** True for auto-generated terrain path points — shown as line only, no pin marker */
+  isTerrainPoint?: boolean;
 }
 
 export type RouteShapeType = "point" | "line" | "circle" | "polygon" | "curve";
