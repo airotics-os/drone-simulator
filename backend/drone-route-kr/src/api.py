@@ -1,0 +1,138 @@
+"""
+FastAPI endpoint for the 3D A* drone routing engine.
+
+POST /api/route
+  Body: { start: [lat, lon], end: [lat, lon], safety_altitude?: float, max_altitude?: float }
+  Returns: GeoJSON FeatureCollection with a LineString (x=lon, y=lat, z=alt_msl)
+
+GET /health
+  Returns: { status: "ok", dsm_loaded: bool }
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, field_validator
+
+from src.router import (
+    DEFAULT_MAX_ALTITUDE_M,
+    DEFAULT_SAFETY_ALTITUDE_M,
+    plan_route,
+)
+
+# ── App setup ──────────────────────────────────────────────────────────────────
+app = FastAPI(
+    title="Drone Route KR",
+    description="3D A* terrain-aware drone routing for South Korea DSM data",
+    version="1.0.0",
+)
+
+# Allow the Next.js dev server (port 3000) and any localhost origin
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# DSM path from environment (set in root .env or as env var)
+DSM_PATH: str = os.environ.get("DSM_PATH", "data/sk_dsm_epsg5179.tif")
+
+
+# ── Request / Response schemas ─────────────────────────────────────────────────
+class RouteRequest(BaseModel):
+    start: list[float] = Field(..., min_length=2, max_length=2, description="[lat, lon]")
+    end: list[float] = Field(..., min_length=2, max_length=2, description="[lat, lon]")
+    safety_altitude: float = Field(
+        DEFAULT_SAFETY_ALTITUDE_M,
+        ge=1.0,
+        le=50.0,
+        description="Minimum clearance above surface in metres (default 5)",
+    )
+    max_altitude: float = Field(
+        DEFAULT_MAX_ALTITUDE_M,
+        ge=10.0,
+        le=300.0,
+        description="Maximum flight altitude in metres (default 120, ROK legal limit)",
+    )
+
+    @field_validator("start", "end")
+    @classmethod
+    def validate_latlon(cls, v: list[float]) -> list[float]:
+        lat, lon = v
+        if not (-90 <= lat <= 90):
+            raise ValueError(f"Latitude {lat} out of range [-90, 90]")
+        if not (-180 <= lon <= 180):
+            raise ValueError(f"Longitude {lon} out of range [-180, 180]")
+        return v
+
+
+# ── Endpoints ──────────────────────────────────────────────────────────────────
+@app.get("/health")
+def health_check() -> dict:
+    dsm_exists = Path(DSM_PATH).exists()
+    return {"status": "ok", "dsm_loaded": dsm_exists, "dsm_path": DSM_PATH}
+
+
+@app.post("/api/route")
+def compute_route(req: RouteRequest) -> dict:
+    """
+    Compute a terrain-aware 3D flight path between two GPS coordinates.
+
+    Returns a GeoJSON FeatureCollection containing a single LineString feature
+    with 3D coordinates [longitude, latitude, altitude_msl].
+    """
+    dsm_path = DSM_PATH
+
+    if not Path(dsm_path).exists():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"DSM file not found at '{dsm_path}'. "
+                "Place your South Korea GeoTIFF in the data/ directory and set "
+                "DSM_PATH in your .env file."
+            ),
+        )
+
+    try:
+        waypoints = plan_route(
+            start_lat=req.start[0],
+            start_lon=req.start[1],
+            end_lat=req.end[0],
+            end_lon=req.end[1],
+            dsm_path=dsm_path,
+            safety_altitude=req.safety_altitude,
+            max_altitude=req.max_altitude,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Routing error: {exc}") from exc
+
+    # Build GeoJSON LineString (x=lon, y=lat, z=alt)
+    coordinates = [[lon, lat, alt] for lat, lon, alt in waypoints]
+
+    feature = {
+        "type": "Feature",
+        "geometry": {
+            "type": "LineString",
+            "coordinates": coordinates,
+        },
+        "properties": {
+            "waypoint_count": len(coordinates),
+            "safety_altitude_m": req.safety_altitude,
+            "max_altitude_m": req.max_altitude,
+            "start": req.start,
+            "end": req.end,
+        },
+    }
+
+    return {"type": "FeatureCollection", "features": [feature]}

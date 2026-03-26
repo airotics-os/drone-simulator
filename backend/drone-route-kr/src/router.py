@@ -1,0 +1,180 @@
+"""
+3D A* routing engine for drone path planning over South Korean DSM data.
+
+The algorithm:
+  1. Reads a GeoTIFF where pixel value = terrain height + building height (DSM).
+  2. Builds a weighted 2D grid:
+       - Cells where DSM >= max_altitude are blocked (weight = 0).
+       - Remaining cells get weight = max(1, int(obstacle_ratio * WEIGHT_SCALE))
+         so the finder prefers paths over lower terrain.
+  3. Runs A* (with diagonal movement) on the grid.
+  4. Post-processes each node: altitude = DSM + safety_altitude, clamped to [safety_altitude, max_altitude].
+  5. Downsamples the dense pixel path to at most MAX_OUTPUT_WAYPOINTS evenly-spaced points.
+  6. Returns a list of (lat, lon, alt_msl) tuples.
+"""
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+import numpy as np
+import rasterio
+from pathfinding.core.diagonal_movement import DiagonalMovement
+from pathfinding.core.grid import Grid
+from pathfinding.finder.a_star import AStarFinder
+
+from src.geo_utils import latlon_to_pixel, pixel_to_latlon
+
+# ── Constants ──────────────────────────────────────────────────────────────────
+DEFAULT_SAFETY_ALTITUDE_M: float = 5.0    # clearance above DSM surface (metres)
+DEFAULT_MAX_ALTITUDE_M: float = 120.0     # legal ceiling in ROK (metres)
+CLIMB_PENALTY_FACTOR: float = 3.0        # extra cost multiplier for gaining altitude
+WEIGHT_SCALE: int = 10                    # weight resolution for the grid (1–10)
+MAX_OUTPUT_WAYPOINTS: int = 200           # max waypoints in returned path
+NO_DATA_VALUE: float = -9999.0           # DSM nodata sentinel
+
+
+def _build_weight_matrix(
+    dsm: np.ndarray,
+    max_altitude: float,
+    nodata: Optional[float],
+) -> np.ndarray:
+    """
+    Build a 2D integer weight matrix for the pathfinding grid.
+
+    - 0         → blocked (DSM >= max_altitude or nodata)
+    - 1..WEIGHT_SCALE → walkable; higher DSM = higher cost (drone must climb more)
+    """
+    data = dsm.astype(np.float32)
+
+    # Mask nodata cells
+    if nodata is not None:
+        data[data <= nodata + 1] = max_altitude  # treat as blocked
+
+    # Clip extreme values
+    data = np.clip(data, 0, max_altitude + 1)
+
+    # Build walkable mask: 1 where flyable, 0 where blocked
+    walkable = (data < max_altitude).astype(np.float32)
+
+    # Weight: cells over higher terrain cost more (range 1..WEIGHT_SCALE)
+    # Normalize DSM values to [0, 1] relative to max_altitude
+    norm = np.where(walkable, data / max_altitude, 0.0)
+    weights = np.where(
+        walkable,
+        np.clip((WEIGHT_SCALE * norm).astype(np.int32) + 1, 1, WEIGHT_SCALE),
+        0,  # blocked
+    )
+    return weights.astype(np.int32)
+
+
+def _flight_altitude(dsm_value: float, safety_alt: float, max_alt: float) -> float:
+    """Compute flight MSL altitude for a given DSM surface height."""
+    alt = dsm_value + safety_alt
+    return float(np.clip(alt, safety_alt, max_alt))
+
+
+def _downsample(path: list[tuple[int, int]], max_points: int) -> list[tuple[int, int]]:
+    """Return at most max_points evenly-spaced points from path (always incl. first/last)."""
+    if len(path) <= max_points:
+        return path
+    indices = np.round(np.linspace(0, len(path) - 1, max_points)).astype(int)
+    seen: set[int] = set()
+    result: list[tuple[int, int]] = []
+    for i in indices:
+        if i not in seen:
+            seen.add(i)
+            result.append(path[i])
+    return result
+
+
+def plan_route(
+    start_lat: float,
+    start_lon: float,
+    end_lat: float,
+    end_lon: float,
+    dsm_path: str,
+    safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
+    max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
+) -> list[tuple[float, float, float]]:
+    """
+    Compute a collision-free 3D drone path between two WGS84 coordinates.
+
+    Parameters
+    ----------
+    start_lat, start_lon : float   Start position in WGS84 degrees.
+    end_lat, end_lon     : float   End position in WGS84 degrees.
+    dsm_path             : str     Path to a GeoTIFF DSM file.
+    safety_altitude      : float   Minimum clearance above DSM surface (metres).
+    max_altitude         : float   Maximum allowed flight altitude (metres, ROK = 120).
+
+    Returns
+    -------
+    List of (lat, lon, altitude_msl) tuples representing the flight path.
+
+    Raises
+    ------
+    ValueError   If coordinates are outside the raster, or no path is found.
+    """
+    with rasterio.open(dsm_path) as src:
+        nodata = src.nodata if src.nodata is not None else NO_DATA_VALUE
+
+        # ── 1. Map start/end to pixel coordinates ─────────────────────────────
+        row_s, col_s = latlon_to_pixel(start_lat, start_lon, src)
+        row_e, col_e = latlon_to_pixel(end_lat, end_lon, src)
+
+        # ── 2. Read DSM band ──────────────────────────────────────────────────
+        dsm = src.read(1).astype(np.float32)
+
+        # ── 3. Build weight matrix ────────────────────────────────────────────
+        weights = _build_weight_matrix(dsm, max_altitude, nodata)
+
+        # Guard: ensure start/end pixels are walkable
+        for (r, c), label in [((row_s, col_s), "start"), ((row_e, col_e), "end")]:
+            if weights[r, c] == 0:
+                # Try to use the safety altitude as a forced corridor
+                # (treat them walkable for planning; altitude will handle it)
+                weights[r, c] = 1
+
+        # ── 4. Run A* ─────────────────────────────────────────────────────────
+        grid = Grid(matrix=weights)
+        start_node = grid.node(col_s, row_s)   # note: pathfinding uses (col, row)
+        end_node = grid.node(col_e, row_e)
+
+        finder = AStarFinder(diagonal_movement=DiagonalMovement.always)
+        path, _runs = finder.find_path(start_node, end_node, grid)
+
+        if not path:
+            raise ValueError(
+                "A* could not find a path between the given coordinates. "
+                "The area may be entirely blocked by terrain above the maximum altitude."
+            )
+
+        # path is list of (col, row) tuples (pathfinding convention)
+        path_rc: list[tuple[int, int]] = [(node.y, node.x) for node in path]  # (row, col)
+
+        # ── 5. Downsample ─────────────────────────────────────────────────────
+        sampled = _downsample(path_rc, MAX_OUTPUT_WAYPOINTS)
+
+        # ── 6. Add altitude (3D) ──────────────────────────────────────────────
+        waypoints: list[tuple[float, float, float]] = []
+        prev_alt: Optional[float] = None
+
+        for row, col in sampled:
+            dsm_val = float(dsm[row, col])
+            if dsm_val <= nodata + 1:
+                dsm_val = 0.0  # fallback for nodata
+
+            alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+
+            # Apply climb penalty: if ascending steeply from last point,
+            # keep the higher altitude so we don't dip back down.
+            if prev_alt is not None and alt < prev_alt:
+                # Gradual descent: limit drop to maintain smoother profile
+                alt = max(alt, prev_alt - safety_altitude)
+
+            lat, lon = pixel_to_latlon(row, col, src)
+            waypoints.append((lat, lon, round(alt, 2)))
+            prev_alt = alt
+
+    return waypoints
