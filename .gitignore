@@ -51,3 +51,6 @@ yarn.lock
 .claude/*
 
 venv
+
+# data folders
+**/data/
