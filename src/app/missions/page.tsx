@@ -265,6 +265,37 @@ function pointToSegmentDist(
   return Math.hypot(px - projX, py - projY);
 }
 
+// Re-insert original user via-waypoints into a terrain path by nearest match.
+// For each original via-point, finds the closest terrain point (excluding first/last)
+// and replaces it with the original user waypoint (keeping terrain altitude).
+function restoreViaWaypoints(
+  terrainWps: RouteWaypoint[],
+  viaUserWps: RouteWaypoint[],
+): RouteWaypoint[] {
+  if (viaUserWps.length === 0) return terrainWps;
+  const result = [...terrainWps];
+  const used = new Set<number>([0, result.length - 1]);
+  for (const viaWp of viaUserWps) {
+    let minDist = Infinity;
+    let minIdx = -1;
+    for (let i = 1; i < result.length - 1; i++) {
+      if (used.has(i)) continue;
+      const d = Math.hypot(
+        result[i].latitude - viaWp.latitude,
+        result[i].longitude - viaWp.longitude,
+      );
+      if (d < minDist) { minDist = d; minIdx = i; }
+    }
+    if (minIdx !== -1) {
+      used.add(minIdx);
+      const { isTerrainPoint: _t, ...rest } = viaWp;
+      void _t;
+      result[minIdx] = { ...rest, altitude: result[minIdx].altitude };
+    }
+  }
+  return result;
+}
+
 const getStatusColor = (status: string) => {
   switch (status) {
     case "flying":
@@ -576,13 +607,13 @@ export default function MissionsPage() {
         return;
       }
 
-      const first = route.waypoints[0];
-      const last = route.waypoints[route.waypoints.length - 1];
-      const minAlt = Math.min(...route.waypoints.map((wp) => wp.altitude));
+      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const first = userWps[0];
+      const last = userWps[userWps.length - 1];
+      const viaUserWps = userWps.slice(1, -1);
+      const minAlt = Math.min(...userWps.map((wp) => wp.altitude));
       const safetyAlt = Math.max(minAlt, 5);
-      const viaPoints = route.waypoints
-        .slice(1, -1)
-        .map((wp) => [wp.latitude, wp.longitude]);
+      const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
       setTerrainRouteLoadingId(route.id);
       setAiMenuRouteId(null);
@@ -647,9 +678,10 @@ export default function MissionsPage() {
           },
         );
 
-        reorderWaypoints(route.id, newWaypoints);
+        const finalWps = restoreViaWaypoints(newWaypoints, viaUserWps);
+        reorderWaypoints(route.id, finalWps);
         addNotification(
-          `Terrain route generated — ${newWaypoints.length} waypoints, terrain-following altitude applied.`,
+          `Terrain route generated — ${finalWps.length} waypoints, terrain-following altitude applied.`,
           "warning",
         );
       } catch {
@@ -675,15 +707,15 @@ export default function MissionsPage() {
         return;
       }
 
-      const first = route.waypoints[0];
-      const last = route.waypoints[route.waypoints.length - 1];
+      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const first = userWps[0];
+      const last = userWps[userWps.length - 1];
+      const viaUserWps = userWps.slice(1, -1);
       const safetyAlt = Math.max(
-        Math.min(...route.waypoints.map((wp) => wp.altitude)),
+        Math.min(...userWps.map((wp) => wp.altitude)),
         5,
       );
-      const viaPoints = route.waypoints
-        .slice(1, -1)
-        .map((wp) => [wp.latitude, wp.longitude]);
+      const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
       setTerrainRouteLoadingId(route.id);
 
@@ -747,11 +779,12 @@ export default function MissionsPage() {
           },
         );
 
-        // Optimize order on terrain waypoints if enough points
+        // Re-insert original user via-waypoints, then optimize order
+        const restoredWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
         const finalWaypoints =
-          terrainWaypoints.length >= 4
-            ? optimizeWaypointOrder(terrainWaypoints)
-            : terrainWaypoints;
+          restoredWaypoints.length >= 4
+            ? optimizeWaypointOrder(restoredWaypoints)
+            : restoredWaypoints;
 
         reorderWaypoints(route.id, finalWaypoints);
         addNotification(
@@ -2702,8 +2735,8 @@ export default function MissionsPage() {
                                     color: route.color,
                                   }}
                                 >
-                                  {route.waypoints.length} wp
-                                  {route.waypoints.length !== 1 ? "s" : ""}
+                                  {route.waypoints.filter(w => !w.isTerrainPoint).length} wp
+                                  {route.waypoints.filter(w => !w.isTerrainPoint).length !== 1 ? "s" : ""}
                                 </span>
                                 {route.shapeType &&
                                   route.shapeType !== "line" && (
@@ -2873,11 +2906,11 @@ export default function MissionsPage() {
                           )}
 
                           {/* ── CHILDREN: Nested Waypoint Cards ── */}
-                          {isRouteSelected && route.waypoints.length > 0 && (
+                          {isRouteSelected && route.waypoints.filter(w => !w.isTerrainPoint).length > 0 && (
                             <div className="border-t border-white/[0.04] bg-black/[0.06]">
                               <div className="relative pl-5 pr-2.5 pt-2.5 pb-2">
                                 {/* Vertical trunk line */}
-                                {route.waypoints.length > 1 && (
+                                {route.waypoints.filter(w => !w.isTerrainPoint).length > 1 && (
                                   <div
                                     className="absolute left-[26px] top-3 bottom-5 w-[2px] rounded-full"
                                     style={{
@@ -2887,7 +2920,7 @@ export default function MissionsPage() {
                                 )}
 
                                 <div className="space-y-1.5">
-                                  {route.waypoints.map((wp, idx) => (
+                                  {route.waypoints.filter(w => !w.isTerrainPoint).map((wp, idx) => (
                                     <div
                                       key={wp.id}
                                       className={`relative flex flex-col transition-all duration-150 ${dragOverWpIdx === idx && dragWpRef.current?.routeId === route.id ? "border-t-2 border-primary/60" : "border-t-2 border-transparent"}`}
