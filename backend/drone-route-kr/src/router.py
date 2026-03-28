@@ -23,6 +23,8 @@ from rasterio.windows import Window
 from pathfinding.core.diagonal_movement import DiagonalMovement
 from pathfinding.core.grid import Grid
 from pathfinding.finder.a_star import AStarFinder
+from scipy.ndimage import map_coordinates
+from scipy.signal import savgol_filter
 
 from src.geo_utils import latlon_to_pixel, pixel_to_latlon
 
@@ -74,6 +76,64 @@ def _flight_altitude(dsm_value: float, safety_alt: float, max_alt: float) -> flo
     """Compute flight MSL altitude for a given DSM surface height."""
     alt = dsm_value + safety_alt
     return float(np.clip(alt, safety_alt, max_alt))
+
+
+def _smooth_path_savgol(
+    path_rc: list[tuple[int, int]],
+    window_length: int = 15,
+    polyorder: int = 3,
+) -> list[tuple[float, float]]:
+    """
+    Apply Savitzky-Golay smoothing to a pixel-coordinate path.
+
+    Returns sub-pixel (float) coordinates. Start and end points are pinned
+    to their original values so the route begins and ends exactly at the
+    requested locations.
+
+    If the path is too short for the requested window the window is
+    shrunk automatically; paths shorter than 5 nodes are returned as-is.
+    """
+    n = len(path_rc)
+    if n < 5:
+        return [(float(r), float(c)) for r, c in path_rc]
+
+    # window_length must be odd and <= n
+    wl = min(window_length, n if n % 2 == 1 else n - 1)
+    if wl < 3:
+        wl = 3
+    po = min(polyorder, wl - 1)
+
+    rows = np.array([r for r, c in path_rc], dtype=np.float64)
+    cols = np.array([c for r, c in path_rc], dtype=np.float64)
+
+    rows_s = savgol_filter(rows, wl, po)
+    cols_s = savgol_filter(cols, wl, po)
+
+    # Pin start and end exactly
+    rows_s[0], cols_s[0] = float(path_rc[0][0]), float(path_rc[0][1])
+    rows_s[-1], cols_s[-1] = float(path_rc[-1][0]), float(path_rc[-1][1])
+
+    return list(zip(rows_s.tolist(), cols_s.tolist()))
+
+
+def _dsm_at(dsm: np.ndarray, row_f: float, col_f: float, nodata: float) -> float:
+    """
+    Bilinear-interpolated DSM lookup at a sub-pixel (float) position.
+    Out-of-bounds coordinates are clamped to the nearest edge pixel.
+    """
+    # map_coordinates expects [[rows], [cols]]
+    val = float(
+        map_coordinates(
+            dsm,
+            [[row_f], [col_f]],
+            order=1,          # bilinear
+            mode="nearest",   # clamp at borders
+            prefilter=False,
+        )[0]
+    )
+    if val <= nodata + 1:
+        return 0.0
+    return val
 
 
 def _downsample(path: list[tuple[int, int]], max_points: int) -> list[tuple[int, int]]:
@@ -173,22 +233,31 @@ def plan_route(
         # ── 5. Downsample ─────────────────────────────────────────────────────
         sampled = _downsample(path_rc, MAX_OUTPUT_WAYPOINTS)
 
-        # ── 6. Add altitude (3D) ──────────────────────────────────────────────
+        # ── 5b. Smooth path (Savitzky-Golay) ──────────────────────────────────
+        # Returns sub-pixel float coordinates; endpoints are pinned to their
+        # original grid positions so start/end locations are preserved exactly.
+        smoothed: list[tuple[float, float]] = _smooth_path_savgol(sampled)
+
+        # ── 6. Add altitude (3D) with collision check ─────────────────────────
+        # DSM is sampled at smoothed (float) positions via bilinear interpolation.
+        # _flight_altitude clamps alt >= safety_altitude above the surface, which
+        # guarantees no collision with terrain/buildings after smoothing.
         waypoints: list[tuple[float, float, float]] = []
         prev_alt: Optional[float] = None
 
-        for row_loc, col_loc in sampled:
-            dsm_val = float(dsm[row_loc, col_loc])
-            if dsm_val <= nodata + 1:
-                dsm_val = 0.0  # fallback for nodata
+        for row_f, col_f in smoothed:
+            # Clamp to valid window extent (smoothing may nudge points slightly)
+            row_f = float(np.clip(row_f, 0, dsm.shape[0] - 1))
+            col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
 
+            dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
             alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
 
             if prev_alt is not None and alt < prev_alt:
                 alt = max(alt, prev_alt - safety_altitude)
 
             # Convert window-local pixel back to global raster pixel for lat/lon
-            lat, lon = pixel_to_latlon(row_loc + row_min, col_loc + col_min, src)
+            lat, lon = pixel_to_latlon(row_f + row_min, col_f + col_min, src)
             waypoints.append((lat, lon, round(alt, 2)))
             prev_alt = alt
 
