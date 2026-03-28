@@ -52,5 +52,15 @@ yarn.lock
 
 venv
 
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+dist/
+build/
+*.so
+
 # data folders
 **/data/
