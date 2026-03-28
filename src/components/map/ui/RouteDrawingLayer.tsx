@@ -713,18 +713,28 @@ export function RouteDrawingLayer({
           });
         }
 
-        // Waypoint markers — skip terrain path points, show only user-defined waypoints
+        // Build user-only waypoint list with their original full-array indices
+        const userWpFullIndices: number[] = [];
+        const userWaypoints: typeof route.waypoints = [];
         route.waypoints.forEach((wp, i) => {
-          if (wp.isTerrainPoint) return;
+          if (!wp.isTerrainPoint) {
+            userWpFullIndices.push(i);
+            userWaypoints.push(wp);
+          }
+        });
+
+        // Waypoint markers — skip terrain path points, show only user-defined waypoints
+        userWaypoints.forEach((wp, uIdx) => {
+          const fullIdx = userWpFullIndices[uIdx];
           const el = createWaypointMarkerEl(
-            wp.waypointNumber ?? i + 1,
+            wp.waypointNumber ?? fullIdx + 1,
             route.color,
             isSelected,
           );
           if (isEditable) {
             el.style.cursor = "grab";
             addDeleteButton(el, () => {
-              onWaypointDelete?.(i);
+              onWaypointDelete?.(fullIdx);
             });
           }
 
@@ -742,8 +752,8 @@ export function RouteDrawingLayer({
             });
             marker.on("drag", () => {
               const lngLat = marker.getLngLat();
-              const coords: [number, number][] = route.waypoints.map((w, j) =>
-                j === i ? [lngLat.lng, lngLat.lat] : [w.longitude, w.latitude],
+              const coords: [number, number][] = userWaypoints.map((w, j) =>
+                j === uIdx ? [lngLat.lng, lngLat.lat] : [w.longitude, w.latitude],
               );
               updateDragPreview(
                 map,
@@ -758,7 +768,7 @@ export function RouteDrawingLayer({
             marker.on("dragend", () => {
               el.style.cursor = "grab";
               const lngLat = marker.getLngLat();
-              onWaypointMove?.(i, lngLat.lat, lngLat.lng);
+              onWaypointMove?.(fullIdx, lngLat.lat, lngLat.lng);
 
               // Suppress click
               const suppress = (ce: Event) => {
@@ -781,11 +791,16 @@ export function RouteDrawingLayer({
           markers.push(marker);
         });
 
-        // Midpoint insertion markers (only when editing)
+        // Midpoint insertion markers (only when editing, only between user waypoints)
         if (isEditable) {
+          const userOnInsert = onWaypointInsert
+            ? (userSegIdx: number, lat: number, lng: number) => {
+                onWaypointInsert(userWpFullIndices[userSegIdx], lat, lng);
+              }
+            : undefined;
           addMidpointMarkers(
             map,
-            route.waypoints,
+            userWaypoints,
             shape,
             route.color,
             lineSourceId,
@@ -793,7 +808,7 @@ export function RouteDrawingLayer({
               ? fillSourceId
               : undefined,
             markers,
-            onWaypointInsert,
+            userOnInsert,
           );
         }
       });
