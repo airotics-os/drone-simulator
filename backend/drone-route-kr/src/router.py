@@ -19,6 +19,7 @@ from typing import Optional
 
 import numpy as np
 import rasterio
+from rasterio.windows import Window
 from pathfinding.core.diagonal_movement import DiagonalMovement
 from pathfinding.core.grid import Grid
 from pathfinding.finder.a_star import AStarFinder
@@ -32,6 +33,7 @@ CLIMB_PENALTY_FACTOR: float = 3.0        # extra cost multiplier for gaining alt
 WEIGHT_SCALE: int = 10                    # weight resolution for the grid (1–10)
 MAX_OUTPUT_WAYPOINTS: int = 200           # max waypoints in returned path
 NO_DATA_VALUE: float = -9999.0           # DSM nodata sentinel
+DSM_BUFFER_PX: int = 500                  # pixel padding around route bounding box
 
 
 def _build_weight_matrix(
@@ -123,23 +125,38 @@ def plan_route(
         row_s, col_s = latlon_to_pixel(start_lat, start_lon, src)
         row_e, col_e = latlon_to_pixel(end_lat, end_lon, src)
 
-        # ── 2. Read DSM band ──────────────────────────────────────────────────
-        dsm = src.read(1).astype(np.float32)
+        # ── 2. Crop DSM to a window around the route ──────────────────────────
+        row_min = max(0, min(row_s, row_e) - DSM_BUFFER_PX)
+        row_max = min(src.height - 1, max(row_s, row_e) + DSM_BUFFER_PX)
+        col_min = max(0, min(col_s, col_e) - DSM_BUFFER_PX)
+        col_max = min(src.width - 1, max(col_s, col_e) + DSM_BUFFER_PX)
+
+        window = Window(
+            col_off=col_min,
+            row_off=row_min,
+            width=col_max - col_min + 1,
+            height=row_max - row_min + 1,
+        )
+        dsm = src.read(1, window=window).astype(np.float32)
+
+        # Localise pixel coordinates to the window origin
+        row_s_loc = row_s - row_min
+        col_s_loc = col_s - col_min
+        row_e_loc = row_e - row_min
+        col_e_loc = col_e - col_min
 
         # ── 3. Build weight matrix ────────────────────────────────────────────
         weights = _build_weight_matrix(dsm, max_altitude, nodata)
 
         # Guard: ensure start/end pixels are walkable
-        for (r, c), label in [((row_s, col_s), "start"), ((row_e, col_e), "end")]:
+        for (r, c) in [(row_s_loc, col_s_loc), (row_e_loc, col_e_loc)]:
             if weights[r, c] == 0:
-                # Try to use the safety altitude as a forced corridor
-                # (treat them walkable for planning; altitude will handle it)
                 weights[r, c] = 1
 
         # ── 4. Run A* ─────────────────────────────────────────────────────────
         grid = Grid(matrix=weights)
-        start_node = grid.node(col_s, row_s)   # note: pathfinding uses (col, row)
-        end_node = grid.node(col_e, row_e)
+        start_node = grid.node(col_s_loc, row_s_loc)   # pathfinding uses (col, row)
+        end_node = grid.node(col_e_loc, row_e_loc)
 
         finder = AStarFinder(diagonal_movement=DiagonalMovement.always)
         path, _runs = finder.find_path(start_node, end_node, grid)
@@ -150,8 +167,8 @@ def plan_route(
                 "The area may be entirely blocked by terrain above the maximum altitude."
             )
 
-        # path is list of (col, row) tuples (pathfinding convention)
-        path_rc: list[tuple[int, int]] = [(node.y, node.x) for node in path]  # (row, col)
+        # path is list of nodes; convert to (row, col) relative to the window
+        path_rc: list[tuple[int, int]] = [(node.y, node.x) for node in path]
 
         # ── 5. Downsample ─────────────────────────────────────────────────────
         sampled = _downsample(path_rc, MAX_OUTPUT_WAYPOINTS)
@@ -160,20 +177,18 @@ def plan_route(
         waypoints: list[tuple[float, float, float]] = []
         prev_alt: Optional[float] = None
 
-        for row, col in sampled:
-            dsm_val = float(dsm[row, col])
+        for row_loc, col_loc in sampled:
+            dsm_val = float(dsm[row_loc, col_loc])
             if dsm_val <= nodata + 1:
                 dsm_val = 0.0  # fallback for nodata
 
             alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
 
-            # Apply climb penalty: if ascending steeply from last point,
-            # keep the higher altitude so we don't dip back down.
             if prev_alt is not None and alt < prev_alt:
-                # Gradual descent: limit drop to maintain smoother profile
                 alt = max(alt, prev_alt - safety_altitude)
 
-            lat, lon = pixel_to_latlon(row, col, src)
+            # Convert window-local pixel back to global raster pixel for lat/lon
+            lat, lon = pixel_to_latlon(row_loc + row_min, col_loc + col_min, src)
             waypoints.append((lat, lon, round(alt, 2)))
             prev_alt = alt
 
