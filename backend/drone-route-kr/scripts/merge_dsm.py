@@ -1,10 +1,23 @@
 """
 merge_dsm.py -- Build sk_dsm_epsg5179.tif from south_korea_dsm_data
 
+Local folder layout expected
+----------------------------
+data/south_korea_dsm_data/
+    dsm_tiles/          20 Copernicus GLO-30 tiles (30 m resolution, WGS84)
+                        Naming: COP30_N{34-37}_E{125-129}.tif
+                        Coverage: lat 34-38 N, lon 125-130 E (South Korea)
+    buildings/          Building footprint GeoJSONs
+                        Grid-named  : N34_E125.geojson … N37_E129.geojson
+                        City-named  : busan.geojson, daegu_ulsan.geojson,
+                                      daejeon.geojson, gwangju.geojson,
+                                      seoul_east_suwon.geojson,
+                                      seoul_west_incheon.geojson
+
 Steps
 -----
-1. Locate DSM tiles (from extracted folder or inside zip).
-2. Merge all 6 Copernicus GLO-30 tiles into a single WGS84 raster.
+1. Locate DSM tiles (from local dsm_tiles/ folder or inside a zip).
+2. Merge all 20 Copernicus GLO-30 tiles into a single WGS84 raster.
 3. Rasterize building footprints onto the merged grid, adding estimated
    building heights (class-based, since the GeoJSON has no height field).
 4. Reproject to EPSG:5179 (Korean TM) -- required by the routing backend.
@@ -12,7 +25,7 @@ Steps
 
 Usage
 -----
-    # Default (reads from extracted south_korea_dsm_data/ folder)
+    # Default (reads from local south_korea_dsm_data/ folder)
     python scripts/merge_dsm.py
 
     # Read directly from zip
@@ -101,9 +114,18 @@ def _height_for_feature(props: dict, default: float) -> float:
 # ── Tile discovery ─────────────────────────────────────────────────────────────
 
 def _tile_paths_from_dir(dsm_dir: Path) -> list[Path]:
-    tiles = sorted((dsm_dir / "dsm_tiles").glob("*.tif"))
+    tile_dir = dsm_dir / "dsm_tiles"
+    if not tile_dir.is_dir():
+        raise FileNotFoundError(
+            f"dsm_tiles/ folder not found: {tile_dir}\n"
+            "  Expected: data/south_korea_dsm_data/dsm_tiles/COP30_N##_E###.tif"
+        )
+    tiles = sorted(tile_dir.glob("*.tif"))
     if not tiles:
-        raise FileNotFoundError(f"No .tif tiles found in {dsm_dir / 'dsm_tiles'}")
+        raise FileNotFoundError(f"No .tif tiles found in {tile_dir}")
+    print(f"  Found {len(tiles)} tile(s) in {tile_dir}:")
+    for t in tiles:
+        print(f"    {t.name}")
     return tiles
 
 
@@ -123,7 +145,19 @@ def _extract_tiles_from_zip(zip_path: Path, tmp_dir: str) -> list[Path]:
 
 
 def _building_geojsons_from_dir(dsm_dir: Path) -> Iterator[tuple[str, dict]]:
-    for p in sorted((dsm_dir / "buildings").glob("*.geojson")):
+    bld_dir = dsm_dir / "buildings"
+    if not bld_dir.is_dir():
+        raise FileNotFoundError(
+            f"buildings/ folder not found: {bld_dir}\n"
+            "  Expected: data/south_korea_dsm_data/buildings/*.geojson"
+        )
+    files = sorted(bld_dir.glob("*.geojson"))
+    if not files:
+        raise FileNotFoundError(f"No .geojson files found in {bld_dir}")
+    print(f"  Found {len(files)} building file(s) in {bld_dir}:")
+    for p in files:
+        print(f"    {p.name}")
+    for p in files:
         with open(p, encoding="utf-8") as f:
             yield p.name, json.load(f)
 
@@ -369,8 +403,8 @@ def main() -> None:
             "  Use --zip <path> to specify a custom location."
         )
 
-    print(f"  Source  : {source_label}")
-    print(f"  Output  : {args.output}")
+    print(f"  Source   : {source_label}")
+    print(f"  Output   : {args.output}")
     print(f"  Buildings: {'skip' if args.no_buildings else f'burn-in (default height={args.default_height} m)'}")
     print()
 
@@ -383,6 +417,7 @@ def main() -> None:
             # tiles are only valid inside the with-block; data is already in memory
     else:
         tile_paths = _tile_paths_from_dir(DSM_DATA_DIR)
+        print()
         data, transform, crs = merge_tiles(tile_paths)
 
     # ── Step 3: Burn buildings ────────────────────────────────────────────────
@@ -391,6 +426,7 @@ def main() -> None:
             geojson_iter = _building_geojsons_from_zip(args.zip or ZIP_PATH)
         else:
             geojson_iter = _building_geojsons_from_dir(DSM_DATA_DIR)
+            print()
         data = burn_buildings(data, transform, crs, geojson_iter, args.default_height)
     else:
         print("[2/4] Building burn-in skipped.")
