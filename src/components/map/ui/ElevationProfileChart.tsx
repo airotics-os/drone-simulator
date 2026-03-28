@@ -24,6 +24,7 @@ interface DataPoint {
   isStartPoint?: boolean;
   isEndPoint?: boolean;
   isRechargePoint?: boolean;
+  isTerrainPoint?: boolean;
 }
 
 interface TerrainPoint {
@@ -164,20 +165,29 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       isPolygon && rawWps.length >= 3 ? [...rawWps, { ...rawWps[0] }] : rawWps;
 
     const dists = cumulativeDistances(wps);
+    let userWpCounter = 0;
     const wpData: DataPoint[] = wps.map((wp, i) => {
       const elev = wp.elevation ?? 0;
       const msl = wp.mslAltitude ?? elev + (wp.relAltitude ?? wp.altitude ?? 0);
+      const isTerrainPt = !!wp.isTerrainPoint;
+      let name: string;
+      if (isTerrainPt) {
+        name = "";
+      } else if (isPolygon && i === wps.length - 1) {
+        name = wp.name || "WP1";
+      } else {
+        userWpCounter++;
+        name = wp.name || `WP${userWpCounter}`;
+      }
       return {
         index: -1, // re-assigned below
         distance: dists[i],
         elevation: elev,
         mslAltitude: msl,
         wpId: wp.id,
-        name:
-          isPolygon && i === wps.length - 1
-            ? wp.name || "WP1"
-            : wp.name || `WP${i + 1}`,
+        name,
         isRechargePoint: wp.waypointAction === "Recharge",
+        isTerrainPoint: isTerrainPt,
       };
     });
 
@@ -821,10 +831,13 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
       .attr("stroke-width", 1.5)
       .attr("stroke-dasharray", "6,4");
 
-    /* Vertical dashed lines terrain → MSL (flight waypoints only) */
+    /* User draw points only (exclude terrain-following intermediate points) */
+    const userDrawData = flightOnlyData.filter((d) => !d.isTerrainPoint);
+
+    /* Vertical dashed lines terrain → MSL (user draw waypoints only) */
     chartG
       .selectAll(".vert-line")
-      .data(flightOnlyData)
+      .data(userDrawData)
       .enter()
       .append("line")
       .attr("class", "vert-line")
@@ -844,20 +857,22 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
         mslAltitude: mslValues[i],
       }));
       const updatedFlight = updated.filter((d) => !d.isStartPoint && !d.isEndPoint);
+      const updatedUserDraw = updatedFlight.filter((d) => !d.isTerrainPoint);
       mslPath.datum(updatedFlight).attr("d", mslLineGen);
       chartG
         .selectAll<SVGLineElement, DataPoint>(".vert-line")
-        .data(updatedFlight)
+        .data(updatedUserDraw)
         .attr("y2", (d) => yScale(d.mslAltitude));
 
       // Recompute collision zones
       buildCollisionZones(mslValues);
     };
 
-    /* ── MSL dot groups (circle + altitude text) ── */
+    /* ── MSL dot groups (circle + altitude text) — user draw points only ── */
+    const dotData = [...data.filter((d) => d.isStartPoint || d.isEndPoint), ...userDrawData];
     const dotGroups = chartG
       .selectAll<SVGGElement, DataPoint>(".msl-group")
-      .data(data)
+      .data(dotData)
       .enter()
       .append("g")
       .attr("class", "msl-group")
