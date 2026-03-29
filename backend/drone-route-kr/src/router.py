@@ -14,8 +14,9 @@ The algorithm:
 """
 from __future__ import annotations
 
+import heapq
 import math
-from typing import Optional
+from typing import Generator, Iterator, Optional
 
 import numpy as np
 import rasterio
@@ -262,3 +263,264 @@ def plan_route(
             prev_alt = alt
 
     return waypoints
+
+
+# ── Streaming A* ───────────────────────────────────────────────────────────────
+
+def _astar_generator(
+    weights: np.ndarray,
+    start: tuple[int, int],
+    end: tuple[int, int],
+    emit_every: int = 2000,
+) -> Iterator[dict]:
+    """
+    Generator-based A* on a 2D weight matrix.
+
+    Yields
+    ------
+    {"type": "progress", "explored": int, "open_size": int}
+        Emitted every *emit_every* explored nodes.
+    {"type": "done", "path": list[tuple[int, int]]}
+        Emitted when the end node is reached; path is (row, col) list.
+    {"type": "no_path"}
+        Emitted when the open set is exhausted without reaching end.
+    """
+    rows, cols = weights.shape
+
+    def h(r: int, c: int) -> float:
+        dr = abs(r - end[0])
+        dc = abs(c - end[1])
+        # Octile distance heuristic (consistent, admissible)
+        return max(dr, dc) + (1.41421356 - 1.0) * min(dr, dc)
+
+    g_arr = np.full((rows, cols), np.inf, dtype=np.float64)
+    g_arr[start[0], start[1]] = 0.0
+
+    # parent dict: (row, col) → (parent_row, parent_col)
+    parent: dict[tuple[int, int], tuple[int, int]] = {}
+
+    # heap entries: (f_score, tie_counter, row, col)
+    counter = 0
+    open_heap: list = [(h(*start), 0, start[0], start[1])]
+
+    # 8-directional movement costs
+    DIRS = (
+        (-1, 0,  1.0), (1,  0,  1.0), (0, -1, 1.0), (0,  1,  1.0),
+        (-1, -1, 1.41421356), (-1, 1, 1.41421356),
+        (1,  -1, 1.41421356), (1,  1, 1.41421356),
+    )
+
+    explored = 0
+    frontier_batch: list[tuple[int, int]] = []
+
+    while open_heap:
+        _f, _tie, r, c = heapq.heappop(open_heap)
+        curr = (r, c)
+
+        # Stale entry check
+        if _f > g_arr[r, c] + h(r, c) + 1e-9:
+            continue
+
+        if curr == end:
+            # Flush remaining frontier pixels
+            if frontier_batch:
+                yield {"type": "frontier_pixels", "pixels": frontier_batch[:]}
+                frontier_batch.clear()
+            # Reconstruct path
+            path: list[tuple[int, int]] = []
+            node = curr
+            while node in parent:
+                path.append(node)
+                node = parent[node]
+            path.append(start)
+            path.reverse()
+            yield {"type": "done", "path": path}
+            return
+
+        explored += 1
+        # Collect every 3rd node to keep data volume manageable
+        if explored % 3 == 0:
+            frontier_batch.append((r, c))
+
+        if explored % emit_every == 0:
+            yield {"type": "progress", "explored": explored, "open_size": len(open_heap)}
+
+        # Emit frontier batch every 150 collected pixels
+        if len(frontier_batch) >= 150:
+            yield {"type": "frontier_pixels", "pixels": frontier_batch[:]}
+            frontier_batch.clear()
+
+        for dr, dc, move_cost in DIRS:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < cols and weights[nr, nc] > 0:
+                ng = g_arr[r, c] + move_cost * float(weights[nr, nc])
+                if ng < g_arr[nr, nc] - 1e-9:
+                    g_arr[nr, nc] = ng
+                    parent[(nr, nc)] = curr
+                    nf = ng + h(nr, nc)
+                    counter += 1
+                    heapq.heappush(open_heap, (nf, counter, nr, nc))
+
+    yield {"type": "no_path"}
+
+
+def plan_route_stream(
+    start_lat: float,
+    start_lon: float,
+    end_lat: float,
+    end_lon: float,
+    dsm_path: str,
+    via_points: Optional[list[tuple[float, float]]] = None,
+    safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
+    max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
+) -> Generator[dict, None, None]:
+    """
+    Generator that streams real-time A* routing progress as event dicts.
+
+    Yields (in order)
+    -----------------
+    {"type": "start", "segments": int}
+    {"type": "segment_start", "segment": int}
+    {"type": "progress", "segment": int, "explored": int, "open_size": int}
+    {"type": "raw_path", "segment": int, "preview_coords": [[lon, lat], ...]}
+    {"type": "segment_done", "segment": int, "waypoints": [[lon, lat, alt], ...]}
+    {"type": "done", "total_waypoints": int}
+    """
+    if via_points is None:
+        via_points = []
+
+    checkpoints: list[tuple[float, float]] = (
+        [(start_lat, start_lon)] + list(via_points) + [(end_lat, end_lon)]
+    )
+    num_segments = len(checkpoints) - 1
+    yield {"type": "start", "segments": num_segments}
+
+    all_waypoints: list[tuple[float, float, float]] = []
+
+    with rasterio.open(dsm_path) as src:
+        nodata = src.nodata if src.nodata is not None else NO_DATA_VALUE
+
+        for seg_idx in range(num_segments):
+            seg_start = checkpoints[seg_idx]
+            seg_end = checkpoints[seg_idx + 1]
+
+            yield {
+                "type": "segment_start",
+                "segment": seg_idx,
+                "from_lat": seg_start[0],
+                "from_lon": seg_start[1],
+                "to_lat": seg_end[0],
+                "to_lon": seg_end[1],
+            }
+
+            # ── Map to pixel ──────────────────────────────────────────────────
+            row_s, col_s = latlon_to_pixel(seg_start[0], seg_start[1], src)
+            row_e, col_e = latlon_to_pixel(seg_end[0], seg_end[1], src)
+
+            # ── Crop DSM ──────────────────────────────────────────────────────
+            row_min = max(0, min(row_s, row_e) - DSM_BUFFER_PX)
+            row_max = min(src.height - 1, max(row_s, row_e) + DSM_BUFFER_PX)
+            col_min = max(0, min(col_s, col_e) - DSM_BUFFER_PX)
+            col_max = min(src.width - 1, max(col_s, col_e) + DSM_BUFFER_PX)
+
+            window = Window(
+                col_off=col_min,
+                row_off=row_min,
+                width=col_max - col_min + 1,
+                height=row_max - row_min + 1,
+            )
+            dsm = src.read(1, window=window).astype(np.float32)
+
+            row_s_loc = row_s - row_min
+            col_s_loc = col_s - col_min
+            row_e_loc = row_e - row_min
+            col_e_loc = col_e - col_min
+
+            # ── Weight matrix ─────────────────────────────────────────────────
+            weights = _build_weight_matrix(dsm, max_altitude, nodata)
+            for r_lc, c_lc in [(row_s_loc, col_s_loc), (row_e_loc, col_e_loc)]:
+                if weights[r_lc, c_lc] == 0:
+                    weights[r_lc, c_lc] = 1
+
+            # ── Streaming A* ──────────────────────────────────────────────────
+            path_rc: Optional[list[tuple[int, int]]] = None
+
+            # Cache the CRS→WGS84 transformer for vectorised batch conversion
+            from pyproj import Transformer as _ProjTrans
+            _crs_to_wgs84 = _ProjTrans.from_crs(src.crs, "EPSG:4326", always_xy=True)
+
+            for event in _astar_generator(
+                weights,
+                (row_s_loc, col_s_loc),
+                (row_e_loc, col_e_loc),
+            ):
+                if event["type"] == "frontier_pixels":
+                    # Batch-convert pixel coords → WGS84 using vectorised transforms
+                    px = event["pixels"]
+                    rows_arr = np.array([p[0] for p in px], dtype=np.float64) + row_min
+                    cols_arr = np.array([p[1] for p in px], dtype=np.float64) + col_min
+                    xs, ys = rasterio.transform.xy(src.transform, rows_arr, cols_arr)
+                    lons_arr, lats_arr = _crs_to_wgs84.transform(xs, ys)
+                    coords = [
+                        [float(lons_arr[i]), float(lats_arr[i])]
+                        for i in range(len(px))
+                    ]
+                    yield {"type": "frontier", "segment": seg_idx, "coords": coords}
+
+                elif event["type"] == "progress":
+                    yield {
+                        "type": "progress",
+                        "segment": seg_idx,
+                        "explored": event["explored"],
+                        "open_size": event["open_size"],
+                    }
+                elif event["type"] == "done":
+                    path_rc = event["path"]
+                elif event["type"] == "no_path":
+                    yield {"type": "error", "message": "A* could not find a path — area may be blocked."}
+                    return
+
+            if not path_rc:
+                yield {"type": "error", "message": "A* returned empty path."}
+                return
+
+            # ── Emit raw (unsmoothed) preview ─────────────────────────────────
+            preview_step = max(1, len(path_rc) // 40)
+            preview_pixels = path_rc[::preview_step]
+            if path_rc[-1] not in preview_pixels:
+                preview_pixels.append(path_rc[-1])
+            preview_coords: list[list[float]] = []
+            for pr, pc in preview_pixels:
+                lat_p, lon_p = pixel_to_latlon(pr + row_min, pc + col_min, src)
+                preview_coords.append([lon_p, lat_p])
+            yield {"type": "raw_path", "segment": seg_idx, "preview_coords": preview_coords}
+
+            # ── Downsample + smooth ───────────────────────────────────────────
+            sampled = _downsample(path_rc, MAX_OUTPUT_WAYPOINTS)
+            smoothed = _smooth_path_savgol(sampled)
+
+            # ── Compute 3D waypoints ──────────────────────────────────────────
+            segment_wps: list[tuple[float, float, float]] = []
+            prev_alt: Optional[float] = None
+
+            for row_f, col_f in smoothed:
+                row_f = float(np.clip(row_f, 0, dsm.shape[0] - 1))
+                col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
+                dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
+                alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+                if prev_alt is not None and alt < prev_alt:
+                    alt = max(alt, prev_alt - safety_altitude)
+                lat_w, lon_w = pixel_to_latlon(row_f + row_min, col_f + col_min, src)
+                segment_wps.append((lat_w, lon_w, round(alt, 2)))
+                prev_alt = alt
+
+            # Emit completed segment [lon, lat, alt] for frontend
+            segment_coords = [[lon_w, lat_w, alt_w] for lat_w, lon_w, alt_w in segment_wps]
+            yield {"type": "segment_done", "segment": seg_idx, "waypoints": segment_coords}
+
+            # Accumulate (avoid duplicate junction point)
+            if all_waypoints and segment_wps:
+                segment_wps = segment_wps[1:]
+            all_waypoints.extend(segment_wps)
+
+    yield {"type": "done", "total_waypoints": len(all_waypoints)}

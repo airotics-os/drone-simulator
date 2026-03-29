@@ -10,17 +10,22 @@ GET /health
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import os
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from src.router import (
     DEFAULT_MAX_ALTITUDE_M,
     DEFAULT_SAFETY_ALTITUDE_M,
     plan_route,
+    plan_route_stream,
 )
 
 # ── App setup ──────────────────────────────────────────────────────────────────
@@ -169,3 +174,70 @@ def compute_route(req: RouteRequest) -> dict:
     }
 
     return {"type": "FeatureCollection", "features": [feature]}
+
+
+@app.post("/api/route/stream")
+async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
+    """
+    Stream A* routing progress as Server-Sent Events (SSE).
+
+    Emits a sequence of JSON events:
+      {"type": "start", "segments": N}
+      {"type": "segment_start", "segment": i, ...}
+      {"type": "progress", "segment": i, "explored": N, "open_size": M}
+      {"type": "raw_path", "segment": i, "preview_coords": [[lon, lat], ...]}
+      {"type": "segment_done", "segment": i, "waypoints": [[lon, lat, alt], ...]}
+      {"type": "done", "total_waypoints": N}
+      {"type": "error", "message": "..."}
+    """
+    if not Path(DSM_PATH).exists():
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"DSM file not found at '{DSM_PATH}'. "
+                "Place your South Korea GeoTIFF in the data/ directory."
+            ),
+        )
+
+    q: asyncio.Queue = asyncio.Queue()
+    loop = asyncio.get_event_loop()
+
+    def worker() -> None:
+        try:
+            via = [(p[0], p[1]) for p in req.via_points]
+            for event in plan_route_stream(
+                req.start[0],
+                req.start[1],
+                req.end[0],
+                req.end[1],
+                DSM_PATH,
+                via_points=via,
+                safety_altitude=req.safety_altitude,
+                max_altitude=req.max_altitude,
+            ):
+                asyncio.run_coroutine_threadsafe(q.put(event), loop)
+        except Exception as exc:
+            asyncio.run_coroutine_threadsafe(
+                q.put({"type": "error", "message": str(exc)}), loop
+            )
+        finally:
+            asyncio.run_coroutine_threadsafe(q.put(None), loop)
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    async def generate():
+        while True:
+            event = await q.get()
+            if event is None:
+                break
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )

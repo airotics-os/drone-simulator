@@ -35,6 +35,10 @@ interface StationMapProps {
   editingStationId?: number | null;
   routeEditMode?: boolean;
   routeEditing?: boolean;
+  /** routeId → preview waypoints being streamed from A* */
+  streamingPreviewMap?: Record<string, RouteWaypoint[]>;
+  /** routeId → accumulated frontier [lon, lat] coords from A* exploration */
+  streamingFrontierMap?: Record<string, [number, number][]>;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -286,6 +290,8 @@ export default function StationMap({
   editingStationId,
   routeEditMode,
   routeEditing,
+  streamingPreviewMap = {},
+  streamingFrontierMap = {},
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -494,6 +500,222 @@ export default function StationMap({
       }
     });
   }, [drones, onDroneClick]);
+
+  // ── Streaming A* visualization ────────────────────────────────────────────────
+  // Layer 1 (frontier dots): circle points showing every explored node — rebuilt via setData()
+  // Layer 2 (preview line):  dashed path with marching-ants animation
+  // Layer 3 (cursor dot):    bright pulsing dot at the latest frontier position
+
+  const streamingLayerIdsRef = useRef<string[]>([]);
+  const streamingSourceIdsRef = useRef<string[]>([]);
+  const streamingAnimTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Track routes that have had their frontier layer created (so we can call setData() instead)
+  const activeFrontierRoutesRef = useRef<Set<string>>(new Set());
+
+  // ── Preview line: rebuild when preview waypoints change ──────────────────────
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const cleanup = () => {
+      for (const lid of streamingLayerIdsRef.current) {
+        try { if (map.getLayer(lid)) map.removeLayer(lid); } catch {}
+      }
+      for (const sid of streamingSourceIdsRef.current) {
+        try { if (map.getSource(sid)) map.removeSource(sid); } catch {}
+      }
+      streamingLayerIdsRef.current = [];
+      streamingSourceIdsRef.current = [];
+      if (streamingAnimTimerRef.current) {
+        clearInterval(streamingAnimTimerRef.current);
+        streamingAnimTimerRef.current = null;
+      }
+    };
+
+    const render = () => {
+      cleanup();
+      const layerIds: string[] = [];
+      const sourceIds: string[] = [];
+
+      for (const [routeId, waypoints] of Object.entries(streamingPreviewMap)) {
+        if (waypoints.length < 2) continue;
+        const routeColor = routes.find((r) => r.id === routeId)?.color ?? "#00d4ff";
+        const coords: [number, number][] = waypoints.map((wp) => [wp.longitude, wp.latitude]);
+
+        const lineSrcId = `stream-line-src-${routeId}`;
+        const glowId    = `stream-line-glow-${routeId}`;
+        const lineId    = `stream-line-${routeId}`;
+
+        map.addSource(lineSrcId, {
+          type: "geojson",
+          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } },
+        });
+        sourceIds.push(lineSrcId);
+
+        // Wide soft glow behind the path
+        map.addLayer({
+          id: glowId,
+          type: "line",
+          source: lineSrcId,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": routeColor, "line-width": 14, "line-opacity": 0.2, "line-blur": 6 },
+        });
+        layerIds.push(glowId);
+
+        // Dashed preview line
+        map.addLayer({
+          id: lineId,
+          type: "line",
+          source: lineSrcId,
+          layout: { "line-cap": "butt", "line-join": "round" },
+          paint: { "line-color": routeColor, "line-width": 3, "line-opacity": 0.9, "line-dasharray": [8, 5] },
+        });
+        layerIds.push(lineId);
+      }
+
+      streamingLayerIdsRef.current = layerIds;
+      streamingSourceIdsRef.current = sourceIds;
+
+      // Marching-ants: cycle dasharray to simulate movement
+      if (layerIds.length > 0) {
+        const patterns: [number, number][] = [[8, 5], [6, 7], [4, 9], [2, 11], [0, 13],
+                                               [11, 2], [9, 4], [7, 6], [5, 8], [3, 10]];
+        let frame = 0;
+        streamingAnimTimerRef.current = setInterval(() => {
+          const m = mapRef.current;
+          if (!m) return;
+          frame = (frame + 1) % patterns.length;
+          for (const lid of streamingLayerIdsRef.current) {
+            if (lid.startsWith("stream-line-") && !lid.includes("glow") && m.getLayer(lid)) {
+              m.setPaintProperty(lid, "line-dasharray", patterns[frame]);
+            }
+          }
+        }, 80);
+      }
+    };
+
+    if (map.isStyleLoaded()) render();
+    else map.once("styledata", render);
+
+    return cleanup;
+  }, [streamingPreviewMap, routes]);
+
+  // ── Frontier dots: create once per route, update via setData() ───────────────
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const currentRouteIds = new Set(Object.keys(streamingFrontierMap));
+
+    // Always clean up finished routes — regardless of style load state
+    for (const routeId of [...activeFrontierRoutesRef.current]) {
+      if (!currentRouteIds.has(routeId)) {
+        const dotsSrcId   = `stream-dots-src-${routeId}`;
+        const dotsLayerId = `stream-dots-${routeId}`;
+        const cursorSrcId = `stream-cursor-src-${routeId}`;
+        const cursorId    = `stream-cursor-${routeId}`;
+
+        // Fade out dots before removing
+        const fadeAndRemove = () => {
+          let opacity = 0.45;
+          const fade = setInterval(() => {
+            opacity -= 0.07;
+            try {
+              if (opacity > 0 && map.getLayer(dotsLayerId)) {
+                map.setPaintProperty(dotsLayerId, "circle-opacity", Math.max(0, opacity));
+              } else {
+                clearInterval(fade);
+                try { if (map.getLayer(cursorId))     map.removeLayer(cursorId); }     catch {}
+                try { if (map.getLayer(dotsLayerId))  map.removeLayer(dotsLayerId); }  catch {}
+                try { if (map.getSource(cursorSrcId)) map.removeSource(cursorSrcId); } catch {}
+                try { if (map.getSource(dotsSrcId))   map.removeSource(dotsSrcId); }   catch {}
+              }
+            } catch { clearInterval(fade); }
+          }, 40);
+        };
+
+        if (map.isStyleLoaded() && map.getLayer(dotsLayerId)) {
+          fadeAndRemove();
+        } else {
+          try { if (map.getLayer(cursorId))     map.removeLayer(cursorId); }     catch {}
+          try { if (map.getLayer(dotsLayerId))  map.removeLayer(dotsLayerId); }  catch {}
+          try { if (map.getSource(cursorSrcId)) map.removeSource(cursorSrcId); } catch {}
+          try { if (map.getSource(dotsSrcId))   map.removeSource(dotsSrcId); }   catch {}
+        }
+
+        activeFrontierRoutesRef.current.delete(routeId);
+      }
+    }
+
+    if (!map.isStyleLoaded()) return;
+
+    // Create or update frontier layers
+    for (const [routeId, coords] of Object.entries(streamingFrontierMap)) {
+      if (coords.length === 0) continue;
+      const routeColor  = routes.find((r) => r.id === routeId)?.color ?? "#00d4ff";
+      const dotsSrcId   = `stream-dots-src-${routeId}`;
+      const dotsLayerId = `stream-dots-${routeId}`;
+      const cursorSrcId = `stream-cursor-src-${routeId}`;
+      const cursorId    = `stream-cursor-${routeId}`;
+
+      // GeoJSON data for all accumulated dots
+      const dotsData: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: coords.map(([lon, lat]) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [lon, lat] },
+          properties: {},
+        })),
+      };
+
+      // Latest explored node as cursor
+      const lastCoord = coords[coords.length - 1];
+      const cursorData: GeoJSON.Feature = {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: lastCoord },
+        properties: {},
+      };
+
+      if (activeFrontierRoutesRef.current.has(routeId)) {
+        // Just update data — no layer recreation
+        const dotsSrc = map.getSource(dotsSrcId) as maplibregl.GeoJSONSource | undefined;
+        if (dotsSrc) dotsSrc.setData(dotsData);
+        const cursorSrc = map.getSource(cursorSrcId) as maplibregl.GeoJSONSource | undefined;
+        if (cursorSrc) cursorSrc.setData(cursorData);
+      } else {
+        // First time: create source + layers
+        map.addSource(dotsSrcId, { type: "geojson", data: dotsData });
+        map.addLayer({
+          id: dotsLayerId,
+          type: "circle",
+          source: dotsSrcId,
+          paint: {
+            "circle-radius": 2,
+            "circle-color": routeColor,
+            "circle-opacity": 0.45,
+            "circle-blur": 0.4,
+          },
+        });
+
+        map.addSource(cursorSrcId, { type: "geojson", data: cursorData });
+        map.addLayer({
+          id: cursorId,
+          type: "circle",
+          source: cursorSrcId,
+          paint: {
+            "circle-radius": 6,
+            "circle-color": "#ffffff",
+            "circle-opacity": 0.9,
+            "circle-stroke-color": routeColor,
+            "circle-stroke-width": 2.5,
+            "circle-blur": 0.1,
+          },
+        });
+
+        activeFrontierRoutesRef.current.add(routeId);
+      }
+    }
+  }, [streamingFrontierMap, routes]);
 
   // Fly to selected station
   useEffect(() => {

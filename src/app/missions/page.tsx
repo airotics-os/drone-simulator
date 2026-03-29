@@ -464,6 +464,21 @@ export default function MissionsPage() {
   const [terrainRouteLoadingId, setTerrainRouteLoadingId] = useState<
     string | null
   >(null);
+  // Streaming A* state: preview waypoints shown on the map while computing
+  const [streamingPreviewMap, setStreamingPreviewMap] = useState<
+    Record<string, RouteWaypoint[]>
+  >({});
+  // Streaming progress: explored node count per route
+  const [streamingProgressMap, setStreamingProgressMap] = useState<
+    Record<string, { explored: number; segment: number; totalSegments: number }>
+  >({});
+  // Frontier dots: accumulated explored node coords per route (for map visualization)
+  const [streamingFrontierMap, setStreamingFrontierMap] = useState<
+    Record<string, [number, number][]>
+  >({});
+  // Buffer ref for frontier coords — flushed to state at most every 200 ms
+  const frontierBufferRef = useRef<Record<string, [number, number][]>>({});
+  const frontierFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Helper: get the next waypoint number for a route
   const getNextWpNumber = useCallback((route: FlightRoute) => {
@@ -798,6 +813,241 @@ export default function MissionsPage() {
         );
       } finally {
         setTerrainRouteLoadingId(null);
+      }
+    },
+    [reorderWaypoints, addNotification],
+  );
+
+  // ── AI Routing: Streaming terrain route + optimize (real-time A* visualization) ──
+  const handleTerrainAndOptimizeStream = useCallback(
+    async (route: FlightRoute) => {
+      if (route.waypoints.length < 2) {
+        addNotification(
+          "Need at least 2 waypoints for terrain routing.",
+          "warning",
+        );
+        return;
+      }
+
+      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const first = userWps[0];
+      const last = userWps[userWps.length - 1];
+      const viaUserWps = userWps.slice(1, -1);
+      const safetyAlt = Math.max(
+        Math.min(...userWps.map((wp) => wp.altitude)),
+        5,
+      );
+      const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
+
+      setTerrainRouteLoadingId(route.id);
+      setStreamingProgressMap((prev) => ({
+        ...prev,
+        [route.id]: { explored: 0, segment: 0, totalSegments: 1 },
+      }));
+      setStreamingPreviewMap((prev) => ({ ...prev, [route.id]: [] }));
+
+      // Accumulated segment waypoints keyed by segment index
+      const segmentWpsMap: Record<number, RouteWaypoint[]> = {};
+
+      // Reset frontier buffer for this route
+      frontierBufferRef.current[route.id] = [];
+
+      try {
+        const res = await fetch("/api/auto-route/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: [first.latitude, first.longitude],
+            end: [last.latitude, last.longitude],
+            via_points: viaPoints,
+            safety_altitude: safetyAlt,
+            max_altitude: 120,
+          }),
+        });
+
+        if (!res.ok || !res.body) {
+          const data = await res.json().catch(() => ({}));
+          addNotification(
+            `Terrain routing failed: ${(data as { detail?: string })?.detail ?? "Backend error"}`,
+            "warning",
+          );
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let isDone = false;
+
+        while (!isDone) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue;
+            const jsonStr = line.slice(6).trim();
+            if (!jsonStr) continue;
+
+            let event: Record<string, unknown>;
+            try {
+              event = JSON.parse(jsonStr);
+            } catch {
+              continue;
+            }
+
+            if (event.type === "frontier") {
+              // Accumulate frontier dots in buffer, flush to state throttled
+              const newCoords = event.coords as [number, number][];
+              const buf = frontierBufferRef.current[route.id] ?? [];
+              buf.push(...newCoords);
+              // Ring-buffer: keep last 12 000 points to avoid memory blow-up
+              if (buf.length > 12000) {
+                frontierBufferRef.current[route.id] = buf.slice(-12000);
+              } else {
+                frontierBufferRef.current[route.id] = buf;
+              }
+              // Throttle React state update to ≤ 5 fps
+              if (!frontierFlushTimerRef.current) {
+                frontierFlushTimerRef.current = setTimeout(() => {
+                  setStreamingFrontierMap({ ...frontierBufferRef.current });
+                  frontierFlushTimerRef.current = null;
+                }, 200);
+              }
+            } else if (event.type === "start") {
+              setStreamingProgressMap((prev) => ({
+                ...prev,
+                [route.id]: {
+                  explored: 0,
+                  segment: 0,
+                  totalSegments: event.segments as number,
+                },
+              }));
+            } else if (event.type === "progress") {
+              setStreamingProgressMap((prev) => ({
+                ...prev,
+                [route.id]: {
+                  ...(prev[route.id] ?? { totalSegments: 1 }),
+                  explored: event.explored as number,
+                  segment: event.segment as number,
+                },
+              }));
+            } else if (event.type === "raw_path") {
+              // Show rough unsmoothed preview on map
+              const previewCoords = event.preview_coords as [number, number][];
+              const previewWps: RouteWaypoint[] = previewCoords.map(
+                ([lon, lat], i) => ({
+                  id: `stream-preview-${i}`,
+                  latitude: lat,
+                  longitude: lon,
+                  altitude: 50,
+                  isTerrainPoint: true,
+                }),
+              );
+              // Combine with already-completed segments
+              const prevSegWps = Object.entries(segmentWpsMap)
+                .sort(([a], [b]) => Number(a) - Number(b))
+                .flatMap(([, wps]) => wps);
+              setStreamingPreviewMap((prev) => ({
+                ...prev,
+                [route.id]: [...prevSegWps, ...previewWps],
+              }));
+            } else if (event.type === "segment_done") {
+              const segIdx = event.segment as number;
+              const coords = event.waypoints as [number, number, number][];
+              const segWps: RouteWaypoint[] = coords.map(([lon, lat, alt]) => ({
+                id: crypto.randomUUID(),
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+                isTerrainPoint: true,
+              }));
+              segmentWpsMap[segIdx] = segWps;
+              // Update preview to show all completed segments
+              const allCompleted = Object.entries(segmentWpsMap)
+                .sort(([a], [b]) => Number(a) - Number(b))
+                .flatMap(([, wps]) => wps);
+              setStreamingPreviewMap((prev) => ({
+                ...prev,
+                [route.id]: allCompleted,
+              }));
+            } else if (event.type === "done") {
+              isDone = true;
+              break;
+            } else if (event.type === "error") {
+              addNotification(
+                `Routing error: ${event.message as string}`,
+                "warning",
+              );
+              return;
+            }
+          }
+        }
+
+        // Build final flat waypoint list from all segments
+        const allCoords = Object.entries(segmentWpsMap)
+          .sort(([a], [b]) => Number(a) - Number(b))
+          .flatMap(([, wps]) => wps);
+
+        if (allCoords.length < 2) {
+          addNotification(
+            "Backend returned an empty route — check DSM file path.",
+            "warning",
+          );
+          return;
+        }
+
+        // Assign first/last identity from original user waypoints
+        const terrainWaypoints: RouteWaypoint[] = allCoords.map((wp, i) => {
+          if (i === 0)
+            return { ...first, latitude: wp.latitude, longitude: wp.longitude, altitude: wp.altitude };
+          if (i === allCoords.length - 1)
+            return { ...last, latitude: wp.latitude, longitude: wp.longitude, altitude: wp.altitude };
+          return wp;
+        });
+
+        const restoredWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
+        const finalWaypoints =
+          restoredWaypoints.length >= 4
+            ? optimizeWaypointOrder(restoredWaypoints)
+            : restoredWaypoints;
+
+        reorderWaypoints(route.id, finalWaypoints);
+        addNotification(
+          `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied.`,
+          "warning",
+        );
+      } catch {
+        addNotification(
+          "Could not reach terrain routing backend. Is it running on port 8000?",
+          "warning",
+        );
+      } finally {
+        setTerrainRouteLoadingId(null);
+        setStreamingProgressMap((prev) => {
+          const next = { ...prev };
+          delete next[route.id];
+          return next;
+        });
+        setStreamingPreviewMap((prev) => {
+          const next = { ...prev };
+          delete next[route.id];
+          return next;
+        });
+        // Clear frontier dots
+        delete frontierBufferRef.current[route.id];
+        if (frontierFlushTimerRef.current) {
+          clearTimeout(frontierFlushTimerRef.current);
+          frontierFlushTimerRef.current = null;
+        }
+        setStreamingFrontierMap((prev) => {
+          const next = { ...prev };
+          delete next[route.id];
+          return next;
+        });
       }
     },
     [reorderWaypoints, addNotification],
@@ -1777,6 +2027,8 @@ export default function MissionsPage() {
         pathDragEnabled={pathDragEnabled}
         routeEditMode={routeEditMode && !!editTool}
         routeEditing={routeEditMode}
+        streamingPreviewMap={streamingPreviewMap}
+        streamingFrontierMap={streamingFrontierMap}
         editingStationId={editingStationId}
         onStationDrag={(stationId, lat, lng) => {
           updateStation(stationId, {
@@ -2873,7 +3125,7 @@ export default function MissionsPage() {
                                 route.shapeType !== "polygon" && (
                                   <button
                                     onClick={() =>
-                                      handleTerrainAndOptimize(route)
+                                      handleTerrainAndOptimizeStream(route)
                                     }
                                     disabled={
                                       terrainRouteLoadingId === route.id
@@ -2886,7 +3138,11 @@ export default function MissionsPage() {
                                       <Mountain className="w-3 h-3" />
                                     )}
                                     {terrainRouteLoadingId === route.id
-                                      ? "Optimizing…"
+                                      ? streamingProgressMap[route.id]
+                                        ? streamingProgressMap[route.id].totalSegments > 1
+                                          ? `Seg ${streamingProgressMap[route.id].segment + 1}/${streamingProgressMap[route.id].totalSegments} · ${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k`
+                                          : `${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k nodes…`
+                                        : "Starting…"
                                       : "Optimize Route"}
                                   </button>
                                 )}
