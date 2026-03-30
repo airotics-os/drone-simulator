@@ -642,7 +642,12 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude: 120,
+            max_altitude:
+              route.flightHeight === "low"
+                ? 40
+                : route.flightHeight === "medium"
+                  ? 80
+                  : 120,
           }),
         });
 
@@ -743,7 +748,12 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude: 120,
+            max_altitude:
+              route.flightHeight === "low"
+                ? 40
+                : route.flightHeight === "medium"
+                  ? 80
+                  : 120,
           }),
         });
 
@@ -861,7 +871,12 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude: 120,
+            max_altitude:
+              route.flightHeight === "low"
+                ? 40
+                : route.flightHeight === "medium"
+                  ? 80
+                  : 120,
           }),
         });
 
@@ -3113,51 +3128,80 @@ export default function MissionsPage() {
                           {/* ── AI Tools inline bar ── */}
                           {aiMenuRouteId === route.id && (
                             <div
-                              className="flex items-center gap-1.5 px-3 py-2 border-t border-white/[0.04] bg-black/[0.08]"
+                              className="flex flex-col gap-1.5 px-3 py-2 border-t border-white/[0.04] bg-black/[0.08]"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <Wand2 className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
-                              <span className="text-[10px] text-muted-foreground/40 mr-1">
-                                AI
-                              </span>
-                              {route.waypoints.length >= 2 &&
-                                route.shapeType !== "circle" &&
-                                route.shapeType !== "polygon" && (
+                              {/* Height selector row */}
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-muted-foreground/40 w-10 flex-shrink-0">
+                                  Height
+                                </span>
+                                <div className="flex rounded-md overflow-hidden border border-white/[0.06]">
+                                  {(["low", "medium", "high"] as const).map((h) => {
+                                    const active = (route.flightHeight ?? "medium") === h;
+                                    const labels: Record<string, string> = { low: "Low", medium: "Med", high: "High" };
+                                    return (
+                                      <button
+                                        key={h}
+                                        onClick={() => updateRoute(route.id, { flightHeight: h })}
+                                        className={`px-2.5 py-0.5 text-[10px] transition-colors ${
+                                          active
+                                            ? "bg-sky-500/30 text-sky-300"
+                                            : "bg-white/[0.03] text-muted-foreground/50 hover:bg-white/[0.08] hover:text-muted-foreground/80"
+                                        }`}
+                                      >
+                                        {labels[h]}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* Action buttons row */}
+                              <div className="flex items-center gap-1.5">
+                                <Wand2 className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
+                                <span className="text-[10px] text-muted-foreground/40 mr-1">
+                                  AI
+                                </span>
+                                {route.waypoints.length >= 2 &&
+                                  route.shapeType !== "circle" &&
+                                  route.shapeType !== "polygon" && (
+                                    <button
+                                      onClick={() =>
+                                        handleTerrainAndOptimizeStream(route)
+                                      }
+                                      disabled={
+                                        terrainRouteLoadingId === route.id
+                                      }
+                                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                      {terrainRouteLoadingId === route.id ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Mountain className="w-3 h-3" />
+                                      )}
+                                      {terrainRouteLoadingId === route.id
+                                        ? streamingProgressMap[route.id]
+                                          ? streamingProgressMap[route.id].totalSegments > 1
+                                            ? `Seg ${streamingProgressMap[route.id].segment + 1}/${streamingProgressMap[route.id].totalSegments} · ${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k`
+                                            : `${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k nodes…`
+                                          : "Starting…"
+                                        : "Optimize Route"}
+                                    </button>
+                                  )}
+                                {route.hasCollision && (
                                   <button
-                                    onClick={() =>
-                                      handleTerrainAndOptimizeStream(route)
-                                    }
-                                    disabled={
-                                      terrainRouteLoadingId === route.id
-                                    }
-                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                    onClick={() => {
+                                      setAiMenuRouteId(null);
+                                      handleFixCollisions(route);
+                                    }}
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 transition-colors"
                                   >
-                                    {terrainRouteLoadingId === route.id ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
-                                    ) : (
-                                      <Mountain className="w-3 h-3" />
-                                    )}
-                                    {terrainRouteLoadingId === route.id
-                                      ? streamingProgressMap[route.id]
-                                        ? streamingProgressMap[route.id].totalSegments > 1
-                                          ? `Seg ${streamingProgressMap[route.id].segment + 1}/${streamingProgressMap[route.id].totalSegments} · ${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k`
-                                          : `${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k nodes…`
-                                        : "Starting…"
-                                      : "Optimize Route"}
+                                    <Wand2 className="w-3 h-3" />
+                                    Fix collisions
                                   </button>
                                 )}
-                              {route.hasCollision && (
-                                <button
-                                  onClick={() => {
-                                    setAiMenuRouteId(null);
-                                    handleFixCollisions(route);
-                                  }}
-                                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 transition-colors"
-                                >
-                                  <Wand2 className="w-3 h-3" />
-                                  Fix collisions
-                                </button>
-                              )}
+                              </div>
                             </div>
                           )}
 

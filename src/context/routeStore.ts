@@ -37,6 +37,8 @@ export interface FlightRoute {
   waypoints: RouteWaypoint[];
   /** True if the elevation chart detected terrain or building collision at any point */
   hasCollision?: boolean;
+  /** Preferred flight height tier used during terrain optimization */
+  flightHeight?: "low" | "medium" | "high";
   createdAt: number;
   updatedAt: number;
 }
