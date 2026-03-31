@@ -151,6 +151,71 @@ def _downsample(path: list[tuple[int, int]], max_points: int) -> list[tuple[int,
     return result
 
 
+def _block_no_fly_zones(
+    weights: np.ndarray,
+    zones: list[list[list[float]]],
+    src: "rasterio.DatasetReader",
+    row_min: int,
+    col_min: int,
+) -> np.ndarray:
+    """
+    Mark cells inside no-fly zone polygons as blocked (weight = 0).
+
+    Uses a scanline rasterisation algorithm — no additional dependencies required.
+
+    Parameters
+    ----------
+    weights         : 2-D int32 weight matrix (a copy is returned).
+    zones           : List of zone polygons; each polygon is [[lat, lon], ...].
+    src             : Open rasterio dataset (for coordinate transforms).
+    row_min/col_min : Window offset within the full raster.
+    """
+    h, w = weights.shape
+    result = weights.copy()
+
+    for zone_coords in zones:
+        if len(zone_coords) < 3:
+            continue
+
+        # Convert lat/lon → window-local pixel (row, col)
+        px_ring: list[tuple[float, float]] = []
+        for point in zone_coords:
+            lat, lon = float(point[0]), float(point[1])
+            try:
+                row_g, col_g = latlon_to_pixel(lat, lon, src)
+                px_ring.append((float(row_g - row_min), float(col_g - col_min)))
+            except ValueError:
+                pass  # point outside raster extent — skip vertex
+
+        if len(px_ring) < 3:
+            continue
+
+        rows_arr = np.array([p[0] for p in px_ring])
+        cols_arr = np.array([p[1] for p in px_ring])
+        n = len(px_ring)
+
+        r_lo = max(0, int(np.floor(rows_arr.min())))
+        r_hi = min(h - 1, int(np.ceil(rows_arr.max())))
+
+        for row in range(r_lo, r_hi + 1):
+            intersects: list[float] = []
+            for i in range(n):
+                j = (i + 1) % n
+                y1, x1 = rows_arr[i], cols_arr[i]
+                y2, x2 = rows_arr[j], cols_arr[j]
+                if (y1 <= row < y2) or (y2 <= row < y1):
+                    t = (row - y1) / (y2 - y1)
+                    intersects.append(x1 + t * (x2 - x1))
+            intersects.sort()
+            for k in range(0, len(intersects) - 1, 2):
+                c_start = max(0, int(np.ceil(intersects[k])))
+                c_end = min(w - 1, int(np.floor(intersects[k + 1])))
+                if c_start <= c_end:
+                    result[row, c_start : c_end + 1] = 0
+
+    return result
+
+
 def plan_route(
     start_lat: float,
     start_lon: float,
@@ -159,6 +224,7 @@ def plan_route(
     dsm_path: str,
     safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
     max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
+    no_fly_zones: Optional[list[list[list[float]]]] = None,
 ) -> list[tuple[float, float, float]]:
     """
     Compute a collision-free 3D drone path between two WGS84 coordinates.
@@ -209,7 +275,11 @@ def plan_route(
         # ── 3. Build weight matrix ────────────────────────────────────────────
         weights = _build_weight_matrix(dsm, max_altitude, nodata)
 
-        # Guard: ensure start/end pixels are walkable
+        # ── 3b. Block no-fly zones ────────────────────────────────────────────
+        if no_fly_zones:
+            weights = _block_no_fly_zones(weights, no_fly_zones, src, row_min, col_min)
+
+        # Guard: ensure start/end pixels are walkable (even if inside a zone)
         for (r, c) in [(row_s_loc, col_s_loc), (row_e_loc, col_e_loc)]:
             if weights[r, c] == 0:
                 weights[r, c] = 1
@@ -373,6 +443,7 @@ def plan_route_stream(
     via_points: Optional[list[tuple[float, float]]] = None,
     safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
     max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
+    no_fly_zones: Optional[list[list[list[float]]]] = None,
 ) -> Generator[dict, None, None]:
     """
     Generator that streams real-time A* routing progress as event dicts.
@@ -438,6 +509,14 @@ def plan_route_stream(
 
             # ── Weight matrix ─────────────────────────────────────────────────
             weights = _build_weight_matrix(dsm, max_altitude, nodata)
+
+            # Block no-fly zones for this segment's window
+            if no_fly_zones:
+                weights = _block_no_fly_zones(
+                    weights, no_fly_zones, src, row_min, col_min
+                )
+
+            # Guard: keep start/end walkable even if inside a zone
             for r_lc, c_lc in [(row_s_loc, col_s_loc), (row_e_loc, col_e_loc)]:
                 if weights[r_lc, c_lc] == 0:
                     weights[r_lc, c_lc] = 1

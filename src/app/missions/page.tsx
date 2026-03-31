@@ -78,7 +78,7 @@ import {
 import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 import { useElevationStore } from "@/context/elevationStore";
 import { cumulativeDistances } from "@/lib/geo";
-import { useZoneStore } from "@/context/zoneStore";
+import { useZoneStore, type RestrictedZone } from "@/context/zoneStore";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -140,6 +140,21 @@ function haversineDistance(a: RouteWaypoint, b: RouteWaypoint): number {
       Math.cos(toRad(b.latitude)) *
       Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+/** Ray-casting point-in-polygon check for restricted zone coordinates. */
+function isWpInZone(lat: number, lng: number, zone: RestrictedZone): boolean {
+  const pts = zone.coordinates;
+  const n = pts.length;
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = pts[i].lng, yi = pts[i].lat;
+    const xj = pts[j].lng, yj = pts[j].lat;
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
 }
 
 /**
@@ -778,6 +793,21 @@ export default function MissionsPage() {
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
+      // Zone-aware routing: read current zones from store
+      const currentZones = useZoneStore.getState().zones;
+      const noFlyZonesPayload = currentZones.map((z) =>
+        z.coordinates.map((c) => [c.lat, c.lng]),
+      );
+      const wpsInZone = userWps.filter((wp) =>
+        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
+      );
+      if (wpsInZone.length > 0) {
+        addNotification(
+          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
+          "warning",
+        );
+      }
+
       setTerrainRouteLoadingId(route.id);
 
       try {
@@ -795,6 +825,7 @@ export default function MissionsPage() {
                 : route.flightHeight === "medium"
                   ? 80
                   : 120,
+            no_fly_zones: noFlyZonesPayload,
           }),
         });
 
@@ -849,7 +880,7 @@ export default function MissionsPage() {
         const restoredWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
         const finalWaypoints =
           restoredWaypoints.length >= 4
-            ? optimizeWaypointOrder(restoredWaypoints)
+            ? optimizeWaypointOrder(restoredWaypoints, useZoneStore.getState().zones)
             : restoredWaypoints;
 
         reorderWaypoints(route.id, finalWaypoints);
@@ -890,6 +921,21 @@ export default function MissionsPage() {
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
+      // Zone-aware routing: read current zones from store
+      const currentZones = useZoneStore.getState().zones;
+      const noFlyZonesPayload = currentZones.map((z) =>
+        z.coordinates.map((c) => [c.lat, c.lng]),
+      );
+      const wpsInZone = userWps.filter((wp) =>
+        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
+      );
+      if (wpsInZone.length > 0) {
+        addNotification(
+          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
+          "warning",
+        );
+      }
+
       setTerrainRouteLoadingId(route.id);
       setStreamingProgressMap((prev) => ({
         ...prev,
@@ -918,6 +964,7 @@ export default function MissionsPage() {
                 : route.flightHeight === "medium"
                   ? 80
                   : 120,
+            no_fly_zones: noFlyZonesPayload,
           }),
         });
 
@@ -1068,7 +1115,7 @@ export default function MissionsPage() {
         const restoredWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
         const finalWaypoints =
           restoredWaypoints.length >= 4
-            ? optimizeWaypointOrder(restoredWaypoints)
+            ? optimizeWaypointOrder(restoredWaypoints, useZoneStore.getState().zones)
             : restoredWaypoints;
 
         reorderWaypoints(route.id, finalWaypoints);

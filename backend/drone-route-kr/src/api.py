@@ -72,6 +72,13 @@ class RouteRequest(BaseModel):
         le=300.0,
         description="Maximum flight altitude in metres (default 120, ROK legal limit)",
     )
+    no_fly_zones: list[list[list[float]]] = Field(
+        default_factory=list,
+        description=(
+            "No-fly restricted zones as a list of polygons. "
+            "Each polygon is [[lat, lon], ...] with ≥3 vertices."
+        ),
+    )
 
     @field_validator("start", "end")
     @classmethod
@@ -144,6 +151,7 @@ def compute_route(req: RouteRequest) -> dict:
                 dsm_path=dsm_path,
                 safety_altitude=req.safety_altitude,
                 max_altitude=req.max_altitude,
+                no_fly_zones=req.no_fly_zones or [],
             )
             # Avoid duplicate junction point between segments
             if all_waypoints and segment:
@@ -214,6 +222,7 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
                 via_points=via,
                 safety_altitude=req.safety_altitude,
                 max_altitude=req.max_altitude,
+                no_fly_zones=req.no_fly_zones or [],
             ):
                 asyncio.run_coroutine_threadsafe(q.put(event), loop)
         except Exception as exc:
