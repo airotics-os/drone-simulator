@@ -1363,6 +1363,8 @@ export default function MissionsPage() {
     setDrawMode(false);
     setSelectedStationId(null);
     setSelectedRouteId(null);
+    setSidebarTab("zones");
+    setSidebarCollapsed(false);
   }, [cancelDrawing]);
 
   const handleZoneMapClick = useCallback((lat: number, lng: number) => {
@@ -2339,45 +2341,41 @@ export default function MissionsPage() {
                 </span>
                 <span className="text-muted-foreground">Routes</span>
               </div>
+              <div className="h-4 w-px bg-border" />
+              <div className="flex items-center gap-1.5 text-xs">
+                <ShieldOff className="w-3.5 h-3.5 text-red-400" />
+                <span className="font-semibold text-foreground">
+                  {zones.length}
+                </span>
+                <span className="text-muted-foreground">Zones</span>
+              </div>
             </div>
           </div>
 
           {/* Tab switcher */}
           <div className="flex-shrink-0 border-b border-border">
             <div className="flex">
-              <button
-                onClick={() => setSidebarTab("stations")}
-                className={`flex-1 px-3 py-3 text-sm font-semibold transition-colors ${
-                  sidebarTab === "stations"
-                    ? "text-primary border-b-2 border-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Building2 className="w-4 h-4 inline mr-1 -mt-0.5" />
-                Stations
-              </button>
-              <button
-                onClick={() => setSidebarTab("drones")}
-                className={`flex-1 px-3 py-3 text-sm font-semibold transition-colors ${
-                  sidebarTab === "drones"
-                    ? "text-primary border-b-2 border-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <DroneIcon className="w-4 h-4 inline mr-1 -mt-0.5" />
-                Drones
-              </button>
-              <button
-                onClick={() => setSidebarTab("routes")}
-                className={`flex-1 px-3 py-3 text-sm font-semibold transition-colors ${
-                  sidebarTab === "routes"
-                    ? "text-primary border-b-2 border-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Route className="w-4 h-4 inline mr-1 -mt-0.5" />
-                Routes
-              </button>
+              {(
+                [
+                  { id: "stations", icon: Building2, label: "Stations", color: "text-primary border-primary" },
+                  { id: "drones",   icon: DroneIcon,  label: "Drones",   color: "text-primary border-primary" },
+                  { id: "routes",   icon: Route,      label: "Routes",   color: "text-primary border-primary" },
+                  { id: "zones",    icon: ShieldOff,  label: "Zones",    color: "text-red-400 border-red-400" },
+                ] as const
+              ).map(({ id, icon: Icon, label, color }) => (
+                <button
+                  key={id}
+                  onClick={() => setSidebarTab(id)}
+                  className={`flex-1 flex flex-col items-center gap-0.5 px-1 py-2.5 text-[11px] font-semibold transition-colors ${
+                    sidebarTab === id
+                      ? `${color} border-b-2`
+                      : "text-muted-foreground hover:text-foreground border-b-2 border-transparent"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -4195,75 +4193,117 @@ export default function MissionsPage() {
                   })
                 )}
 
-                {/* ─── Restricted Areas ─── */}
-                <div className="mt-3 pt-3 border-t border-border/50 space-y-1.5">
-                  <div className="flex items-center justify-between px-1 mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <ShieldOff className="w-3 h-3 text-red-400" />
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                        Restricted Areas
-                      </span>
-                      {zones.length > 0 && (
-                        <span className="px-1.5 py-px rounded bg-red-500/15 text-[9px] font-semibold text-red-400">
-                          {zones.length}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => {
-                        startDrawingZone();
-                        setSidebarCollapsed(false);
-                      }}
-                      className={`p-1.5 rounded-lg transition-colors ${
-                        zoneDrawMode
-                          ? "bg-red-500/25 text-red-400"
-                          : "bg-red-500/15 text-red-400 hover:bg-red-500/25"
-                      }`}
-                      title="Draw Restricted Area"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </button>
-                  </div>
-                  {zones.length === 0 ? (
-                    <div className="text-center py-3">
-                      <p className="text-[11px] text-muted-foreground/60">
-                        No restricted areas
-                      </p>
-                    </div>
-                  ) : (
-                    zones.map((zone) => (
-                      <div
-                        key={zone.id}
-                        className="relative rounded-lg overflow-hidden bg-gradient-to-br from-red-500/[0.08] to-transparent border border-red-500/20"
-                      >
-                        <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg bg-red-500" />
-                        <div className="flex items-center gap-2 pl-3 pr-2 py-2">
-                          <ShieldOff className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-[12px] font-semibold text-foreground truncate">
-                              {zone.name}
-                            </div>
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <span className="px-1 py-px rounded bg-red-500/15 text-[9px] font-semibold text-red-400 uppercase">
-                                {zone.shapeType ?? "polygon"}
-                              </span>
-                              <span className="text-[9px] text-muted-foreground/60">
-                                {zone.coordinates.length} pts
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => deleteZoneFromStore(zone.id)}
-                            className="p-1 rounded hover:bg-red-500/20 text-muted-foreground/50 hover:text-red-400 transition-colors flex-shrink-0"
-                            title="Delete restricted area"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
+              </div>
+            </>
+          )}
+
+          {/* --- Zones tab --- */}
+          {sidebarTab === "zones" && (
+            <>
+              {/* Header */}
+              <div className="flex-shrink-0 px-4 py-3 border-b border-border">
+                <div className="flex items-center justify-between mb-2.5">
+                  <p className="text-xs text-muted-foreground">
+                    {zones.length} restricted area{zones.length !== 1 ? "s" : ""}
+                  </p>
+                  {zoneDrawMode && (
+                    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/15 text-[10px] font-semibold text-red-400 animate-pulse">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-400 inline-block" />
+                      Drawing…
+                    </span>
                   )}
                 </div>
+                {/* Draw shape buttons */}
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => startDrawingZone("polygon")}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                      zoneDrawMode && zoneShape === "polygon"
+                        ? "bg-red-500 text-white shadow-[0_0_10px_rgba(239,68,68,0.4)]"
+                        : "bg-red-500/15 text-red-400 hover:bg-red-500/25 border border-red-500/20"
+                    }`}
+                  >
+                    <Pentagon className="w-3.5 h-3.5" />
+                    Polygon
+                  </button>
+                  <button
+                    onClick={() => startDrawingZone("circle")}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                      zoneDrawMode && zoneShape === "circle"
+                        ? "bg-red-500 text-white shadow-[0_0_10px_rgba(239,68,68,0.4)]"
+                        : "bg-red-500/15 text-red-400 hover:bg-red-500/25 border border-red-500/20"
+                    }`}
+                  >
+                    <CircleIcon className="w-3.5 h-3.5" />
+                    Circle
+                  </button>
+                </div>
+                {/* Drawing hint */}
+                {zoneDrawMode && (
+                  <div className="mt-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-[11px] text-red-300 leading-relaxed">
+                    {zoneShape === "circle"
+                      ? activeZonePoints.length === 0
+                        ? "Click on the map to place the center point."
+                        : "Click the edge to set radius — zone will save automatically."
+                      : `${activeZonePoints.length} point${activeZonePoints.length !== 1 ? "s" : ""} placed. Click to add more, or finish when ≥ 3.`}
+                  </div>
+                )}
+              </div>
+
+              {/* Zone list */}
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                {zones.length === 0 ? (
+                  <div className="text-center py-10">
+                    <ShieldOff className="w-10 h-10 text-muted-foreground/30 mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">No restricted areas</p>
+                    <p className="text-xs text-muted-foreground/60 mt-1">
+                      Draw a polygon or circle zone above
+                    </p>
+                  </div>
+                ) : (
+                  zones.map((zone) => (
+                    <div
+                      key={zone.id}
+                      className="relative rounded-xl overflow-hidden bg-gradient-to-br from-red-500/[0.07] to-transparent border border-red-500/20 shadow-[0_2px_8px_rgba(0,0,0,0.12)]"
+                    >
+                      {/* Left accent */}
+                      <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-red-500" />
+
+                      <div className="flex items-center gap-2.5 pl-4 pr-2.5 py-3">
+                        {/* Icon orb */}
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-red-500/30 to-red-600/20 shadow-[0_2px_8px_rgba(239,68,68,0.2)]">
+                          {zone.shapeType === "circle"
+                            ? <CircleIcon className="w-3.5 h-3.5 text-red-400" />
+                            : <Pentagon className="w-3.5 h-3.5 text-red-400" />}
+                        </div>
+
+                        {/* Info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="text-[13px] font-bold text-foreground truncate">
+                            {zone.name}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="px-1.5 py-px rounded bg-red-500/15 text-[9px] font-semibold text-red-400 uppercase tracking-wide">
+                              {zone.shapeType ?? "polygon"}
+                            </span>
+                            <span className="text-[9px] text-muted-foreground/60">
+                              {zone.coordinates.length} pts
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Delete */}
+                        <button
+                          onClick={() => deleteZoneFromStore(zone.id)}
+                          className="p-1.5 rounded-lg hover:bg-red-500/20 text-muted-foreground/40 hover:text-red-400 transition-colors flex-shrink-0"
+                          title="Delete zone"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </>
           )}

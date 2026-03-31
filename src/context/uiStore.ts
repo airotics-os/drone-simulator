@@ -14,7 +14,7 @@ export type ModalMode =
   | "saveRoute"
   | null;
 
-export type SidebarTab = "stations" | "drones" | "routes";
+export type SidebarTab = "stations" | "drones" | "routes" | "zones";
 
 export interface StationForm {
   name: string;
