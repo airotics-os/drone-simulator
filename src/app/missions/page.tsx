@@ -157,6 +157,49 @@ function isWpInZone(lat: number, lng: number, zone: RestrictedZone): boolean {
   return inside;
 }
 
+/** CCW test used by segment intersection check. */
+function _ccw(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
+  return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
+}
+
+/** Returns true if line segment A→B crosses zone boundary or either endpoint is inside zone. */
+function segmentCrossesRestrictedZone(
+  aLat: number, aLng: number,
+  bLat: number, bLng: number,
+  zone: RestrictedZone,
+): boolean {
+  const pts = zone.coordinates;
+  const n = pts.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const cx = pts[i].lat, cy = pts[i].lng;
+    const dx = pts[j].lat, dy = pts[j].lng;
+    if (
+      _ccw(aLat, aLng, cx, cy, dx, dy) !== _ccw(bLat, bLng, cx, cy, dx, dy) &&
+      _ccw(aLat, aLng, bLat, bLng, cx, cy) !== _ccw(aLat, aLng, bLat, bLng, dx, dy)
+    ) return true;
+  }
+  return isWpInZone(aLat, aLng, zone) || isWpInZone(bLat, bLng, zone);
+}
+
+/** Returns true if any waypoint or route segment is inside or crosses a restricted zone. */
+function routeViolatesZones(waypoints: RouteWaypoint[], zones: RestrictedZone[]): boolean {
+  if (zones.length === 0 || waypoints.length === 0) return false;
+  for (const zone of zones) {
+    if (zone.coordinates.length < 3) continue;
+    for (const wp of waypoints) {
+      if (isWpInZone(wp.latitude, wp.longitude, zone)) return true;
+    }
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      if (segmentCrossesRestrictedZone(
+        waypoints[i].latitude, waypoints[i].longitude,
+        waypoints[i + 1].latitude, waypoints[i + 1].longitude,
+        zone,
+      )) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Compute climb/descent rate (m/s) between two consecutive waypoints.
  * Positive = climbing, negative = descending.
@@ -1166,6 +1209,28 @@ export default function MissionsPage() {
   // Zone store
   const { zones, addZone, deleteZone: deleteZoneFromStore } = useZoneStore();
 
+  // Per-route and per-station zone violation flags (recomputed when routes/stations/zones change)
+  const routeZoneViolations = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const route of routes) {
+      map[route.id] = routeViolatesZones(
+        route.waypoints.filter((w) => !w.isTerrainPoint),
+        zones,
+      );
+    }
+    return map;
+  }, [routes, zones]);
+
+  const stationZoneViolations = useMemo(() => {
+    const map: Record<number, boolean> = {};
+    for (const station of stations) {
+      map[station.id] = zones.some(
+        (z) => z.coordinates.length >= 3 && isWpInZone(station.location.latitude, station.location.longitude, z),
+      );
+    }
+    return map;
+  }, [stations, zones]);
+
   // Track selected tool during route edit mode
   const [editTool, setEditTool] = useState<DrawingTool>(null);
   useEffect(() => {
@@ -1898,6 +1963,19 @@ export default function MissionsPage() {
       waypointAction: i === 0 && !wp.waypointAction ? ("Takeoff" as const) : wp.waypointAction,
     }));
 
+    // Block save if any waypoint falls inside a restricted zone
+    const currentZones = useZoneStore.getState().zones;
+    const violatingWps = numberedWaypoints.filter((wp) =>
+      currentZones.some((z) => z.coordinates.length >= 3 && isWpInZone(wp.latitude, wp.longitude, z)),
+    );
+    if (violatingWps.length > 0) {
+      addNotification(
+        `Cannot save route — ${violatingWps.length} waypoint${violatingWps.length > 1 ? "s" : ""} (WP${violatingWps.map((w) => w.waypointNumber).join(", WP")}) ${violatingWps.length > 1 ? "are" : "is"} inside a restricted zone.`,
+        "error",
+      );
+      return;
+    }
+
     addRoute({
       name: routeForm.name.trim(),
       description: routeForm.description.trim() || undefined,
@@ -1966,6 +2044,17 @@ export default function MissionsPage() {
     const lon = parseFloat(form.longitude);
     const h = parseFloat(form.height) || 0;
     if (!form.name.trim() || isNaN(lat) || isNaN(lon)) return;
+
+    // Block save if station falls inside a restricted zone
+    const currentZones = useZoneStore.getState().zones;
+    const inZone = currentZones.find((z) => z.coordinates.length >= 3 && isWpInZone(lat, lon, z));
+    if (inZone) {
+      addNotification(
+        `Cannot save station — location is inside restricted zone "${inZone.name}".`,
+        "error",
+      );
+      return;
+    }
 
     if (modalMode === "edit" && editingStationId !== null) {
       updateStation(editingStationId, {
@@ -2513,6 +2602,12 @@ export default function MissionsPage() {
                                 <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground">
                                   {station.location.height.toFixed(0)}m
                                 </span>
+                                {stationZoneViolations[station.id] && (
+                                  <span className="px-1.5 py-px rounded bg-red-500/20 text-[9px] font-semibold text-red-400 flex items-center gap-0.5" title="Station is inside a restricted zone">
+                                    <ShieldOff className="w-2.5 h-2.5" />
+                                    zone
+                                  </span>
+                                )}
                                 <span className="text-[9px] text-muted-foreground/60 truncate font-mono">
                                   {station.location.latitude.toFixed(5)},{" "}
                                   {station.location.longitude.toFixed(5)}
@@ -3252,6 +3347,12 @@ export default function MissionsPage() {
                                       {route.shapeType}
                                     </span>
                                   )}
+                                {routeZoneViolations[route.id] && (
+                                  <span className="px-1.5 py-px rounded bg-red-500/20 text-[9px] font-semibold text-red-400 flex items-center gap-0.5" title="Route intersects a restricted zone">
+                                    <ShieldOff className="w-2.5 h-2.5" />
+                                    zone
+                                  </span>
+                                )}
                                 {route.description && (
                                   <span className="text-[9px] text-muted-foreground/60 truncate">
                                     {route.description}
