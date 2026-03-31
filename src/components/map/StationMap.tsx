@@ -6,6 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Station } from "@/context/mapStore";
 import type { Drone } from "@/context/droneStore";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
+import type { RestrictedZone, ZoneShapeType } from "@/context/zoneStore";
 import { mapLibreStyles } from "@/config/basemaps";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { RouteDrawingLayer } from "@/components/map/ui/RouteDrawingLayer";
@@ -39,6 +40,18 @@ interface StationMapProps {
   streamingPreviewMap?: Record<string, RouteWaypoint[]>;
   /** routeId → accumulated frontier [lon, lat] coords from A* exploration */
   streamingFrontierMap?: Record<string, [number, number][]>;
+  /** Saved restricted zones to render on map */
+  restrictedZones?: RestrictedZone[];
+  /** True when user is actively drawing a restricted zone boundary */
+  zoneDrawMode?: boolean;
+  /** Shape type being drawn */
+  zoneShape?: ZoneShapeType;
+  /** Points placed so far for the active zone boundary */
+  activeZonePoints?: Array<{ lat: number; lng: number }>;
+  /** Called on each map click while zoneDrawMode is active */
+  onZoneMapClick?: (lat: number, lng: number) => void;
+  /** Called on double-click to finish zone drawing */
+  onFinishZoneDrawing?: () => void;
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -292,6 +305,12 @@ export default function StationMap({
   routeEditing,
   streamingPreviewMap = {},
   streamingFrontierMap = {},
+  restrictedZones = [],
+  zoneDrawMode = false,
+  zoneShape = "polygon",
+  activeZonePoints = [],
+  onZoneMapClick,
+  onFinishZoneDrawing,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -344,7 +363,13 @@ export default function StationMap({
     let clickTimer: ReturnType<typeof setTimeout> | null = null;
 
     const handler = (e: maplibregl.MapMouseEvent) => {
-      if ((routeDrawMode || routeEditMode) && onRouteMapClick) {
+      if (zoneDrawMode && onZoneMapClick) {
+        if (clickTimer) clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => {
+          onZoneMapClick(e.lngLat.lat, e.lngLat.lng);
+          clickTimer = null;
+        }, 250);
+      } else if ((routeDrawMode || routeEditMode) && onRouteMapClick) {
         // Delay single-click so dblclick can cancel it
         if (clickTimer) clearTimeout(clickTimer);
         clickTimer = setTimeout(() => {
@@ -361,7 +386,8 @@ export default function StationMap({
         clearTimeout(clickTimer);
         clickTimer = null;
       }
-      if (routeDrawMode && onFinishDrawing) onFinishDrawing();
+      if (zoneDrawMode && onFinishZoneDrawing) onFinishZoneDrawing();
+      else if (routeDrawMode && onFinishDrawing) onFinishDrawing();
     };
 
     map.on("click", handler);
@@ -378,6 +404,9 @@ export default function StationMap({
     routeEditMode,
     onRouteMapClick,
     onFinishDrawing,
+    zoneDrawMode,
+    onZoneMapClick,
+    onFinishZoneDrawing,
   ]);
 
   // Update cursor for draw mode & disable doubleClickZoom during drawing
@@ -385,7 +414,7 @@ export default function StationMap({
     const map = mapRef.current;
     if (!map) return;
     const canvas = map.getCanvasContainer();
-    if (drawMode || routeDrawMode || routeEditMode) {
+    if (drawMode || routeDrawMode || routeEditMode || zoneDrawMode) {
       canvas.style.cursor = "crosshair";
       map.doubleClickZoom.disable();
     } else {
@@ -396,7 +425,7 @@ export default function StationMap({
       canvas.style.cursor = "";
       map.doubleClickZoom.enable();
     };
-  }, [drawMode, routeDrawMode, routeEditMode]);
+  }, [drawMode, routeDrawMode, routeEditMode, zoneDrawMode]);
 
   // Sync markers with stations
   useEffect(() => {
@@ -717,6 +746,310 @@ export default function StationMap({
     }
   }, [streamingFrontierMap, routes]);
 
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+  /** Generate [lng, lat] ring for a circle given center + edge point */
+  function circleRing(
+    center: { lat: number; lng: number },
+    edge: { lat: number; lng: number },
+    n = 48,
+  ): [number, number][] {
+    const R = 6371000;
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const toDeg = (r: number) => (r * 180) / Math.PI;
+    const dLat = toRad(edge.lat - center.lat);
+    const dLng = toRad(edge.lng - center.lng);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(center.lat)) * Math.cos(toRad(edge.lat)) * Math.sin(dLng / 2) ** 2;
+    const radiusM = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const ring: [number, number][] = [];
+    for (let i = 0; i <= n; i++) {
+      const angle = (2 * Math.PI * i) / n;
+      const latRad = toRad(center.lat);
+      const lngRad = toRad(center.lng);
+      const d = radiusM / R;
+      const newLat = Math.asin(
+        Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(angle),
+      );
+      const newLng =
+        lngRad +
+        Math.atan2(
+          Math.sin(angle) * Math.sin(d) * Math.cos(latRad),
+          Math.cos(d) - Math.sin(latRad) * Math.sin(newLat),
+        );
+      ring.push([toDeg(newLng), toDeg(newLat)]);
+    }
+    return ring;
+  }
+
+  // ── Restricted zone layers ────────────────────────────────────────────────────
+  const zoneLayerIdsRef = useRef<string[]>([]);
+  const zoneSourceIdsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const cleanup = () => {
+      for (const lid of zoneLayerIdsRef.current) {
+        try { if (map.getLayer(lid)) map.removeLayer(lid); } catch {}
+      }
+      for (const sid of zoneSourceIdsRef.current) {
+        try { if (map.getSource(sid)) map.removeSource(sid); } catch {}
+      }
+      zoneLayerIdsRef.current = [];
+      zoneSourceIdsRef.current = [];
+    };
+
+    const render = () => {
+      cleanup();
+      const layerIds: string[] = [];
+      const sourceIds: string[] = [];
+
+      // Render saved restricted zones
+      for (const zone of restrictedZones) {
+        if (zone.coordinates.length < 3) continue;
+        const coords: [number, number][] = zone.coordinates.map((c) => [c.lng, c.lat]);
+        const ring: [number, number][] = [...coords, coords[0]];
+
+        const srcId  = `zone-src-${zone.id}`;
+        const fillId = `zone-fill-${zone.id}`;
+        const lineId = `zone-line-${zone.id}`;
+
+        map.addSource(srcId, {
+          type: "geojson",
+          data: {
+            type: "Feature",
+            properties: { name: zone.name },
+            geometry: { type: "Polygon", coordinates: [ring] },
+          },
+        });
+        sourceIds.push(srcId);
+
+        map.addLayer({
+          id: fillId,
+          type: "fill",
+          source: srcId,
+          paint: { "fill-color": "#ef4444", "fill-opacity": 0.15 },
+        });
+        layerIds.push(fillId);
+
+        map.addLayer({
+          id: lineId,
+          type: "line",
+          source: srcId,
+          layout: { "line-join": "round" },
+          paint: {
+            "line-color": "#ef4444",
+            "line-width": 2,
+            "line-dasharray": [4, 3],
+          },
+        });
+        layerIds.push(lineId);
+      }
+
+      // Active zone drawing preview — shown from the very first point
+      if (zoneDrawMode && activeZonePoints.length >= 1) {
+        const pts: [number, number][] = activeZonePoints.map((p) => [p.lng, p.lat]);
+
+        if (zoneShape === "circle") {
+          // ── Circle mode ─────────────────────────────────────────────────────
+          // Center dot (pt 0)
+          const dotSrcId = "zone-dots-src";
+          map.addSource(dotSrcId, {
+            type: "geojson",
+            data: {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "Point", coordinates: pts[0] },
+            },
+          });
+          sourceIds.push(dotSrcId);
+          map.addLayer({
+            id: "zone-dots",
+            type: "circle",
+            source: dotSrcId,
+            paint: {
+              "circle-radius": 7,
+              "circle-color": "#ef4444",
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2,
+            },
+          });
+          layerIds.push("zone-dots");
+
+          // Radius line + circle outline when edge point placed (pt 1)
+          if (activeZonePoints.length >= 2) {
+            const ring = circleRing(activeZonePoints[0], activeZonePoints[1]);
+            const circleSrcId = "zone-circle-src";
+            map.addSource(circleSrcId, {
+              type: "geojson",
+              data: {
+                type: "Feature",
+                properties: {},
+                geometry: { type: "Polygon", coordinates: [ring] },
+              },
+            });
+            sourceIds.push(circleSrcId);
+            map.addLayer({
+              id: "zone-circle-fill",
+              type: "fill",
+              source: circleSrcId,
+              paint: { "fill-color": "#ef4444", "fill-opacity": 0.12 },
+            });
+            layerIds.push("zone-circle-fill");
+            map.addLayer({
+              id: "zone-circle-line",
+              type: "line",
+              source: circleSrcId,
+              paint: { "line-color": "#ef4444", "line-width": 2 },
+            });
+            layerIds.push("zone-circle-line");
+          }
+        } else {
+          // ── Polygon mode ─────────────────────────────────────────────────────
+          // Fill preview (needs ≥ 3 pts)
+          if (activeZonePoints.length >= 3) {
+            const ring: [number, number][] = [...pts, pts[0]];
+            const fillSrcId = "zone-preview-fill-src";
+            map.addSource(fillSrcId, {
+              type: "geojson",
+              data: {
+                type: "Feature",
+                properties: {},
+                geometry: { type: "Polygon", coordinates: [ring] },
+              },
+            });
+            sourceIds.push(fillSrcId);
+            map.addLayer({
+              id: "zone-preview-fill",
+              type: "fill",
+              source: fillSrcId,
+              paint: { "fill-color": "#ef4444", "fill-opacity": 0.12 },
+            });
+            layerIds.push("zone-preview-fill");
+          }
+
+          // Solid segment line connecting placed points
+          const segSrcId = "zone-seg-src";
+          map.addSource(segSrcId, {
+            type: "geojson",
+            data: {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "LineString", coordinates: pts },
+            },
+          });
+          sourceIds.push(segSrcId);
+          map.addLayer({
+            id: "zone-seg-line",
+            type: "line",
+            source: segSrcId,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": "#ef4444", "line-width": 2 },
+          });
+          layerIds.push("zone-seg-line");
+
+          // Vertex dots (first point larger)
+          const dotSrcId = "zone-dots-src";
+          map.addSource(dotSrcId, {
+            type: "geojson",
+            data: {
+              type: "FeatureCollection",
+              features: activeZonePoints.map((p, i) => ({
+                type: "Feature" as const,
+                properties: { isFirst: i === 0 },
+                geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] },
+              })),
+            },
+          });
+          sourceIds.push(dotSrcId);
+          map.addLayer({
+            id: "zone-dots",
+            type: "circle",
+            source: dotSrcId,
+            paint: {
+              "circle-radius": ["case", ["==", ["get", "isFirst"], true], 7, 5] as unknown as number,
+              "circle-color": "#ef4444",
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2,
+            },
+          });
+          layerIds.push("zone-dots");
+        }
+
+        // ── Rubber-band source (updated by mousemove handler) ────────────────
+        map.addSource("zone-rubber-src", {
+          type: "geojson",
+          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } },
+        });
+        sourceIds.push("zone-rubber-src");
+        map.addLayer({
+          id: "zone-rubber",
+          type: "line",
+          source: "zone-rubber-src",
+          layout: { "line-cap": "round" },
+          paint: {
+            "line-color": "#f97316",
+            "line-width": 1.5,
+            "line-dasharray": [4, 4],
+            "line-opacity": 0.8,
+          },
+        });
+        layerIds.push("zone-rubber");
+      }
+
+      zoneLayerIdsRef.current = layerIds;
+      zoneSourceIdsRef.current = sourceIds;
+    };
+
+    if (map.isStyleLoaded()) render();
+    else map.once("styledata", render);
+
+    return cleanup;
+  }, [restrictedZones, zoneDrawMode, zoneShape, activeZonePoints, activeBasemap]);
+
+  // ── Rubber-band: updates on every mousemove while zone drawing ───────────────
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !zoneDrawMode || activeZonePoints.length < 1) return () => {};
+
+    const handler = (e: maplibregl.MapMouseEvent) => {
+      const src = map.getSource("zone-rubber-src") as maplibregl.GeoJSONSource | undefined;
+      if (!src) return;
+
+      const cursorLng = e.lngLat.lng;
+      const cursorLat = e.lngLat.lat;
+
+      if (zoneShape === "circle") {
+        // Circle mode: show full circle outline from center to cursor radius
+        const center = activeZonePoints[0];
+        const ring = circleRing(center, { lat: cursorLat, lng: cursorLng });
+        src.setData({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "LineString", coordinates: ring },
+        });
+      } else {
+        // Polygon mode: show line from last point → cursor → back to first point
+        const cursor: [number, number] = [cursorLng, cursorLat];
+        const last = activeZonePoints[activeZonePoints.length - 1];
+        const coords: [number, number][] = [[last.lng, last.lat], cursor];
+        if (activeZonePoints.length >= 2) {
+          coords.push([activeZonePoints[0].lng, activeZonePoints[0].lat]);
+        }
+        src.setData({
+          type: "Feature",
+          properties: {},
+          geometry: { type: "LineString", coordinates: coords },
+        });
+      }
+    };
+
+    map.on("mousemove", handler);
+    return () => map.off("mousemove", handler);
+  }, [zoneDrawMode, zoneShape, activeZonePoints]);
+
   // Fly to selected station
   useEffect(() => {
     const map = mapRef.current;
@@ -799,6 +1132,15 @@ export default function StationMap({
       {routeDrawMode && (
         <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           Click to place waypoints · Double-click to finish
+        </div>
+      )}
+      {zoneDrawMode && (
+        <div className="absolute top-11 left-3 bg-red-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
+          {zoneShape === "circle"
+            ? activeZonePoints.length === 0
+              ? "Restricted area: click to place center point"
+              : "Click edge point to set radius"
+            : "Restricted area: click to place boundary · Double-click to finish"}
         </div>
       )}
       {routeEditMode && !routeDrawMode && (

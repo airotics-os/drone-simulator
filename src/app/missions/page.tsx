@@ -35,6 +35,11 @@ import {
   Shuffle,
   Wand2,
   Loader2,
+  Ban,
+  ShieldOff,
+  Pentagon,
+  Circle as CircleIcon,
+  Check,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -73,6 +78,7 @@ import {
 import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 import { useElevationStore } from "@/context/elevationStore";
 import { cumulativeDistances } from "@/lib/geo";
+import { useZoneStore } from "@/context/zoneStore";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -238,6 +244,41 @@ function generateCircleWaypointsFromCenterEdge(
     });
   }
   return waypoints;
+}
+
+/** Generate circle polygon points from center + edge lat/lng (for zone circles) */
+function generateCircleZonePoints(
+  center: { lat: number; lng: number },
+  edge: { lat: number; lng: number },
+  numPoints = 32,
+): Array<{ lat: number; lng: number }> {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const dLat = toRad(edge.lat - center.lat);
+  const dLng = toRad(edge.lng - center.lng);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(center.lat)) * Math.cos(toRad(edge.lat)) * Math.sin(dLng / 2) ** 2;
+  const radiusM = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const points: Array<{ lat: number; lng: number }> = [];
+  for (let i = 0; i < numPoints; i++) {
+    const angle = (2 * Math.PI * i) / numPoints;
+    const latRad = toRad(center.lat);
+    const lngRad = toRad(center.lng);
+    const d = radiusM / R;
+    const newLat = Math.asin(
+      Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(angle),
+    );
+    const newLng =
+      lngRad +
+      Math.atan2(
+        Math.sin(angle) * Math.sin(d) * Math.cos(latRad),
+        Math.cos(d) - Math.sin(latRad) * Math.sin(newLat),
+      );
+    points.push({ lat: toDeg(newLat), lng: toDeg(newLng) });
+  }
+  return points;
 }
 
 // Distance from point (px,py) to line segment (ax,ay)-(bx,by) in lat/lng space
@@ -1068,6 +1109,16 @@ export default function MissionsPage() {
     [reorderWaypoints, addNotification],
   );
 
+  // Zone drawing state
+  const [zoneDrawMode, setZoneDrawMode] = useState(false);
+  const [zoneShape, setZoneShape] = useState<"polygon" | "circle">("polygon");
+  const [activeZonePoints, setActiveZonePoints] = useState<Array<{ lat: number; lng: number }>>([]);
+  const [zoneSaveModal, setZoneSaveModal] = useState(false);
+  const [zoneName, setZoneName] = useState("");
+
+  // Zone store
+  const { zones, addZone, deleteZone: deleteZoneFromStore } = useZoneStore();
+
   // Track selected tool during route edit mode
   const [editTool, setEditTool] = useState<DrawingTool>(null);
   useEffect(() => {
@@ -1294,12 +1345,74 @@ export default function MissionsPage() {
   // Start drawing a route
   const startDrawingRoute = useCallback(() => {
     cancelDrawing();
+    setZoneDrawMode(false);
+    setActiveZonePoints([]);
     setRouteDrawMode("point");
     setDrawMode(false);
     setSelectedStationId(null);
     setSelectedDroneId(null);
     setSelectedRouteId(null);
   }, [cancelDrawing]);
+
+  // Zone drawing handlers
+  const startDrawingZone = useCallback((shape: "polygon" | "circle" = "polygon") => {
+    cancelDrawing();
+    setZoneDrawMode(true);
+    setZoneShape(shape);
+    setActiveZonePoints([]);
+    setDrawMode(false);
+    setSelectedStationId(null);
+    setSelectedRouteId(null);
+  }, [cancelDrawing]);
+
+  const handleZoneMapClick = useCallback((lat: number, lng: number) => {
+    setActiveZonePoints((prev) => {
+      const next = [...prev, { lat, lng }];
+      // Circle: auto-finish after center + edge point
+      if (zoneShape === "circle" && next.length === 2) {
+        setTimeout(() => {
+          setZoneName("");
+          setZoneSaveModal(true);
+        }, 0);
+      }
+      return next;
+    });
+  }, [zoneShape]);
+
+  const canFinishZone = useMemo(() => {
+    if (zoneShape === "circle") return activeZonePoints.length === 2;
+    return activeZonePoints.length >= 3;
+  }, [zoneShape, activeZonePoints.length]);
+
+  const handleFinishZone = useCallback(() => {
+    if (!canFinishZone) return;
+    setZoneName("");
+    setZoneSaveModal(true);
+  }, [canFinishZone]);
+
+  const handleSaveZone = useCallback(() => {
+    if (!canFinishZone) return;
+    const coords =
+      zoneShape === "circle" && activeZonePoints.length === 2
+        ? generateCircleZonePoints(activeZonePoints[0], activeZonePoints[1])
+        : activeZonePoints;
+    addZone({
+      name: zoneName.trim() || `Restricted Area ${zones.length + 1}`,
+      shapeType: zoneShape,
+      coordinates: coords,
+    });
+    setZoneSaveModal(false);
+    setZoneDrawMode(false);
+    setActiveZonePoints([]);
+    setZoneName("");
+  }, [canFinishZone, zoneShape, activeZonePoints, zoneName, addZone, zones.length]);
+
+  const handleCancelZone = useCallback(() => {
+    setZoneDrawMode(false);
+    setActiveZonePoints([]);
+    setZoneSaveModal(false);
+    setZoneName("");
+  }, []);
 
   // Minimum waypoints required per tool
   const canFinishDrawing = useMemo(() => {
@@ -2071,6 +2184,12 @@ export default function MissionsPage() {
           setSelectedStationId(null);
           setSelectedDroneId(null);
         }}
+        restrictedZones={zones}
+        zoneDrawMode={zoneDrawMode}
+        zoneShape={zoneShape}
+        activeZonePoints={activeZonePoints}
+        onZoneMapClick={handleZoneMapClick}
+        onFinishZoneDrawing={handleFinishZone}
       />
 
       {/* Drawing toolbar */}
@@ -2097,6 +2216,83 @@ export default function MissionsPage() {
           waypointCount={selectedRoute.waypoints.length}
           canFinish={true}
         />
+      )}
+
+      {/* Zone drawing toolbar */}
+      {zoneDrawMode && !zoneSaveModal && (
+        <div
+          className="absolute top-[160px] right-0 z-20 pointer-events-none"
+          style={{ margin: "10px" }}
+        >
+          <div className="maplibregl-ctrl maplibregl-ctrl-group pointer-events-auto">
+            {/* Shape: Polygon */}
+            <button
+              onClick={() => { setZoneShape("polygon"); setActiveZonePoints([]); }}
+              title="Polygon zone"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: zoneShape === "polygon" ? "#ef4444" : undefined,
+                color: zoneShape === "polygon" ? "#fff" : "#555",
+                borderRadius: 4,
+              }}
+            >
+              <Pentagon style={{ width: 18, height: 18 }} />
+            </button>
+            {/* Shape: Circle */}
+            <button
+              onClick={() => { setZoneShape("circle"); setActiveZonePoints([]); }}
+              title="Circle zone"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: zoneShape === "circle" ? "#ef4444" : undefined,
+                color: zoneShape === "circle" ? "#fff" : "#555",
+                borderRadius: 4,
+              }}
+            >
+              <CircleIcon style={{ width: 18, height: 18 }} />
+            </button>
+            {/* Finish */}
+            <button
+              onClick={handleFinishZone}
+              disabled={!canFinishZone}
+              title={
+                zoneShape === "circle"
+                  ? activeZonePoints.length === 0
+                    ? "Click center point"
+                    : "Click edge point to set radius"
+                  : `Finish zone (${activeZonePoints.length} pts, min 3)`
+              }
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: canFinishZone ? "#ef4444" : "#ccc",
+                cursor: canFinishZone ? "pointer" : "not-allowed",
+              }}
+            >
+              <Check style={{ width: 18, height: 18 }} />
+            </button>
+            {/* Cancel */}
+            <button
+              onClick={handleCancelZone}
+              title="Cancel"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#999",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = "#ef4444"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = "#999"; }}
+            >
+              <X style={{ width: 18, height: 18 }} />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Left sidebar */}
@@ -3998,6 +4194,76 @@ export default function MissionsPage() {
                     );
                   })
                 )}
+
+                {/* ─── Restricted Areas ─── */}
+                <div className="mt-3 pt-3 border-t border-border/50 space-y-1.5">
+                  <div className="flex items-center justify-between px-1 mb-2">
+                    <div className="flex items-center gap-1.5">
+                      <ShieldOff className="w-3 h-3 text-red-400" />
+                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                        Restricted Areas
+                      </span>
+                      {zones.length > 0 && (
+                        <span className="px-1.5 py-px rounded bg-red-500/15 text-[9px] font-semibold text-red-400">
+                          {zones.length}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => {
+                        startDrawingZone();
+                        setSidebarCollapsed(false);
+                      }}
+                      className={`p-1.5 rounded-lg transition-colors ${
+                        zoneDrawMode
+                          ? "bg-red-500/25 text-red-400"
+                          : "bg-red-500/15 text-red-400 hover:bg-red-500/25"
+                      }`}
+                      title="Draw Restricted Area"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                  {zones.length === 0 ? (
+                    <div className="text-center py-3">
+                      <p className="text-[11px] text-muted-foreground/60">
+                        No restricted areas
+                      </p>
+                    </div>
+                  ) : (
+                    zones.map((zone) => (
+                      <div
+                        key={zone.id}
+                        className="relative rounded-lg overflow-hidden bg-gradient-to-br from-red-500/[0.08] to-transparent border border-red-500/20"
+                      >
+                        <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg bg-red-500" />
+                        <div className="flex items-center gap-2 pl-3 pr-2 py-2">
+                          <ShieldOff className="w-3.5 h-3.5 text-red-400 flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[12px] font-semibold text-foreground truncate">
+                              {zone.name}
+                            </div>
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <span className="px-1 py-px rounded bg-red-500/15 text-[9px] font-semibold text-red-400 uppercase">
+                                {zone.shapeType ?? "polygon"}
+                              </span>
+                              <span className="text-[9px] text-muted-foreground/60">
+                                {zone.coordinates.length} pts
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => deleteZoneFromStore(zone.id)}
+                            className="p-1 rounded hover:bg-red-500/20 text-muted-foreground/50 hover:text-red-400 transition-colors flex-shrink-0"
+                            title="Delete restricted area"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </>
           )}
@@ -4368,6 +4634,59 @@ export default function MissionsPage() {
                   className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Save Route
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save Restricted Area Modal */}
+      {zoneSaveModal && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
+          <div className="bg-card rounded-xl border border-border w-full max-w-sm mx-4 shadow-2xl">
+            <div className="p-5 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldOff className="w-4 h-4 text-red-400" />
+                <h2 className="text-base font-bold text-foreground">Save Restricted Area</h2>
+              </div>
+              <button
+                onClick={handleCancelZone}
+                className="p-1 rounded hover:bg-accent text-muted-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="text-sm font-medium text-foreground block mb-1">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={zoneName}
+                  onChange={(e) => setZoneName(e.target.value)}
+                  className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-red-500/50"
+                  placeholder={`Restricted Area ${zones.length + 1}`}
+                  autoFocus
+                  onKeyDown={(e) => { if (e.key === "Enter") handleSaveZone(); }}
+                />
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {zoneShape === "circle" ? "Circle zone" : `Polygon · ${activeZonePoints.length} boundary points`}
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button
+                  onClick={handleCancelZone}
+                  className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2 rounded-lg transition-all text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveZone}
+                  className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2 rounded-lg transition-all text-sm"
+                >
+                  Save Zone
                 </button>
               </div>
             </div>
