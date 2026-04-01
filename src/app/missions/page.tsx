@@ -331,9 +331,14 @@ function restoreViaWaypoints(
     }
     if (minIdx !== -1) {
       used.add(minIdx);
-      const { isTerrainPoint: _t, ...rest } = viaWp;
-      void _t;
-      result[minIdx] = { ...rest, altitude: result[minIdx].altitude };
+      if (viaWp.isPinned) {
+        // Pinned terrain points stay as terrain dots with updated altitude
+        result[minIdx] = { ...viaWp, altitude: result[minIdx].altitude };
+      } else {
+        const { isTerrainPoint: _t, ...rest } = viaWp;
+        void _t;
+        result[minIdx] = { ...rest, altitude: result[minIdx].altitude };
+      }
     }
   }
   return result;
@@ -774,7 +779,10 @@ export default function MissionsPage() {
       const hasTerrainPoints = route.waypoints.some((w) => w.isTerrainPoint);
       if (!hasTerrainPoints) return;
 
-      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      // Include original user waypoints + pinned (manually dragged) terrain points
+      const userWps = route.waypoints.filter(
+        (w) => !w.isTerrainPoint || w.isPinned,
+      );
 
       if (userWps.length < 2) {
         reorderWaypoints(routeId, userWps);
@@ -1791,7 +1799,13 @@ export default function MissionsPage() {
               }
             });
 
-          // Re-fetch terrain path if route was terrain-optimized
+          // If a terrain point was dragged, pin it so re-optimization
+          // treats it as a via point without showing an extra pin marker
+          if (route.waypoints[index]?.isTerrainPoint) {
+            updateWaypointInRoute(selectedRouteId, wpId, {
+              isPinned: true,
+            });
+          }
           reTerrainRoute(selectedRouteId);
         }
       }

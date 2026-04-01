@@ -24,6 +24,8 @@ export interface RouteWaypoint {
   waypointNumber?: number;
   /** True for auto-generated terrain path points — shown as line only, no pin marker */
   isTerrainPoint?: boolean;
+  /** True for terrain points manually repositioned by the user — kept as via points during re-optimization */
+  isPinned?: boolean;
 }
 
 export type RouteShapeType = "point" | "line" | "circle" | "polygon" | "curve";

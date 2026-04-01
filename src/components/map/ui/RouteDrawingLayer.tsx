@@ -106,6 +106,34 @@ function addDeleteButton(el: HTMLDivElement, onDelete: () => void): void {
   });
 }
 
+/** Create a small dot marker for backend-generated terrain waypoints */
+function createTerrainMarkerEl(color: string): HTMLDivElement {
+  const wrapper = document.createElement("div");
+  wrapper.style.cssText = `display:flex;align-items:center;justify-content:center;width:20px;height:20px;cursor:grab;pointer-events:auto;`;
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.style.cssText = `filter:drop-shadow(0 1px 2px rgba(0,0,0,0.3));pointer-events:none;`;
+
+  const circle = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "circle",
+  );
+  circle.setAttribute("cx", "6");
+  circle.setAttribute("cy", "6");
+  circle.setAttribute("r", "5");
+  circle.setAttribute("fill", color);
+  circle.setAttribute("fill-opacity", "0.6");
+  circle.setAttribute("stroke", "#fff");
+  circle.setAttribute("stroke-width", "1.2");
+  svg.appendChild(circle);
+
+  wrapper.appendChild(svg);
+  return wrapper;
+}
+
 /** Create a midpoint marker element for inserting waypoints */
 function createMidpointMarkerEl(color: string): HTMLDivElement {
   const wrapper = document.createElement("div");
@@ -749,6 +777,7 @@ export function RouteDrawingLayer({
           if (isEditable) {
             marker.on("dragstart", () => {
               el.style.cursor = "grabbing";
+              map.getCanvas().style.cursor = "grabbing";
             });
             marker.on("drag", () => {
               const lngLat = marker.getLngLat();
@@ -767,6 +796,7 @@ export function RouteDrawingLayer({
             });
             marker.on("dragend", () => {
               el.style.cursor = "grab";
+              map.getCanvas().style.cursor = "";
               const lngLat = marker.getLngLat();
               onWaypointMove?.(fullIdx, lngLat.lat, lngLat.lng);
 
@@ -790,6 +820,70 @@ export function RouteDrawingLayer({
 
           markers.push(marker);
         });
+
+        // Terrain waypoint dots — show backend-created waypoints in edit mode (draggable)
+        if (isEditable && route.waypoints.some((w) => w.isTerrainPoint)) {
+          route.waypoints.forEach((wp, wpIdx) => {
+            if (!wp.isTerrainPoint) return;
+            const el = createTerrainMarkerEl(route.color);
+            el.style.cursor = "grab";
+            const marker = new maplibregl.Marker({
+              element: el,
+              anchor: "center",
+              draggable: true,
+            })
+              .setLngLat([wp.longitude, wp.latitude])
+              .addTo(map);
+
+            marker.on("dragstart", () => {
+              el.style.cursor = "grabbing";
+              map.getCanvas().style.cursor = "grabbing";
+            });
+            marker.on("drag", () => {
+              const lngLat = marker.getLngLat();
+              // Update the line preview with the moved terrain point
+              const updatedCoords: [number, number][] = route.waypoints.map(
+                (w, i) =>
+                  i === wpIdx
+                    ? [lngLat.lng, lngLat.lat]
+                    : [w.longitude, w.latitude],
+              );
+              const lineCoords = computeLineCoords(updatedCoords, shape);
+              const lineSrc = map.getSource(lineSourceId) as maplibregl.GeoJSONSource;
+              if (lineSrc) {
+                lineSrc.setData({
+                  type: "Feature",
+                  properties: {},
+                  geometry: { type: "LineString", coordinates: lineCoords },
+                });
+              }
+            });
+            marker.on("dragend", () => {
+              el.style.cursor = "grab";
+              map.getCanvas().style.cursor = "";
+              const lngLat = marker.getLngLat();
+              onWaypointMove?.(wpIdx, lngLat.lat, lngLat.lng);
+
+              // Suppress click
+              const suppress = (ce: Event) => {
+                ce.stopImmediatePropagation();
+              };
+              map.getCanvasContainer().addEventListener("click", suppress, {
+                capture: true,
+                once: true,
+              });
+              setTimeout(
+                () =>
+                  map
+                    .getCanvasContainer()
+                    .removeEventListener("click", suppress, true),
+                300,
+              );
+            });
+
+            markers.push(marker);
+          });
+        }
 
         // Midpoint insertion markers (only when editing, only between user waypoints)
         if (isEditable) {
