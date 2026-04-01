@@ -508,6 +508,7 @@ export default function MissionsPage() {
   const [terrainRouteLoadingId, setTerrainRouteLoadingId] = useState<
     string | null
   >(null);
+  const [reTerrainLoading, setReTerrainLoading] = useState(false);
   // Streaming A* state: preview waypoints shown on the map while computing
   const [streamingPreviewMap, setStreamingPreviewMap] = useState<
     Record<string, RouteWaypoint[]>
@@ -561,6 +562,7 @@ export default function MissionsPage() {
     { id: string; message: string; type: "error" | "warning" }[]
   >([]);
   const elevationErrorShown = useRef(false);
+  const reTerrainSeqRef = useRef(0);
 
   const addNotification = useCallback(
     (message: string, type: "error" | "warning" = "warning") => {
@@ -755,6 +757,144 @@ export default function MissionsPage() {
         );
       } finally {
         setTerrainRouteLoadingId(null);
+      }
+    },
+    [reorderWaypoints, addNotification],
+  );
+
+  // ── Re-terrain after waypoint edit (move/insert/delete) ──
+  const reTerrainRoute = useCallback(
+    async (routeId: string) => {
+      const route = useRouteStore.getState().routes.find((r) => r.id === routeId);
+      if (!route) return;
+
+      const hasTerrainPoints = route.waypoints.some((w) => w.isTerrainPoint);
+      if (!hasTerrainPoints) return;
+
+      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+
+      if (userWps.length < 2) {
+        reorderWaypoints(routeId, userWps);
+        return;
+      }
+
+      const first = userWps[0];
+      const last = userWps[userWps.length - 1];
+      const viaUserWps = userWps.slice(1, -1);
+      const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
+      const minAlt = Math.min(...userWps.map((wp) => wp.altitude));
+      const safetyAlt = Math.min(Math.max(minAlt, 5), 50);
+
+      const currentZones = useZoneStore.getState().zones;
+      const noFlyZonesPayload = currentZones.map((z) =>
+        z.coordinates.map((c) => [c.lat, c.lng]),
+      );
+
+      const seq = ++reTerrainSeqRef.current;
+      setTerrainRouteLoadingId(routeId);
+      setReTerrainLoading(true);
+
+      try {
+        const res = await fetch("/api/auto-route", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: [first.latitude, first.longitude],
+            end: [last.latitude, last.longitude],
+            via_points: viaPoints,
+            safety_altitude: safetyAlt,
+            max_altitude:
+              route.flightHeight === "low"
+                ? 40
+                : route.flightHeight === "medium"
+                  ? 80
+                  : 120,
+            no_fly_zones: noFlyZonesPayload,
+          }),
+        });
+
+        if (reTerrainSeqRef.current !== seq) return;
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          addNotification(
+            `Re-terrain failed: ${data?.detail ?? "Backend error"}. Route uses direct lines.`,
+            "warning",
+          );
+          const freshRoute = useRouteStore
+            .getState()
+            .routes.find((r) => r.id === routeId);
+          if (freshRoute) {
+            reorderWaypoints(
+              routeId,
+              freshRoute.waypoints.filter((w) => !w.isTerrainPoint),
+            );
+          }
+          return;
+        }
+
+        const coords: [number, number, number][] =
+          data?.features?.[0]?.geometry?.coordinates ?? [];
+
+        if (coords.length < 2) {
+          addNotification(
+            "Re-terrain returned empty path — keeping direct route.",
+            "warning",
+          );
+          return;
+        }
+
+        if (reTerrainSeqRef.current !== seq) return;
+
+        const newWaypoints: RouteWaypoint[] = coords.map(
+          ([lon, lat, alt], i) => {
+            if (i === 0)
+              return {
+                ...first,
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+              };
+            if (i === coords.length - 1)
+              return {
+                ...last,
+                latitude: lat,
+                longitude: lon,
+                altitude: Math.round(alt),
+              };
+            return {
+              id: crypto.randomUUID(),
+              latitude: lat,
+              longitude: lon,
+              altitude: Math.round(alt),
+              isTerrainPoint: true,
+            };
+          },
+        );
+
+        const finalWps = restoreViaWaypoints(newWaypoints, viaUserWps);
+        reorderWaypoints(routeId, finalWps);
+      } catch {
+        if (reTerrainSeqRef.current !== seq) return;
+        addNotification(
+          "Could not reach terrain backend for re-routing. Route uses direct lines.",
+          "warning",
+        );
+        const freshRoute = useRouteStore
+          .getState()
+          .routes.find((r) => r.id === routeId);
+        if (freshRoute) {
+          reorderWaypoints(
+            routeId,
+            freshRoute.waypoints.filter((w) => !w.isTerrainPoint),
+          );
+        }
+      } finally {
+        if (reTerrainSeqRef.current === seq) {
+          setTerrainRouteLoadingId(null);
+          setReTerrainLoading(false);
+        }
       }
     },
     [reorderWaypoints, addNotification],
@@ -1613,6 +1753,9 @@ export default function MissionsPage() {
                 addNotification("Building height data unavailable.", "warning");
               }
             });
+
+          // Re-fetch terrain path if route was terrain-optimized
+          reTerrainRoute(selectedRouteId);
         }
       }
     },
@@ -1622,6 +1765,7 @@ export default function MissionsPage() {
       routes,
       updateWaypointInRoute,
       addNotification,
+      reTerrainRoute,
     ],
   );
 
@@ -1720,6 +1864,9 @@ export default function MissionsPage() {
               addNotification("Building height data unavailable.", "warning");
             }
           });
+
+        // Re-fetch terrain path if route was terrain-optimized
+        reTerrainRoute(selectedRouteId);
       }
     },
     [
@@ -1730,6 +1877,7 @@ export default function MissionsPage() {
       insertWaypointInRoute,
       updateWaypointInRoute,
       addNotification,
+      reTerrainRoute,
     ],
   );
 
@@ -1745,10 +1893,13 @@ export default function MissionsPage() {
         const route = routes.find((r) => r.id === selectedRouteId);
         if (route && route.waypoints[index]) {
           deleteWaypointFromRoute(selectedRouteId, route.waypoints[index].id);
+
+          // Re-fetch terrain path if route was terrain-optimized
+          reTerrainRoute(selectedRouteId);
         }
       }
     },
-    [routeDrawMode, selectedRouteId, routes, deleteWaypointFromRoute],
+    [routeDrawMode, selectedRouteId, routes, deleteWaypointFromRoute, reTerrainRoute],
   );
 
   // Save route — transform waypoints based on tool type and store shapeType
@@ -2243,6 +2394,17 @@ export default function MissionsPage() {
 
   return (
     <div className="h-screen w-full bg-background overflow-hidden relative">
+      {/* Full-page blocking overlay while re-terraigning route */}
+      {reTerrainLoading && (
+        <div className="absolute inset-0 z-[9999] flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 rounded-xl bg-gray-900/90 border border-gray-700 px-8 py-6 shadow-2xl">
+            <Loader2 className="h-8 w-8 animate-spin text-blue-400" />
+            <span className="text-sm font-medium text-gray-200">
+              Updating terrain route...
+            </span>
+          </div>
+        </div>
+      )}
       {/* Full-screen map */}
       <StationMap
         stations={stations}
