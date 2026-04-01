@@ -559,13 +559,13 @@ export default function MissionsPage() {
 
   // Elevation error notifications
   const [notifications, setNotifications] = useState<
-    { id: string; message: string; type: "error" | "warning" }[]
+    { id: string; message: string; type: "success" | "error" | "warning" | "info" }[]
   >([]);
   const elevationErrorShown = useRef(false);
   const reTerrainSeqRef = useRef(0);
 
   const addNotification = useCallback(
-    (message: string, type: "error" | "warning" = "warning") => {
+    (message: string, type: "success" | "error" | "warning" | "info" = "warning") => {
       const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       setNotifications((prev) => [...prev, { id, message, type }]);
       setTimeout(() => {
@@ -603,14 +603,14 @@ export default function MissionsPage() {
       if (savedM < 1) {
         addNotification(
           "Route is already optimal — no improvement found.",
-          "warning",
+          "info",
         );
         return;
       }
       reorderWaypoints(route.id, optimized);
       addNotification(
         `Route optimized — saved ~${savedM >= 1000 ? (savedM / 1000).toFixed(1) + " km" : Math.round(savedM) + " m"} of flight distance.`,
-        "warning",
+        "success",
       );
     },
     [reorderWaypoints, addNotification],
@@ -642,7 +642,7 @@ export default function MissionsPage() {
       if (fixedCount === 0) {
         addNotification(
           "No altitude adjustments needed — route already clears all terrain.",
-          "warning",
+          "info",
         );
         return;
       }
@@ -651,7 +651,7 @@ export default function MissionsPage() {
       updateRoute(route.id, { hasCollision: false });
       addNotification(
         `Fixed ${fixedCount} waypoint${fixedCount > 1 ? "s" : ""} — altitudes raised to clear terrain/buildings.`,
-        "warning",
+        "success",
       );
     },
     [reorderWaypoints, updateRoute, addNotification],
@@ -702,7 +702,7 @@ export default function MissionsPage() {
         if (!res.ok) {
           addNotification(
             `Terrain routing failed: ${data?.detail ?? "Backend error"}`,
-            "warning",
+            "error",
           );
           return;
         }
@@ -713,7 +713,7 @@ export default function MissionsPage() {
         if (coords.length < 2) {
           addNotification(
             "Backend returned an empty route — check DSM file path.",
-            "warning",
+            "error",
           );
           return;
         }
@@ -748,12 +748,12 @@ export default function MissionsPage() {
         reorderWaypoints(route.id, finalWps);
         addNotification(
           `Terrain route generated — ${finalWps.length} waypoints, terrain-following altitude applied.`,
-          "warning",
+          "success",
         );
       } catch {
         addNotification(
           "Could not reach terrain routing backend. Is it running on port 8000?",
-          "warning",
+          "error",
         );
       } finally {
         setTerrainRouteLoadingId(null);
@@ -820,7 +820,7 @@ export default function MissionsPage() {
         if (!res.ok) {
           addNotification(
             `Re-terrain failed: ${data?.detail ?? "Backend error"}. Route uses direct lines.`,
-            "warning",
+            "error",
           );
           const freshRoute = useRouteStore
             .getState()
@@ -840,7 +840,7 @@ export default function MissionsPage() {
         if (coords.length < 2) {
           addNotification(
             "Re-terrain returned empty path — keeping direct route.",
-            "warning",
+            "error",
           );
           return;
         }
@@ -879,7 +879,7 @@ export default function MissionsPage() {
         if (reTerrainSeqRef.current !== seq) return;
         addNotification(
           "Could not reach terrain backend for re-routing. Route uses direct lines.",
-          "warning",
+          "error",
         );
         const freshRoute = useRouteStore
           .getState()
@@ -911,7 +911,29 @@ export default function MissionsPage() {
         return;
       }
 
-      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const rawUserWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+
+      // Zone-aware routing: read current zones from store
+      const currentZones = useZoneStore.getState().zones;
+      const noFlyZonesPayload = currentZones.map((z) =>
+        z.coordinates.map((c) => [c.lat, c.lng]),
+      );
+      const wpsInZone = rawUserWps.filter((wp) =>
+        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
+      );
+      if (wpsInZone.length > 0) {
+        addNotification(
+          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
+          "warning",
+        );
+      }
+
+      // Optimize user waypoint ORDER before terrain routing (TSP on user wps only)
+      const userWps =
+        rawUserWps.length >= 4
+          ? optimizeWaypointOrder(rawUserWps, currentZones)
+          : rawUserWps;
+
       const first = userWps[0];
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
@@ -923,21 +945,6 @@ export default function MissionsPage() {
         50,
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
-
-      // Zone-aware routing: read current zones from store
-      const currentZones = useZoneStore.getState().zones;
-      const noFlyZonesPayload = currentZones.map((z) =>
-        z.coordinates.map((c) => [c.lat, c.lng]),
-      );
-      const wpsInZone = userWps.filter((wp) =>
-        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
-      );
-      if (wpsInZone.length > 0) {
-        addNotification(
-          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
-          "warning",
-        );
-      }
 
       setTerrainRouteLoadingId(route.id);
 
@@ -963,10 +970,15 @@ export default function MissionsPage() {
         const data = await res.json();
 
         if (!res.ok) {
-          addNotification(
-            `Terrain routing failed: ${data?.detail ?? "Backend error"}`,
-            "warning",
-          );
+          const detail = (data as { detail?: string })?.detail ?? "Backend error";
+          if (detail.includes("could not find a path")) {
+            addNotification(
+              "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.",
+              "error",
+            );
+          } else {
+            addNotification(`Terrain routing failed: ${detail}`, "error");
+          }
           return;
         }
 
@@ -976,7 +988,7 @@ export default function MissionsPage() {
         if (coords.length < 2) {
           addNotification(
             "Backend returned an empty route — check DSM file path.",
-            "warning",
+            "error",
           );
           return;
         }
@@ -1007,16 +1019,12 @@ export default function MissionsPage() {
           },
         );
 
-        // Re-insert original user via-waypoints, then optimize order
-        const restoredWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
-        const finalWaypoints =
-          restoredWaypoints.length >= 4
-            ? optimizeWaypointOrder(restoredWaypoints, useZoneStore.getState().zones)
-            : restoredWaypoints;
+        // Re-insert original user via-waypoints (order already optimized before routing)
+        const finalWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
 
         reorderWaypoints(route.id, finalWaypoints);
 
-        // Re-check optimized route for zone intersections
+        // Re-check terrain route for zone intersections
         const zonesAfter = useZoneStore.getState().zones;
         const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
         if (stillViolates) {
@@ -1027,13 +1035,13 @@ export default function MissionsPage() {
         } else {
           addNotification(
             `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied, no zone violations.`,
-            "warning",
+            "success",
           );
         }
       } catch {
         addNotification(
           "Could not reach terrain routing backend. Is it running on port 8000?",
-          "warning",
+          "error",
         );
       } finally {
         setTerrainRouteLoadingId(null);
@@ -1053,7 +1061,29 @@ export default function MissionsPage() {
         return;
       }
 
-      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const rawUserWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+
+      // Zone-aware routing: read current zones from store
+      const currentZones = useZoneStore.getState().zones;
+      const noFlyZonesPayload = currentZones.map((z) =>
+        z.coordinates.map((c) => [c.lat, c.lng]),
+      );
+      const wpsInZone = rawUserWps.filter((wp) =>
+        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
+      );
+      if (wpsInZone.length > 0) {
+        addNotification(
+          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
+          "warning",
+        );
+      }
+
+      // Optimize user waypoint ORDER before terrain routing (TSP on user wps only)
+      const userWps =
+        rawUserWps.length >= 4
+          ? optimizeWaypointOrder(rawUserWps, currentZones)
+          : rawUserWps;
+
       const first = userWps[0];
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
@@ -1065,21 +1095,6 @@ export default function MissionsPage() {
         50,
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
-
-      // Zone-aware routing: read current zones from store
-      const currentZones = useZoneStore.getState().zones;
-      const noFlyZonesPayload = currentZones.map((z) =>
-        z.coordinates.map((c) => [c.lat, c.lng]),
-      );
-      const wpsInZone = userWps.filter((wp) =>
-        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
-      );
-      if (wpsInZone.length > 0) {
-        addNotification(
-          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
-          "warning",
-        );
-      }
 
       setTerrainRouteLoadingId(route.id);
       setStreamingProgressMap((prev) => ({
@@ -1115,10 +1130,15 @@ export default function MissionsPage() {
 
         if (!res.ok || !res.body) {
           const data = await res.json().catch(() => ({}));
-          addNotification(
-            `Terrain routing failed: ${(data as { detail?: string })?.detail ?? "Backend error"}`,
-            "warning",
-          );
+          const detail = (data as { detail?: string })?.detail ?? "Backend error";
+          if (detail.includes("could not find a path")) {
+            addNotification(
+              "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.",
+              "error",
+            );
+          } else {
+            addNotification(`Terrain routing failed: ${detail}`, "error");
+          }
           return;
         }
 
@@ -1226,10 +1246,15 @@ export default function MissionsPage() {
               isDone = true;
               break;
             } else if (event.type === "error") {
-              addNotification(
-                `Routing error: ${event.message as string}`,
-                "warning",
-              );
+              const msg = event.message as string;
+              if (msg.includes("could not find a path")) {
+                addNotification(
+                  "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.",
+                  "error",
+                );
+              } else {
+                addNotification(`Routing error: ${msg}`, "error");
+              }
               return;
             }
           }
@@ -1243,7 +1268,7 @@ export default function MissionsPage() {
         if (allCoords.length < 2) {
           addNotification(
             "Backend returned an empty route — check DSM file path.",
-            "warning",
+            "error",
           );
           return;
         }
@@ -1257,15 +1282,12 @@ export default function MissionsPage() {
           return wp;
         });
 
-        const restoredWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
-        const finalWaypoints =
-          restoredWaypoints.length >= 4
-            ? optimizeWaypointOrder(restoredWaypoints, useZoneStore.getState().zones)
-            : restoredWaypoints;
+        // Re-insert original user via-waypoints (order already optimized before routing)
+        const finalWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
 
         reorderWaypoints(route.id, finalWaypoints);
 
-        // Re-check optimized route for zone intersections
+        // Re-check terrain route for zone intersections
         const zonesAfter = useZoneStore.getState().zones;
         const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
         if (stillViolates) {
@@ -1276,13 +1298,13 @@ export default function MissionsPage() {
         } else {
           addNotification(
             `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied, no zone violations.`,
-            "warning",
+            "success",
           );
         }
       } catch {
         addNotification(
           "Could not reach terrain routing backend. Is it running on port 8000?",
-          "warning",
+          "error",
         );
       } finally {
         setTerrainRouteLoadingId(null);
@@ -3643,16 +3665,34 @@ export default function MissionsPage() {
                                   route.shapeType !== "circle" &&
                                   route.shapeType !== "polygon" && (
                                     <button
-                                      onClick={() =>
-                                        handleTerrainAndOptimizeStream(route)
-                                      }
+                                      onClick={() => {
+                                        if (routeZoneViolations[route.id]) {
+                                          addNotification(
+                                            "Cannot optimize — waypoint(s) are inside a no-fly zone. Move them outside first.",
+                                            "error",
+                                          );
+                                          return;
+                                        }
+                                        handleTerrainAndOptimizeStream(route);
+                                      }}
                                       disabled={
                                         terrainRouteLoadingId === route.id
                                       }
-                                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                        routeZoneViolations[route.id]
+                                          ? "text-red-400 bg-red-500/10 hover:bg-red-500/20"
+                                          : "text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20"
+                                      }`}
+                                      title={
+                                        routeZoneViolations[route.id]
+                                          ? "Waypoint(s) inside no-fly zone — move them first"
+                                          : "Optimize Route"
+                                      }
                                     >
                                       {terrainRouteLoadingId === route.id ? (
                                         <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : routeZoneViolations[route.id] ? (
+                                        <ShieldOff className="w-3 h-3" />
                                       ) : (
                                         <Mountain className="w-3 h-3" />
                                       )}
@@ -5213,13 +5253,17 @@ export default function MissionsPage() {
             <div
               key={n.id}
               className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs shadow-lg backdrop-blur-sm animate-in slide-in-from-right fade-in duration-300 ${
-                n.type === "error"
-                  ? "bg-red-500/15 border-red-500/40 text-red-200"
-                  : "bg-amber-500/15 border-amber-500/40 text-amber-200"
+                n.type === "success"
+                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                  : n.type === "error"
+                    ? "bg-red-500/15 border-red-500/40 text-red-200"
+                    : n.type === "info"
+                      ? "bg-blue-500/15 border-blue-500/40 text-blue-200"
+                      : "bg-amber-500/15 border-amber-500/40 text-amber-200"
               }`}
             >
               <span className="mt-0.5 shrink-0">
-                {n.type === "error" ? "\u2718" : "\u26A0"}
+                {n.type === "success" ? "\u2714" : n.type === "error" ? "\u2718" : n.type === "info" ? "\u2139" : "\u26A0"}
               </span>
               <span className="flex-1">{n.message}</span>
               <button
