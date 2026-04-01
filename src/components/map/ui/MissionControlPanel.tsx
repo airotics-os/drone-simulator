@@ -32,6 +32,8 @@ import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { hasRouteCollision } from "@/lib/collisionCheck";
 import { convertRouteToMission } from "@/lib/routeToMission";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
+import { useZoneStore } from "@/context/zoneStore";
+import { routeViolatesZones } from "@/lib/zoneCheck";
 
 const SHAPE_LABELS: Record<string, string> = {
   point: "Point",
@@ -132,10 +134,18 @@ export function MissionControlPanel() {
     top: 96,
   });
   const [now, setNow] = useState(Date.now());
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const assignButtonRef = useRef<HTMLButtonElement>(null);
   const stationSearchRef = useRef<HTMLInputElement>(null);
   const routeSearchRef = useRef<HTMLInputElement>(null);
   const wasAssignOpenRef = useRef(false);
+
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMsg(msg);
+    toastTimerRef.current = setTimeout(() => setToastMsg(null), 5000);
+  }, []);
 
   const closeAssignPanel = useCallback(() => {
     setShowAddRoute(false);
@@ -360,12 +370,27 @@ export function MissionControlPanel() {
     if (!route || route.waypoints.length === 0) return;
 
     if (hasRouteCollision(selectedRouteId)) {
+      const msg = `Cannot assign "${route.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page.`;
       addAlert({
         droneId: selectedDroneId,
         severity: "critical",
         title: "Route Collision Detected",
-        message: `Cannot assign "${route.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page.`,
+        message: msg,
       });
+      showToast(msg);
+      return;
+    }
+
+    const zones = useZoneStore.getState().zones;
+    if (routeViolatesZones(route.waypoints, zones)) {
+      const msg = `Cannot assign "${route.name}". The route passes through a restricted zone. Adjust the route in the Missions page to avoid restricted areas.`;
+      addAlert({
+        droneId: selectedDroneId,
+        severity: "critical",
+        title: "Restricted Zone Violation",
+        message: msg,
+      });
+      showToast(msg);
       return;
     }
 
@@ -512,6 +537,7 @@ export function MissionControlPanel() {
   ]);
 
   return (
+    <>
     <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
       {/* Header */}
       <div
@@ -1341,5 +1367,25 @@ export function MissionControlPanel() {
         </>
       )}
     </div>
+
+    {/* Toast notification */}
+    {toastMsg &&
+      typeof document !== "undefined" &&
+      createPortal(
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] max-w-md w-full pointer-events-auto animate-in slide-in-from-top-2 fade-in duration-300">
+          <div className="bg-red-950/95 backdrop-blur-md border border-red-500/40 rounded-lg px-4 py-3 shadow-lg shadow-red-500/10 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-red-200 flex-1">{toastMsg}</p>
+            <button
+              onClick={() => { setToastMsg(null); if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }}
+              className="text-red-400/60 hover:text-red-300 transition-colors flex-shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
