@@ -42,6 +42,8 @@ interface StationMapProps {
   streamingFrontierMap?: Record<string, [number, number][]>;
   /** Saved restricted zones to render on map */
   restrictedZones?: RestrictedZone[];
+  /** Currently selected zone id — map will fly to it */
+  selectedZoneId?: string | null;
   /** True when user is actively drawing a restricted zone boundary */
   zoneDrawMode?: boolean;
   /** Shape type being drawn */
@@ -306,6 +308,7 @@ export default function StationMap({
   streamingPreviewMap = {},
   streamingFrontierMap = {},
   restrictedZones = [],
+  selectedZoneId = null,
   zoneDrawMode = false,
   zoneShape = "polygon",
   activeZonePoints = [],
@@ -826,11 +829,13 @@ export default function StationMap({
         });
         sourceIds.push(srcId);
 
+        const isSelected = zone.id === selectedZoneId;
+
         map.addLayer({
           id: fillId,
           type: "fill",
           source: srcId,
-          paint: { "fill-color": "#ef4444", "fill-opacity": 0.15 },
+          paint: { "fill-color": "#ef4444", "fill-opacity": isSelected ? 0.3 : 0.15 },
         });
         layerIds.push(fillId);
 
@@ -840,8 +845,8 @@ export default function StationMap({
           source: srcId,
           layout: { "line-join": "round" },
           paint: {
-            "line-color": "#ef4444",
-            "line-width": 2,
+            "line-color": isSelected ? "#f87171" : "#ef4444",
+            "line-width": isSelected ? 3 : 2,
             "line-dasharray": [4, 3],
           },
         });
@@ -1007,7 +1012,7 @@ export default function StationMap({
     else map.once("styledata", render);
 
     return cleanup;
-  }, [restrictedZones, zoneDrawMode, zoneShape, activeZonePoints, activeBasemap]);
+  }, [restrictedZones, selectedZoneId, zoneDrawMode, zoneShape, activeZonePoints, activeBasemap]);
 
   // ── Rubber-band: updates on every mousemove while zone drawing ───────────────
   useEffect(() => {
@@ -1096,6 +1101,26 @@ export default function StationMap({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRouteId]);
+
+  // Zoom to selected restricted zone
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedZoneId) return;
+    const zone = restrictedZones.find((z) => z.id === selectedZoneId);
+    if (!zone || zone.coordinates.length === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    zone.coordinates.forEach((c) => {
+      bounds.extend([c.lng, c.lat]);
+    });
+
+    map.fitBounds(bounds, {
+      padding: { top: 50, bottom: 50, left: 350, right: 50 },
+      maxZoom: 16,
+      duration: 1000,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedZoneId]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">

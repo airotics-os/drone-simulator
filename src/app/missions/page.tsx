@@ -559,6 +559,7 @@ export default function MissionsPage() {
   // Waypoint drag-and-drop state
   const dragWpRef = useRef<{ routeId: string; fromIdx: number } | null>(null);
   const [dragOverWpIdx, setDragOverWpIdx] = useState<number | null>(null);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [aiMenuRouteId, setAiMenuRouteId] = useState<string | null>(null);
   const [terrainRouteLoadingId, setTerrainRouteLoadingId] = useState<
     string | null
@@ -2323,6 +2324,7 @@ export default function MissionsPage() {
           setSelectedDroneId(null);
         }}
         restrictedZones={zones}
+        selectedZoneId={selectedZoneId}
         zoneDrawMode={zoneDrawMode}
         zoneShape={zoneShape}
         activeZonePoints={activeZonePoints}
@@ -4412,7 +4414,12 @@ export default function MissionsPage() {
                   zones.map((zone) => (
                     <div
                       key={zone.id}
-                      className="relative rounded-xl overflow-hidden bg-gradient-to-br from-red-500/[0.07] to-transparent border border-red-500/20 shadow-[0_2px_8px_rgba(0,0,0,0.12)]"
+                      onClick={() => setSelectedZoneId(selectedZoneId === zone.id ? null : zone.id)}
+                      className={`relative rounded-xl overflow-hidden bg-gradient-to-br from-red-500/[0.07] to-transparent border shadow-[0_2px_8px_rgba(0,0,0,0.12)] cursor-pointer transition-all ${
+                        selectedZoneId === zone.id
+                          ? "border-red-500 ring-1 ring-red-500/40 shadow-[0_0_12px_rgba(239,68,68,0.25)]"
+                          : "border-red-500/20 hover:border-red-500/40"
+                      }`}
                     >
                       {/* Left accent */}
                       <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl bg-red-500" />
