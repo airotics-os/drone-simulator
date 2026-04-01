@@ -1357,6 +1357,18 @@ export default function MissionsPage() {
     return map;
   }, [routes, zones]);
 
+  // Only checks if user waypoints are inside zones (not segment crossings) — used for optimize button
+  const routeWaypointsInZone = useMemo(() => {
+    const map: Record<string, boolean> = {};
+    for (const route of routes) {
+      const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      map[route.id] = zones.length > 0 && userWps.some((wp) =>
+        zones.some((z) => z.coordinates.length >= 3 && isWpInZone(wp.latitude, wp.longitude, z)),
+      );
+    }
+    return map;
+  }, [routes, zones]);
+
   const stationZoneViolations = useMemo(() => {
     const map: Record<number, boolean> = {};
     for (const station of stations) {
@@ -3694,7 +3706,7 @@ export default function MissionsPage() {
                                   route.shapeType !== "polygon" && (
                                     <button
                                       onClick={() => {
-                                        if (routeZoneViolations[route.id]) {
+                                        if (routeWaypointsInZone[route.id]) {
                                           addNotification(
                                             "Cannot optimize — waypoint(s) are inside a no-fly zone. Move them outside first.",
                                             "error",
@@ -3707,19 +3719,19 @@ export default function MissionsPage() {
                                         terrainRouteLoadingId === route.id
                                       }
                                       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                                        routeZoneViolations[route.id]
+                                        routeWaypointsInZone[route.id]
                                           ? "text-red-400 bg-red-500/10 hover:bg-red-500/20"
                                           : "text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20"
                                       }`}
                                       title={
-                                        routeZoneViolations[route.id]
+                                        routeWaypointsInZone[route.id]
                                           ? "Waypoint(s) inside no-fly zone — move them first"
                                           : "Optimize Route"
                                       }
                                     >
                                       {terrainRouteLoadingId === route.id ? (
                                         <Loader2 className="w-3 h-3 animate-spin" />
-                                      ) : routeZoneViolations[route.id] ? (
+                                      ) : routeWaypointsInZone[route.id] ? (
                                         <ShieldOff className="w-3 h-3" />
                                       ) : (
                                         <Mountain className="w-3 h-3" />
