@@ -928,10 +928,21 @@ export default function MissionsPage() {
             : restoredWaypoints;
 
         reorderWaypoints(route.id, finalWaypoints);
-        addNotification(
-          `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied.`,
-          "warning",
-        );
+
+        // Re-check optimized route for zone intersections
+        const zonesAfter = useZoneStore.getState().zones;
+        const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
+        if (stillViolates) {
+          addNotification(
+            `Route optimized but still intersects restricted zone(s). Consider adjusting waypoints.`,
+            "warning",
+          );
+        } else {
+          addNotification(
+            `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied, no zone violations.`,
+            "warning",
+          );
+        }
       } catch {
         addNotification(
           "Could not reach terrain routing backend. Is it running on port 8000?",
@@ -1163,10 +1174,21 @@ export default function MissionsPage() {
             : restoredWaypoints;
 
         reorderWaypoints(route.id, finalWaypoints);
-        addNotification(
-          `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied.`,
-          "warning",
-        );
+
+        // Re-check optimized route for zone intersections
+        const zonesAfter = useZoneStore.getState().zones;
+        const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
+        if (stillViolates) {
+          addNotification(
+            `Route optimized but still intersects restricted zone(s). Consider adjusting waypoints.`,
+            "warning",
+          );
+        } else {
+          addNotification(
+            `Route optimized — ${finalWaypoints.length} terrain-aware waypoints applied, no zone violations.`,
+            "warning",
+          );
+        }
       } catch {
         addNotification(
           "Could not reach terrain routing backend. Is it running on port 8000?",
@@ -1214,10 +1236,8 @@ export default function MissionsPage() {
   const routeZoneViolations = useMemo(() => {
     const map: Record<string, boolean> = {};
     for (const route of routes) {
-      map[route.id] = routeViolatesZones(
-        route.waypoints.filter((w) => !w.isTerrainPoint),
-        zones,
-      );
+      // Check all waypoints including terrain points for zone violations
+      map[route.id] = routeViolatesZones(route.waypoints, zones);
     }
     return map;
   }, [routes, zones]);
