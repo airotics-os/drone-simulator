@@ -727,7 +727,7 @@ export default function MissionsPage() {
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
       const minAlt = Math.min(...userWps.map((wp) => wp.altitude));
-      const safetyAlt = Math.max(minAlt, 5);
+      const safetyAlt = Math.min(Math.max(minAlt, 5), 50);
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
       setTerrainRouteLoadingId(route.id);
@@ -831,9 +831,12 @@ export default function MissionsPage() {
       const first = userWps[0];
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
-      const safetyAlt = Math.max(
-        Math.min(...userWps.map((wp) => wp.altitude)),
-        5,
+      const safetyAlt = Math.min(
+        Math.max(
+          Math.min(...userWps.map((wp) => wp.altitude)),
+          5,
+        ),
+        50,
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
@@ -970,9 +973,12 @@ export default function MissionsPage() {
       const first = userWps[0];
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
-      const safetyAlt = Math.max(
-        Math.min(...userWps.map((wp) => wp.altitude)),
-        5,
+      const safetyAlt = Math.min(
+        Math.max(
+          Math.min(...userWps.map((wp) => wp.altitude)),
+          5,
+        ),
+        50,
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
 
@@ -3556,7 +3562,6 @@ export default function MissionsPage() {
                                 {route.hasCollision && (
                                   <button
                                     onClick={() => {
-                                      setAiMenuRouteId(null);
                                       handleFixCollisions(route);
                                     }}
                                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 transition-colors"
