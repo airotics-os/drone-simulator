@@ -509,6 +509,8 @@ export default function MissionsPage() {
     string | null
   >(null);
   const [reTerrainLoading, setReTerrainLoading] = useState(false);
+  const [savingRoute, setSavingRoute] = useState(false);
+  const [chartLoading, setChartLoading] = useState(false);
   // Streaming A* state: preview waypoints shown on the map while computing
   const [streamingPreviewMap, setStreamingPreviewMap] = useState<
     Record<string, RouteWaypoint[]>
@@ -1927,6 +1929,8 @@ export default function MissionsPage() {
   // Save route — transform waypoints based on tool type and store shapeType
   const handleSaveRoute = useCallback(async () => {
     if (!routeForm.name.trim() || !canFinishDrawing) return;
+    setSavingRoute(true);
+    try {
 
     // Validate altitude floor & ceiling
     const violations: string[] = [];
@@ -2131,6 +2135,9 @@ export default function MissionsPage() {
     cancelDrawing();
     setSidebarTab("routes");
     setSidebarCollapsed(false);
+    } finally {
+      setSavingRoute(false);
+    }
   }, [
     routeForm,
     activeDrawingWaypoints,
@@ -3585,11 +3592,13 @@ export default function MissionsPage() {
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  const opening = elevationChartRouteId !== route.id;
                                   setElevationChartRouteId(
                                     elevationChartRouteId === route.id
                                       ? null
                                       : route.id,
                                   );
+                                  if (opening) setChartLoading(true);
                                 }}
                                 className={`p-1.5 rounded-lg transition-all ${
                                   elevationChartRouteId === route.id
@@ -4996,10 +5005,11 @@ export default function MissionsPage() {
                 </button>
                 <button
                   onClick={handleSaveRoute}
-                  disabled={!routeForm.name.trim()}
-                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!routeForm.name.trim() || savingRoute}
+                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  Save Route
+                  {savingRoute && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {savingRoute ? "Saving…" : "Save Route"}
                 </button>
               </div>
             </div>
@@ -5243,7 +5253,7 @@ export default function MissionsPage() {
 
       {/* Elevation Profile Chart */}
       {elevationChartRouteId && (
-        <ElevationProfileChart routeId={elevationChartRouteId} />
+        <ElevationProfileChart routeId={elevationChartRouteId} onLoaded={() => setChartLoading(false)} />
       )}
 
       {/* Notification toasts */}
@@ -5274,6 +5284,25 @@ export default function MissionsPage() {
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {/* Full-screen loading overlay */}
+      {(savingRoute || terrainRouteLoadingId || chartLoading) && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100]">
+          <div className="bg-card rounded-xl border border-border px-8 py-6 flex flex-col items-center gap-3 shadow-2xl">
+            <Loader2 className="w-10 h-10 animate-spin text-primary" />
+            <p className="text-sm font-medium text-foreground">
+              {savingRoute
+                ? "Saving route…"
+                : chartLoading
+                  ? "Loading elevation profile…"
+                  : terrainRouteLoadingId && streamingProgressMap[terrainRouteLoadingId]
+                  ? streamingProgressMap[terrainRouteLoadingId].totalSegments > 1
+                    ? `Optimizing route — Segment ${streamingProgressMap[terrainRouteLoadingId].segment + 1}/${streamingProgressMap[terrainRouteLoadingId].totalSegments} · ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes`
+                    : `Optimizing route — ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes explored`
+                  : "Optimizing route…"}
+            </p>
+          </div>
         </div>
       )}
     </div>

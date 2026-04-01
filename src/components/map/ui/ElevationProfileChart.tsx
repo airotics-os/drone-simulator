@@ -12,6 +12,7 @@ import { useElevationStore, type SurfacePoint } from "@/context/elevationStore";
 
 interface ElevationProfileChartProps {
   routeId: string;
+  onLoaded?: () => void;
 }
 
 interface DataPoint {
@@ -79,7 +80,7 @@ const MARGIN = { top: 38, right: 16, bottom: 12, left: 42 };
 const DOT_R = 14;
 const MIN_Y_MAX = 200;
 
-export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
+export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileChartProps) {
   const route = useRouteStore((s) => s.routes.find((r) => r.id === routeId));
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -375,6 +376,13 @@ export function ElevationProfileChart({ routeId }: ElevationProfileChartProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route?.id, wpFingerprint, isPolygon, samplePointsMemo]);
+
+  /* ── Notify parent when data is ready ── */
+  useEffect(() => {
+    if (terrainSamples && surfaceSamples && onLoaded) {
+      onLoaded();
+    }
+  }, [terrainSamples, surfaceSamples, onLoaded]);
 
   /* ── D3 rendering ── */
   useEffect(() => {
