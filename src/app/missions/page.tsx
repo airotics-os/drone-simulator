@@ -511,6 +511,7 @@ export default function MissionsPage() {
   const [reTerrainLoading, setReTerrainLoading] = useState(false);
   const [savingRoute, setSavingRoute] = useState(false);
   const [chartLoading, setChartLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
   // Streaming A* state: preview waypoints shown on the map while computing
   const [streamingPreviewMap, setStreamingPreviewMap] = useState<
     Record<string, RouteWaypoint[]>
@@ -2908,21 +2909,27 @@ export default function MissionsPage() {
                                           isNaN(lon)
                                         )
                                           return;
-                                        if (editingStationId !== null) {
-                                          updateStation(editingStationId, {
-                                            name: form.name.trim(),
-                                            location: {
-                                              latitude: lat,
-                                              longitude: lon,
-                                              height: h,
-                                            },
-                                          });
-                                        }
-                                        setEditingStationId(null);
-                                        setModalMode(null);
+                                        setActionLoading("Updating station…");
+                                        setTimeout(() => {
+                                          if (editingStationId !== null) {
+                                            updateStation(editingStationId, {
+                                              name: form.name.trim(),
+                                              location: {
+                                                latitude: lat,
+                                                longitude: lon,
+                                                height: h,
+                                              },
+                                            });
+                                          }
+                                          setEditingStationId(null);
+                                          setModalMode(null);
+                                          setActionLoading(null);
+                                        }, 400);
                                       }}
-                                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
+                                      disabled={!!actionLoading}
+                                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
+                                      {actionLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
                                       Update
                                     </button>
                                   </div>
@@ -3264,9 +3271,21 @@ export default function MissionsPage() {
                                       Cancel
                                     </button>
                                     <button
-                                      onClick={handleEditDrone}
-                                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
+                                      onClick={() => {
+                                        if (!editingDroneId) return;
+                                        const lat = parseFloat(droneForm.latitude);
+                                        const lng = parseFloat(droneForm.longitude);
+                                        if (!droneForm.name.trim() || !droneForm.model.trim() || isNaN(lat) || isNaN(lng)) return;
+                                        setActionLoading("Updating drone…");
+                                        setTimeout(() => {
+                                          handleEditDrone();
+                                          setActionLoading(null);
+                                        }, 400);
+                                      }}
+                                      disabled={!!actionLoading}
+                                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
+                                      {actionLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
                                       Update
                                     </button>
                                   </div>
@@ -4786,15 +4805,21 @@ export default function MissionsPage() {
                     const lon = parseFloat(form.longitude);
                     const h = parseFloat(form.height) || 0;
                     if (!form.name.trim() || isNaN(lat) || isNaN(lon)) return;
-                    addStation({
-                      name: form.name.trim(),
-                      location: { latitude: lat, longitude: lon, height: h },
-                      waypointsGroup: [],
-                    });
-                    setModalMode(null);
+                    setActionLoading("Creating station…");
+                    setTimeout(() => {
+                      addStation({
+                        name: form.name.trim(),
+                        location: { latitude: lat, longitude: lon, height: h },
+                        waypointsGroup: [],
+                      });
+                      setModalMode(null);
+                      setActionLoading(null);
+                    }, 400);
                   }}
-                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2 rounded-lg text-sm transition-all"
+                  disabled={!!actionLoading}
+                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2 rounded-lg text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
+                  {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Create
                 </button>
               </div>
@@ -4917,9 +4942,20 @@ export default function MissionsPage() {
                   Cancel
                 </button>
                 <button
-                  onClick={handleAddDrone}
-                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all"
+                  onClick={() => {
+                    const lat = parseFloat(droneForm.latitude);
+                    const lng = parseFloat(droneForm.longitude);
+                    if (!droneForm.name.trim() || !droneForm.model.trim() || isNaN(lat) || isNaN(lng)) return;
+                    setActionLoading("Adding drone…");
+                    setTimeout(() => {
+                      handleAddDrone();
+                      setActionLoading(null);
+                    }, 400);
+                  }}
+                  disabled={!!actionLoading}
+                  className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
+                  {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   Add Drone
                 </button>
               </div>
@@ -5287,16 +5323,18 @@ export default function MissionsPage() {
         </div>
       )}
       {/* Full-screen loading overlay */}
-      {(savingRoute || terrainRouteLoadingId || chartLoading) && (
+      {(savingRoute || terrainRouteLoadingId || chartLoading || actionLoading) && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100]">
           <div className="bg-card rounded-xl border border-border px-8 py-6 flex flex-col items-center gap-3 shadow-2xl">
             <Loader2 className="w-10 h-10 animate-spin text-primary" />
             <p className="text-sm font-medium text-foreground">
-              {savingRoute
-                ? "Saving route…"
-                : chartLoading
-                  ? "Loading elevation profile…"
-                  : terrainRouteLoadingId && streamingProgressMap[terrainRouteLoadingId]
+              {actionLoading
+                ? actionLoading
+                : savingRoute
+                  ? "Saving route…"
+                  : chartLoading
+                    ? "Loading elevation profile…"
+                    : terrainRouteLoadingId && streamingProgressMap[terrainRouteLoadingId]
                   ? streamingProgressMap[terrainRouteLoadingId].totalSegments > 1
                     ? `Optimizing route — Segment ${streamingProgressMap[terrainRouteLoadingId].segment + 1}/${streamingProgressMap[terrainRouteLoadingId].totalSegments} · ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes`
                     : `Optimizing route — ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes explored`
