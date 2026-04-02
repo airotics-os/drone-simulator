@@ -1,6 +1,6 @@
 # AI Route Planning System
 
-This document covers the AI-powered route planning pipeline used in the drone simulator, including A\* pathfinding on rasterized terrain, no-fly zone enforcement, path smoothing, collision detection, and waypoint optimization.
+This document covers the AI-powered route planning pipeline used in the drone simulator, including A\* and D\* Lite pathfinding on rasterized terrain, no-fly zone enforcement, path smoothing, collision detection, and waypoint optimization.
 
 ---
 
@@ -15,7 +15,7 @@ Frontend (React/Cesium)  -->  Next.js API Bridge  -->  Python Backend (FastAPI)
 
 | Layer | Key Files |
 |-------|-----------|
-| Backend | `backend/drone-route-kr/src/router.py`, `api.py`, `geo_utils.py` |
+| Backend | `backend/drone-route-kr/src/router.py`, `api.py`, `geo_utils.py`, `dstar_lite.py` |
 | API Bridge | `src/app/api/auto-route/route.ts`, `src/app/api/auto-route/stream/route.ts` |
 | Frontend Stores | `src/context/routeStore.ts`, `elevationStore.ts`, `zoneStore.ts` |
 | Frontend Libs | `src/lib/elevation.ts`, `collisionRerouter.ts`, `routeOptimizer.ts`, `collisionCheck.ts` |
@@ -68,9 +68,13 @@ The result: A\* cannot route through any cell that falls inside a no-fly polygon
 
 ---
 
-## 3. A\* Pathfinding
+## 3. Pathfinding Algorithms
 
-### Standard mode (`router.py :: plan_route()`)
+The system supports two pathfinding algorithms, selectable per-request via the `algorithm` API parameter or globally via the `ROUTING_ALGORITHM` environment variable (default: `astar`).
+
+### 3.1 A\* Search
+
+#### Standard mode (`router.py :: plan_route()`)
 
 Uses the `pathfinding` library with `AStarFinder(diagonal_movement=DiagonalMovement.always)`:
 
@@ -79,7 +83,7 @@ Uses the `pathfinding` library with `AStarFinder(diagonal_movement=DiagonalMovem
 - Diagonal moves cost ~1.414x a cardinal move (Euclidean cost).
 - The finder returns a list of `(row, col)` grid cells.
 
-### Streaming mode (`router.py :: plan_route_stream()`)
+#### Streaming mode (`router.py :: plan_route_stream()`)
 
 A custom A\* generator (`_astar_generator()`) that yields real-time progress events for frontend visualization:
 
@@ -88,7 +92,46 @@ A custom A\* generator (`_astar_generator()`) that yields real-time progress eve
   h(r, c) = max(dr, dc) + (sqrt(2) - 1) * min(dr, dc)
   ```
 - **Frontier batching**: emits explored frontier pixels every 150 cells to control data volume.
-- **Event types** (Server-Sent Events):
+
+### 3.2 D\* Lite (Incremental Replanning)
+
+**File:** `backend/drone-route-kr/src/dstar_lite.py`
+
+D\* Lite is an incremental search algorithm optimized for repeated planning on the same graph when only small changes occur between queries. It is particularly effective when users interactively drag waypoints or obstacles change.
+
+#### Core class: `DStarLite`
+
+- `compute_shortest_path()` -- main search loop
+- `extract_path()` -- greedy successor-following path extraction
+- `update_cost(r, c, new_weight)` -- update a single cell's traversal cost
+- `update_start(new_start)` -- handle start position changes
+- `replan()` -- trigger incremental replanning after cost changes
+
+#### Session caching (`router.py`)
+
+D\* Lite planners are cached in a session store keyed by a SHA256 hash of `(start, end, DSM path)`:
+
+```python
+_dstar_sessions: dict[str, dict] = {}   # session_id → planner state
+_SESSION_TTL_S: float = 600.0           # 10-minute expiration
+```
+
+When a route request hits an existing session:
+1. Detect changed cells between old and new weight matrices.
+2. Call `planner.replan(new_start, cost_changes)` instead of full recompute.
+3. Reuse the majority of previous computation for dramatically faster updates.
+
+Expired sessions are pruned automatically before each D\* search.
+
+#### Standard mode (`router.py :: plan_route_dstar()`)
+
+Same signature as `plan_route()` plus an optional `session_id`. Returns `list[tuple[lat, lon, alt_msl]]`.
+
+#### Streaming mode (`router.py :: plan_route_stream_dstar()`)
+
+Streaming generator using `dstar_lite_generator()`. Emits the same SSE event format as the A\* streamer for drop-in frontend compatibility.
+
+### 3.3 SSE Event Types (both algorithms)
 
 | Event | Purpose |
 |-------|---------|
@@ -101,9 +144,9 @@ A custom A\* generator (`_astar_generator()`) that yields real-time progress eve
 | `segment_done` | Final waypoints for segment |
 | `done` | Total waypoint count |
 
-### Via-point support
+### 3.4 Via-point support
 
-When intermediate via-points are provided, the route is computed as a sequence of A\* segments (start -> via1 -> via2 -> ... -> end). Each segment is solved independently and concatenated.
+When intermediate via-points are provided, the route is computed as a sequence of segments (start -> via1 -> via2 -> ... -> end). Each segment is solved independently and concatenated. This applies to both A\* and D\* Lite.
 
 ---
 
@@ -140,6 +183,8 @@ DEFAULT_MAX_ALTITUDE_M    = 120.0     # ROK legal flight ceiling
 WEIGHT_SCALE              = 10        # weight resolution (1-10)
 MAX_OUTPUT_WAYPOINTS      = 200       # downsampling cap
 DSM_BUFFER_PX             = 500       # padding around route bbox
+ROUTING_ALGORITHM         = "astar"   # "astar" or "dstar" (env: ROUTING_ALGORITHM)
+_SESSION_TTL_S            = 600.0     # D* Lite session cache expiration (10 min)
 ```
 
 ---
@@ -156,19 +201,22 @@ DSM_BUFFER_PX             = 500       # padding around route bbox
   "via_points": [[lat, lon], ...],
   "safety_altitude": 5,
   "max_altitude": 120,
-  "no_fly_zones": [[[lat, lon], ...], ...]
+  "no_fly_zones": [[[lat, lon], ...], ...],
+  "algorithm": "astar" | "dstar"
 }
 ```
 
-**Response:** GeoJSON `FeatureCollection` with a 3D `LineString` `[lon, lat, alt_msl]`.
+The `algorithm` field is optional. If omitted, the server uses the `ROUTING_ALGORITHM` environment variable (default: `astar`).
+
+**Response:** GeoJSON `FeatureCollection` with a 3D `LineString` `[lon, lat, alt_msl]`. The response properties include `"algorithm"` indicating which algorithm was used.
 
 ### `POST /api/route/stream` -- Server-Sent Events
 
-Same request body. Returns an SSE stream with real-time progress events (see Section 3).
+Same request body. Returns an SSE stream with real-time progress events (see Section 3). Both A\* and D\* Lite use the same SSE event format.
 
 ### `GET /health`
 
-Returns DSM file availability status.
+Returns DSM file availability status and the configured default algorithm (`"algorithm": "astar"|"dstar"`).
 
 ### Next.js Proxy
 
@@ -262,7 +310,7 @@ Two collision types:
          |
 5. POST /api/auto-route (or /stream) --> Next.js proxy --> Python backend
          |
-6. Backend: crop DSM -> build weight matrix -> block no-fly zones -> A* -> smooth -> assign altitude
+6. Backend: crop DSM -> build weight matrix -> block no-fly zones -> A*/D* Lite -> smooth -> assign altitude
          |
 7. Return [lon, lat, alt][] as GeoJSON (or SSE events)
          |
@@ -285,7 +333,7 @@ a = sin^2(dlat/2) + cos(lat1) * cos(lat2) * sin^2(dlon/2)
 d = R * 2 * atan2(sqrt(a), sqrt(1 - a))
 ```
 
-### A\* weight from DSM
+### Weight from DSM (both algorithms)
 
 ```
 weight = int(10 * (dsm / max_altitude)) + 1   // range [1, 10]
