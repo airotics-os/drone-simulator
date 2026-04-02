@@ -1,12 +1,16 @@
 """
-FastAPI endpoint for the 3D A* drone routing engine.
+FastAPI endpoint for the 3D drone routing engine (A* / D* Lite).
 
 POST /api/route
-  Body: { start: [lat, lon], end: [lat, lon], via_points?: [[lat, lon], ...], safety_altitude?: float, max_altitude?: float }
+  Body: { start: [lat, lon], end: [lat, lon], via_points?: [[lat, lon], ...],
+          safety_altitude?: float, max_altitude?: float, algorithm?: "astar"|"dstar" }
   Returns: GeoJSON FeatureCollection with a LineString (x=lon, y=lat, z=alt_msl)
 
+POST /api/route/stream
+  Same body → streams SSE progress events.
+
 GET /health
-  Returns: { status: "ok", dsm_loaded: bool }
+  Returns: { status: "ok", dsm_loaded: bool, algorithm: str }
 """
 from __future__ import annotations
 
@@ -19,20 +23,25 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from typing import Optional
+
 from pydantic import BaseModel, Field, field_validator
 
 from src.router import (
     DEFAULT_MAX_ALTITUDE_M,
     DEFAULT_SAFETY_ALTITUDE_M,
+    ROUTING_ALGORITHM,
     plan_route,
+    plan_route_dstar,
     plan_route_stream,
+    plan_route_stream_dstar,
 )
 
 # ── App setup ──────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="Drone Route KR",
-    description="3D A* terrain-aware drone routing for South Korea DSM data",
-    version="1.0.0",
+    description="3D terrain-aware drone routing (A* / D* Lite) for South Korea DSM data",
+    version="2.0.0",
 )
 
 # Allow the Next.js dev server (port 3000) and any localhost origin
@@ -79,6 +88,13 @@ class RouteRequest(BaseModel):
             "Each polygon is [[lat, lon], ...] with ≥3 vertices."
         ),
     )
+    algorithm: Optional[str] = Field(
+        None,
+        description=(
+            'Pathfinding algorithm: "astar" or "dstar". '
+            "If omitted, uses the ROUTING_ALGORITHM env var (default: astar)."
+        ),
+    )
 
     @field_validator("start", "end")
     @classmethod
@@ -108,7 +124,19 @@ class RouteRequest(BaseModel):
 @app.get("/health")
 def health_check() -> dict:
     dsm_exists = Path(DSM_PATH).exists()
-    return {"status": "ok", "dsm_loaded": dsm_exists, "dsm_path": DSM_PATH}
+    return {
+        "status": "ok",
+        "dsm_loaded": dsm_exists,
+        "dsm_path": DSM_PATH,
+        "algorithm": ROUTING_ALGORITHM,
+    }
+
+
+def _resolve_algorithm(req: RouteRequest) -> str:
+    """Pick algorithm: per-request override > env var > default."""
+    if req.algorithm and req.algorithm.lower() in ("astar", "dstar"):
+        return req.algorithm.lower()
+    return ROUTING_ALGORITHM
 
 
 @app.post("/api/route")
@@ -116,13 +144,17 @@ def compute_route(req: RouteRequest) -> dict:
     """
     Compute a terrain-aware 3D flight path through one or more GPS waypoints.
 
-    If via_points are provided the route is computed as sequential A* segments:
+    If via_points are provided the route is computed as sequential segments:
     start → via[0] → via[1] → … → end, then concatenated into a single LineString.
+
+    The pathfinding algorithm is selected by the `algorithm` field in the request
+    body, falling back to the ROUTING_ALGORITHM env var (default: astar).
 
     Returns a GeoJSON FeatureCollection containing a single LineString feature
     with 3D coordinates [longitude, latitude, altitude_msl].
     """
     dsm_path = DSM_PATH
+    algo = _resolve_algorithm(req)
 
     if not Path(dsm_path).exists():
         raise HTTPException(
@@ -134,6 +166,9 @@ def compute_route(req: RouteRequest) -> dict:
             ),
         )
 
+    # Select routing function
+    route_fn = plan_route_dstar if algo == "dstar" else plan_route
+
     # Build ordered list of [lat, lon] checkpoints: start → vias → end
     checkpoints = [req.start] + req.via_points + [req.end]
 
@@ -143,7 +178,7 @@ def compute_route(req: RouteRequest) -> dict:
         for i in range(len(checkpoints) - 1):
             seg_start = checkpoints[i]
             seg_end = checkpoints[i + 1]
-            segment = plan_route(
+            segment = route_fn(
                 start_lat=seg_start[0],
                 start_lon=seg_start[1],
                 end_lat=seg_end[0],
@@ -178,6 +213,7 @@ def compute_route(req: RouteRequest) -> dict:
             "start": req.start,
             "end": req.end,
             "via_points": req.via_points,
+            "algorithm": algo,
         },
     }
 
@@ -187,7 +223,9 @@ def compute_route(req: RouteRequest) -> dict:
 @app.post("/api/route/stream")
 async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
     """
-    Stream A* routing progress as Server-Sent Events (SSE).
+    Stream routing progress as Server-Sent Events (SSE).
+
+    Uses A* or D* Lite based on request `algorithm` field / ROUTING_ALGORITHM env var.
 
     Emits a sequence of JSON events:
       {"type": "start", "segments": N}
@@ -207,13 +245,16 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
             ),
         )
 
+    algo = _resolve_algorithm(req)
+    stream_fn = plan_route_stream_dstar if algo == "dstar" else plan_route_stream
+
     q: asyncio.Queue = asyncio.Queue()
     loop = asyncio.get_event_loop()
 
     def worker() -> None:
         try:
             via = [(p[0], p[1]) for p in req.via_points]
-            for event in plan_route_stream(
+            for event in stream_fn(
                 req.start[0],
                 req.start[1],
                 req.end[0],
