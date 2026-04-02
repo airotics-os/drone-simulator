@@ -595,25 +595,46 @@ export default function ChatBot() {
         const data: {
           content: ApiContentBlock[];
           stop_reason: string;
+          error?: string;
         } = await res.json();
 
+        // Guard against missing or malformed content
+        const contentBlocks: ApiContentBlock[] = Array.isArray(data.content)
+          ? data.content
+          : typeof data.content === "string"
+            ? [{ type: "text" as const, text: data.content }]
+            : [];
+
+        if (data.error) {
+          setDisplayMessages((prev) => [
+            ...prev,
+            { role: "assistant", content: `Error: ${data.error}` },
+          ]);
+          break;
+        }
+
         // Add assistant response to history
-        history.push({ role: "assistant", content: data.content });
+        history.push({ role: "assistant", content: contentBlocks });
 
         if (data.stop_reason !== "tool_use") {
           // Extract final text
-          const textBlock = data.content.find((b) => b.type === "text");
+          const textBlock = contentBlocks.find((b) => b.type === "text");
           if (textBlock?.text) {
             setDisplayMessages((prev) => [
               ...prev,
               { role: "assistant", content: textBlock.text! },
+            ]);
+          } else if (contentBlocks.length === 0) {
+            setDisplayMessages((prev) => [
+              ...prev,
+              { role: "assistant", content: "No response received. Please try again." },
             ]);
           }
           break;
         }
 
         // Execute tool calls
-        const toolUseBlocks = data.content.filter(
+        const toolUseBlocks = contentBlocks.filter(
           (b) => b.type === "tool_use",
         );
         const toolResults: Array<{

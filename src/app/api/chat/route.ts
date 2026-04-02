@@ -399,11 +399,11 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${KIE_API_KEY}`,
-        "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-opus-4-5",
+        model: "claude-haiku-4-5",
         max_tokens: 4096,
+        stream: false,
         system: SYSTEM_PROMPT,
         tools,
         messages,
@@ -417,9 +417,29 @@ export async function POST(req: NextRequest) {
 
     const data = await response.json();
 
+    // Handle KIE-specific error format: { code, msg }
+    if (data.code && data.code !== 200) {
+      const errMsg = data.msg ?? `Error code ${data.code}`;
+      return NextResponse.json(
+        { error: `KIE API: ${errMsg}` },
+        { status: 502 },
+      );
+    }
+
+    // Handle standard Anthropic error format: { error: { message } }
+    if (data.error) {
+      const errMsg = typeof data.error === "string"
+        ? data.error
+        : data.error?.message ?? JSON.stringify(data.error);
+      return NextResponse.json(
+        { error: `KIE API: ${errMsg}` },
+        { status: 502 },
+      );
+    }
+
     return NextResponse.json({
-      content: data.content,
-      stop_reason: data.stop_reason,
+      content: data.content ?? [],
+      stop_reason: data.stop_reason ?? "end_turn",
     });
   } catch (error) {
     console.error("Chat API error:", error);
