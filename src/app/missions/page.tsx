@@ -2643,37 +2643,34 @@ export default function MissionsPage() {
 
           {/* Summary stats */}
           <div className="flex-shrink-0 px-3 py-2 border-b border-border">
-            <div className="flex items-center gap-3 px-4 py-2 bg-card/90 backdrop-blur-md rounded-lg border border-border shadow-lg">
-              <div className="flex items-center gap-1.5 text-xs">
+            <div className="grid grid-cols-4 gap-1 px-2 py-2 bg-card/90 backdrop-blur-md rounded-lg border border-border shadow-lg">
+              <div className="flex flex-col items-center gap-0.5 text-xs">
                 <Building2 className="w-3.5 h-3.5 text-blue-500" />
                 <span className="font-semibold text-foreground">
                   {stations.length}
                 </span>
-                <span className="text-muted-foreground">Stations</span>
+                <span className="text-muted-foreground text-[10px]">Stations</span>
               </div>
-              <div className="h-4 w-px bg-border" />
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-col items-center gap-0.5 text-xs">
                 <DroneIcon className="w-3.5 h-3.5 text-green-500" />
                 <span className="font-semibold text-foreground">
                   {drones.length}
                 </span>
-                <span className="text-muted-foreground">Drones</span>
+                <span className="text-muted-foreground text-[10px]">Drones</span>
               </div>
-              <div className="h-4 w-px bg-border" />
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-col items-center gap-0.5 text-xs">
                 <Route className="w-3.5 h-3.5 text-purple-500" />
                 <span className="font-semibold text-foreground">
                   {routes.length}
                 </span>
-                <span className="text-muted-foreground">Routes</span>
+                <span className="text-muted-foreground text-[10px]">Routes</span>
               </div>
-              <div className="h-4 w-px bg-border" />
-              <div className="flex items-center gap-1.5 text-xs">
+              <div className="flex flex-col items-center gap-0.5 text-xs">
                 <ShieldOff className="w-3.5 h-3.5 text-red-400" />
                 <span className="font-semibold text-foreground">
                   {zones.length}
                 </span>
-                <span className="text-muted-foreground">Zones</span>
+                <span className="text-muted-foreground text-[10px]">Zones</span>
               </div>
             </div>
           </div>
