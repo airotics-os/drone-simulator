@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const KIE_API_URL = "https://api.kie.ai/claude/v1/messages";
-const KIE_API_KEY = process.env.KIE_AI_API_KEY ?? "";
+const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
 
 const SYSTEM_PROMPT = `You are an AI assistant embedded in a Drone Delivery Management System. You help operators manage their drone fleet, plan missions, manage ground stations, monitor flight routes, and control operations.
 
@@ -394,16 +394,16 @@ export async function POST(req: NextRequest) {
   try {
     const { messages } = await req.json();
 
-    const response = await fetch(KIE_API_URL, {
+    const response = await fetch(ANTHROPIC_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${KIE_API_KEY}`,
+        "x-api-key": ANTHROPIC_API_KEY,
+        "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-haiku-4-5",
+        model: "claude-haiku-4-5-20251001",
         max_tokens: 4096,
-        stream: false,
         system: SYSTEM_PROMPT,
         tools,
         messages,
@@ -412,27 +412,18 @@ export async function POST(req: NextRequest) {
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`KIE API error ${response.status}: ${errText}`);
+      throw new Error(`Anthropic API error ${response.status}: ${errText}`);
     }
 
     const data = await response.json();
 
-    // Handle KIE-specific error format: { code, msg }
-    if (data.code && data.code !== 200) {
-      const errMsg = data.msg ?? `Error code ${data.code}`;
-      return NextResponse.json(
-        { error: `KIE API: ${errMsg}` },
-        { status: 502 },
-      );
-    }
-
-    // Handle standard Anthropic error format: { error: { message } }
+    // Handle Anthropic error format
     if (data.error) {
       const errMsg = typeof data.error === "string"
         ? data.error
         : data.error?.message ?? JSON.stringify(data.error);
       return NextResponse.json(
-        { error: `KIE API: ${errMsg}` },
+        { error: `Anthropic API: ${errMsg}` },
         { status: 502 },
       );
     }
