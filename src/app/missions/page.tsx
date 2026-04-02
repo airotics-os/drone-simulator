@@ -79,7 +79,7 @@ import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 import { useElevationStore } from "@/context/elevationStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { useZoneStore, type RestrictedZone } from "@/context/zoneStore";
-import { isWpInZone, routeViolatesZones } from "@/lib/zoneCheck";
+import { isWpInZone, routeViolatesZones, rerouteAroundZones } from "@/lib/zoneCheck";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -1031,12 +1031,15 @@ export default function MissionsPage() {
         );
 
         // Re-insert original user via-waypoints (order already optimized before routing)
-        const finalWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
+        let finalWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
+
+        // Post-process: reroute segments that still clip no-fly zones
+        const zonesAfter = useZoneStore.getState().zones;
+        finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
 
         reorderWaypoints(route.id, finalWaypoints);
 
         // Re-check terrain route for zone intersections
-        const zonesAfter = useZoneStore.getState().zones;
         const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
         if (stillViolates) {
           addNotification(
@@ -1294,12 +1297,15 @@ export default function MissionsPage() {
         });
 
         // Re-insert original user via-waypoints (order already optimized before routing)
-        const finalWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
+        let finalWaypoints = restoreViaWaypoints(terrainWaypoints, viaUserWps);
+
+        // Post-process: reroute segments that still clip no-fly zones
+        const zonesAfter = useZoneStore.getState().zones;
+        finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
 
         reorderWaypoints(route.id, finalWaypoints);
 
         // Re-check terrain route for zone intersections
-        const zonesAfter = useZoneStore.getState().zones;
         const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
         if (stillViolates) {
           addNotification(
