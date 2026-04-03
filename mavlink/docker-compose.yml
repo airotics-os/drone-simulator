@@ -2,39 +2,41 @@ version: "3.8"
 
 services:
   # ── ArduPilot SITL Simulator ───────────────────────────────────
-  # Runs a software-in-the-loop ArduCopter instance that speaks MAVLink.
-  # Exposes UDP 5760 (primary GCS) and 14550 (secondary/broadcast).
   sitl:
     build:
       context: ./sitl
       dockerfile: Dockerfile
     container_name: ardupilot-sitl
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
-      - "5760:5760/tcp"   # MAVLink TCP (for GCS like Mission Planner)
-      - "14550:14550/udp" # MAVLink UDP broadcast
+      - "5760:5760/tcp"    # MAVLink TCP (legacy)
+      - "14550:14550/udp"  # MAVLink UDP telemetry broadcast
+      - "14551:14551/udp"  # MAVLink UDP to host (GCS / test)
+      - "14560:14560/udp"  # MAVLink UDP command input (from backend)
     environment:
       - VEHICLE=ArduCopter
-      - LAT=37.5665       # Seoul, South Korea (latitude)
-      - LON=126.9780      # Seoul, South Korea (longitude)
-      - ALT=10            # Default home altitude (meters)
-      - HEADING=0          # Default heading (degrees)
-      - SPEEDUP=1         # Simulation speed multiplier
+      - LAT=37.5665
+      - LON=126.9780
+      - ALT=10
+      - HEADING=0
+      - SPEEDUP=1
     networks:
       - mavnet
 
   # ── Node.js MAVLink Backend ────────────────────────────────────
-  # Custom backend that connects to SITL via MAVLink (UDP),
-  # parses telemetry, and exposes it over WebSocket to the frontend.
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: mavlink-backend
     ports:
-      - "3001:3001" # WebSocket server for the Next.js frontend
+      - "3001:3001"
     environment:
       - MAVLINK_PORT=14550
       - WS_PORT=3001
+      - SITL_CMD_HOST=sitl
+      - SITL_CMD_PORT=14560
       - NODE_ENV=production
     depends_on:
       - sitl

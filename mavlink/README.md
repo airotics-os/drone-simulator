@@ -84,3 +84,5 @@ npm run dev
 # Then start SITL separately (requires ArduPilot installed locally)
 sim_vehicle.py -v ArduCopter --out=udp:127.0.0.1:14550
 ```
+
+# Watch docker logs mavlink-backend -f for the command flow

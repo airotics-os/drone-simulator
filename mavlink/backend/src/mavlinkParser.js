@@ -215,7 +215,76 @@ function parsePayload(msgId, payload) {
       };
     }
 
+    // ── MISSION_REQUEST (#40) ───────────────────────────────────
+    case 40: {
+      if (payload.length < 4) return null;
+      return {
+        name: "MISSION_REQUEST",
+        fields: {
+          seq: payload.readUInt16LE(0),
+          target_system: payload[2],
+          target_component: payload[3],
+        },
+      };
+    }
+
+    // ── MISSION_REQUEST_INT (#51) ────────────────────────────────
+    case 51: {
+      if (payload.length < 4) return null;
+      return {
+        name: "MISSION_REQUEST_INT",
+        fields: {
+          seq: payload.readUInt16LE(0),
+          target_system: payload[2],
+          target_component: payload[3],
+          mission_type: payload.length > 4 ? payload[4] : 0,
+        },
+      };
+    }
+
+    // ── MISSION_ACK (#47) ─────────────────────────────────────
+    case 47: {
+      if (payload.length < 2) return null;
+      return {
+        name: "MISSION_ACK",
+        fields: {
+          target_system: payload[0],
+          target_component: payload[1],
+          type: payload.length > 2 ? payload[2] : 0, // 0 = MAV_MISSION_ACCEPTED (may be truncated by v2)
+          mission_type: payload.length > 3 ? payload[3] : 0,
+        },
+      };
+    }
+
+    // ── COMMAND_ACK (#77) ─────────────────────────────────────
+    case 77: {
+      if (payload.length < 3) return null;
+      return {
+        name: "COMMAND_ACK",
+        fields: {
+          command: payload.readUInt16LE(0),
+          result: payload[2],
+        },
+      };
+    }
+
+    // ── STATUSTEXT (#253) ──────────────────────────────────────
+    case 253: {
+      if (payload.length < 2) return null;
+      const severity = payload[0];
+      const textBuf = payload.slice(1);
+      const text = textBuf.toString('ascii').replace(/\0+$/, '');
+      return {
+        name: "STATUSTEXT",
+        fields: { severity, text },
+      };
+    }
+
     default:
+      // Log unknown message IDs for debugging (only uncommon ones)
+      if (![0, 24, 27, 30, 33, 35, 36, 42, 62, 65, 74, 109, 116, 125, 136, 147, 150, 152, 163, 165, 178, 182, 193, 226, 230, 241, 242].includes(msgId)) {
+        console.log(`[PARSE] Unknown message ID: ${msgId}, payload length: ${payload.length}`);
+      }
       return null;
   }
 }

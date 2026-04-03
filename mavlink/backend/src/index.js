@@ -2,37 +2,108 @@
  * MAVLink-to-WebSocket Bridge
  *
  * Connects to ArduPilot SITL over UDP, parses MAVLink messages,
- * and broadcasts structured telemetry JSON to all connected
- * WebSocket clients (i.e. the Next.js frontend).
+ * broadcasts structured telemetry JSON to all connected WebSocket
+ * clients, and relays flight commands from the frontend to the drone.
  *
  * ┌──────────┐  MAVLink/UDP  ┌────────────┐  JSON/WS  ┌──────────┐
- * │  SITL    │ ────────────► │  This Svc  │ ────────► │ Frontend │
- * │ (Drone)  │               │ :3001      │           │ (Next.js)│
- * └──────────┘               └────────────┘           └──────────┘
+ * │  SITL    │ ◄───────────► │  This Svc  │ ◄───────► │ Frontend │
+ * │ (Drone)  │  telemetry +  │  :3001     │           │ (Next.js)│
+ * └──────────┘  mission proto └────────────┘           └──────────┘
  */
 
 const dgram = require("dgram");
 const { WebSocketServer } = require("ws");
 const { parseMavlink } = require("./mavlinkParser");
+const {
+  MSG_ID,
+  MissionUploader,
+  convertWaypoints,
+  sendSetModeCmd,
+  sendArm,
+  sendMissionStart,
+  delay,
+} = require("./mavlinkCommands");
 
 // ── Config ──────────────────────────────────────────────────────
 const MAVLINK_PORT = parseInt(process.env.MAVLINK_PORT || "14550", 10);
 const WS_PORT = parseInt(process.env.WS_PORT || "3001", 10);
+const SITL_CMD_HOST = process.env.SITL_CMD_HOST || "sitl"; // SITL container hostname
+const SITL_CMD_PORT = parseInt(process.env.SITL_CMD_PORT || "14560", 10);
 
 // ── State ───────────────────────────────────────────────────────
-// Accumulated telemetry from various MAVLink messages, keyed by system ID.
-// Each MAVLink message only carries a subset of fields, so we merge them
-// into a single object per drone and broadcast the full snapshot.
+
+// Accumulated telemetry per drone, keyed by system ID
 const droneStates = new Map();
 
-// ── UDP Socket (receive MAVLink from MAVProxy --out) ─────────────
+// SITL address for telemetry replies (captured from incoming)
+let sitlAddress = null;
+let sitlPort = null;
+
+// Mission upload state machine
+const missionUploader = new MissionUploader();
+
+// ── UDP Sockets ─────────────────────────────────────────────────
+
+// Telemetry receiver (from MAVProxy --out)
 const udpSocket = dgram.createSocket("udp4");
 
-udpSocket.on("message", (buf) => {
+// Command sender (to SITL's dedicated command input port)
+const cmdSocket = dgram.createSocket("udp4");
+
+// Also parse any responses that come back on the command socket
+cmdSocket.on("message", (buf) => {
+  const messages = parseMavlink(buf);
+  for (const msg of messages) {
+    if (msg.name === "MISSION_REQUEST_INT" || msg.name === "MISSION_REQUEST") {
+      missionUploader.handleRequest(cmdSocket, SITL_CMD_HOST, SITL_CMD_PORT, msg.systemId, msg.fields.seq, true);
+    } else if (msg.name === "MISSION_ACK") {
+      missionUploader.handleAck(msg.systemId, msg.fields.type);
+    } else if (msg.name === "COMMAND_ACK") {
+      broadcastCommandAck(msg.systemId, msg.fields.command, msg.fields.result);
+    } else if (msg.name === "STATUSTEXT") {
+      console.log(`[SITL] ${msg.fields.text}`);
+    }
+  }
+});
+cmdSocket.bind(0); // ephemeral port
+
+udpSocket.on("message", (buf, rinfo) => {
+  // Capture SITL address from first packet so we can send commands back
+  if (!sitlAddress) {
+    sitlAddress = rinfo.address;
+    sitlPort = rinfo.port;
+    console.log(`[UDP] SITL address captured: ${sitlAddress}:${sitlPort}`);
+  }
+
   const messages = parseMavlink(buf);
 
   for (const msg of messages) {
     const sysId = msg.systemId;
+
+    // Debug: log mission-related messages
+    if (missionUploader.isUploading(sysId) && msg.name) {
+      if (!["HEARTBEAT", "GLOBAL_POSITION_INT", "ATTITUDE", "VFR_HUD", "GPS_RAW_INT", "BATTERY_STATUS", "RADIO_STATUS"].includes(msg.name)) {
+        console.log(`[DBG] Inbound: ${msg.name} (id=${msg.msgId})`, JSON.stringify(msg.fields));
+      }
+    }
+
+    // Route mission protocol messages to the uploader
+    // Note: mission responses are handled on cmdSocket only (see cmdSocket.on("message"))
+    // to avoid duplicate responses from both sockets
+    if (msg.name === "MISSION_REQUEST_INT" || msg.name === "MISSION_REQUEST") {
+      console.log(`[UDP-TEL] Ignoring ${msg.name} on telemetry socket (handled on cmdSocket)`);
+      continue;
+    }
+    if (msg.name === "MISSION_ACK") {
+      missionUploader.handleAck(sysId, msg.fields.type);
+      continue;
+    }
+    if (msg.name === "COMMAND_ACK") {
+      broadcastCommandAck(sysId, msg.fields.command, msg.fields.result);
+      continue;
+    }
+
+    // Telemetry messages
     if (!droneStates.has(sysId)) {
       droneStates.set(sysId, createEmptyTelemetry(sysId));
       console.log(`[MAV] New drone detected: system ID ${sysId}`);
@@ -48,17 +119,15 @@ udpSocket.bind(MAVLINK_PORT, "0.0.0.0", () => {
   console.log(`[UDP] Listening for MAVLink on port ${MAVLINK_PORT}`);
 });
 
-// ── WebSocket Server (send telemetry to frontend) ───────────────
+// ── WebSocket Server ────────────────────────────────────────────
+
 const wss = new WebSocketServer({ port: WS_PORT });
 
 wss.on("connection", (ws) => {
   console.log("[WS] Client connected");
 
-  ws.on("close", () => {
-    console.log("[WS] Client disconnected");
-  });
+  ws.on("close", () => console.log("[WS] Client disconnected"));
 
-  // Handle incoming commands from the frontend
   ws.on("message", (data) => {
     try {
       const cmd = JSON.parse(data.toString());
@@ -82,15 +151,120 @@ setInterval(() => {
   });
 
   for (const client of wss.clients) {
-    if (client.readyState === 1) {
-      client.send(payload);
-    }
+    if (client.readyState === 1) client.send(payload);
   }
 }, 100);
 
-// ── MAVLink Message → Telemetry Mapping ─────────────────────────
-// Maps parsed MAVLink message fields onto the DroneTelemetry shape
-// used by the frontend's droneStore.ts.
+// ── Command Handler ─────────────────────────────────────────────
+
+async function handleCommand(cmd) {
+  const sysId = cmd.systemId || 1;
+  const host = SITL_CMD_HOST;
+  const port = SITL_CMD_PORT;
+
+  console.log(`[CMD] ${cmd.type} → system ${sysId} (${host}:${port})`);
+
+  try {
+    switch (cmd.type) {
+      case "ARM_AND_START": {
+        // 1. Upload mission waypoints
+        if (cmd.waypoints && cmd.waypoints.length > 0) {
+          const items = convertWaypoints(cmd.waypoints);
+          await missionUploader.upload(cmdSocket, host, port, sysId, items);
+          await delay(500);
+        }
+
+        // 2. Set GUIDED mode → arm (with retries) → switch to AUTO → start mission
+        sendSetModeCmd(cmdSocket, host, port, sysId, "GUIDED");
+        await delay(2000);
+
+        // Retry ARM up to 5 times — SITL EKF needs time to initialize
+        for (let attempt = 1; attempt <= 5; attempt++) {
+          sendArm(cmdSocket, host, port, sysId);
+          await delay(3000);
+          const state = droneStates.get(sysId);
+          if (state && state.isArmed) {
+            console.log(`[CMD] Armed on attempt ${attempt}`);
+            break;
+          }
+          console.log(`[CMD] ARM attempt ${attempt} — not armed yet, retrying...`);
+        }
+
+        sendSetModeCmd(cmdSocket, host, port, sysId, "AUTO");
+        await delay(500);
+        sendMissionStart(cmdSocket, host, port, sysId);
+
+        broadcastEvent("command_ok", { command: "ARM_AND_START", systemId: sysId });
+        break;
+      }
+
+      case "PAUSE":
+        sendSetModeCmd(cmdSocket, host, port, sysId, "LOITER");
+        broadcastEvent("command_ok", { command: "PAUSE", systemId: sysId });
+        break;
+
+      case "RESUME":
+        sendSetModeCmd(cmdSocket, host, port, sysId, "AUTO");
+        broadcastEvent("command_ok", { command: "RESUME", systemId: sysId });
+        break;
+
+      case "RTL":
+      case "ABORT":
+        sendSetModeCmd(cmdSocket, host, port, sysId, "RTL");
+        broadcastEvent("command_ok", { command: "RTL", systemId: sysId });
+        break;
+
+      case "LAND":
+        sendSetModeCmd(cmdSocket, host, port, sysId, "LAND");
+        broadcastEvent("command_ok", { command: "LAND", systemId: sysId });
+        break;
+
+      case "TEST": {
+        console.log(`[CMD] TEST: sending SET_MODE(GUIDED) to ${host}:${port}`);
+        sendSetModeCmd(cmdSocket, host, port, sysId, "GUIDED");
+        break;
+      }
+
+      default:
+        console.warn(`[CMD] Unknown command type: ${cmd.type}`);
+    }
+  } catch (err) {
+    console.error(`[CMD] Error executing ${cmd.type}:`, err.message);
+    broadcastEvent("command_error", {
+      command: cmd.type,
+      systemId: sysId,
+      error: err.message,
+    });
+  }
+}
+
+// ── Broadcast Helpers ───────────────────────────────────────────
+
+function broadcastCommandAck(systemId, command, result) {
+  const resultNames = {
+    0: "ACCEPTED",
+    1: "TEMPORARILY_REJECTED",
+    2: "DENIED",
+    3: "UNSUPPORTED",
+    4: "FAILED",
+    5: "IN_PROGRESS",
+  };
+  const name = resultNames[result] || `UNKNOWN(${result})`;
+  console.log(`[ACK] Command ${command} → ${name} (system ${systemId})`);
+
+  broadcastEvent("command_ack", { systemId, command, result, resultName: name });
+}
+
+function broadcastEvent(type, data) {
+  if (wss.clients.size === 0) return;
+
+  const payload = JSON.stringify({ type, ...data });
+  for (const client of wss.clients) {
+    if (client.readyState === 1) client.send(payload);
+  }
+}
+
+// ── Telemetry Mapping ───────────────────────────────────────────
 
 function applyMessage(state, msg) {
   switch (msg.name) {
@@ -139,17 +313,6 @@ function applyMessage(state, msg) {
   }
 }
 
-// ── Command Handling (frontend → drone) ─────────────────────────
-// Placeholder for sending MAVLink commands back to SITL.
-// In production, encode the command as a MAVLink message and send
-// it over UDP to the SITL instance.
-
-function handleCommand(cmd) {
-  console.log("[CMD] Received command from frontend:", cmd);
-  // TODO: Encode and send MAVLink command via UDP
-  // Example: ARM, TAKEOFF, SET_MODE, MISSION_START, etc.
-}
-
 // ── Helpers ─────────────────────────────────────────────────────
 
 function createEmptyTelemetry(sysId) {
@@ -182,7 +345,6 @@ function createEmptyTelemetry(sysId) {
 }
 
 function mapFlightMode(customMode) {
-  // ArduCopter flight modes (custom_mode values)
   const modes = {
     0: "STABILIZE",
     1: "ACRO",

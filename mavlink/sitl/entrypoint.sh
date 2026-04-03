@@ -32,5 +32,7 @@ exec screen -D -m -L bash -c "python3 Tools/autotest/sim_vehicle.py \
     -S '${SPEEDUP}' \
     --no-rebuild \
     --out='udp:backend:14550' \
+    --out='udp:host.docker.internal:14551' \
+    --out='udpin:0.0.0.0:14560' \
     --no-extra-ports \
     -w 2>&1 | tee /proc/1/fd/1"

@@ -32,6 +32,7 @@ import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { hasRouteCollision } from "@/lib/collisionCheck";
 import { convertRouteToMission } from "@/lib/routeToMission";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
+import { useMavLinkCommands } from "@/hooks/useMavLinkCommands";
 import { useZoneStore } from "@/context/zoneStore";
 import { routeViolatesZones } from "@/lib/zoneCheck";
 
@@ -207,6 +208,7 @@ export function MissionControlPanel() {
   const addMission = useDroneStore((state) => state.addMission);
   const updateMission = useDroneStore((state) => state.updateMission);
   const startMission = useDroneStore((state) => state.startMission);
+  const mavCmd = useMavLinkCommands();
 
   const flightRoutes = useRouteStore((state) => state.routes);
   const stations = useMapStore((state) => state.station);
@@ -890,6 +892,11 @@ export function MissionControlPanel() {
                                       });
                                     }
                                     clearAllPathCaches();
+                                    if (mavCmd.isMavLinkEnabled) {
+                                      mavCmd.uploadAndStartMission(
+                                        mission.waypoints,
+                                      );
+                                    }
                                     startMission(mission.id, drone.id);
                                   }}
                                   className={`w-full flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-lg transition-all duration-200 border ${
@@ -1000,6 +1007,9 @@ export function MissionControlPanel() {
                                     return;
                                   }
                                   if (isPaused) {
+                                    if (mavCmd.isMavLinkEnabled) {
+                                      mavCmd.resume();
+                                    }
                                     resumeMission(mission.id);
                                   } else if (drone && !drone.isTracking) {
                                     toggleDroneTracking(drone.id);
@@ -1018,6 +1028,9 @@ export function MissionControlPanel() {
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  if (mavCmd.isMavLinkEnabled) {
+                                    mavCmd.pause();
+                                  }
                                   pauseMission(mission.id);
                                 }}
                                 disabled={isCompleted || isPaused}
@@ -1031,6 +1044,9 @@ export function MissionControlPanel() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (drone) {
+                                    if (mavCmd.isMavLinkEnabled) {
+                                      mavCmd.abort();
+                                    }
                                     clearAllPathCaches();
                                     updateDrone(drone.id, {
                                       isTracking: false,

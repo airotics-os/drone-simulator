@@ -9,6 +9,7 @@ import {
 import "react-grid-layout/css/styles.css";
 import ClientOnly from "@/components/ClientOnly";
 import { useTelemetrySimulation } from "@/context/telemetrySimulation";
+import { useMavLinkTelemetry } from "@/hooks/useMavLinkTelemetry";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import { useDroneStore, useCctvDrones } from "@/context/droneStore";
 import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
@@ -31,6 +32,7 @@ function buildInitialLayout(ids: string[]): LayoutItem[] {
 
 function CCTVContent() {
   useTelemetrySimulation();
+  useMavLinkTelemetry();
   useScheduledMissions();
 
   const cctvDroneIds = useDroneStore((s) => s.cctvDroneIds);

@@ -1,0 +1,129 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { useDroneStore, type DroneTelemetry } from "@/context/droneStore";
+import { setMavLinkWs } from "@/lib/mavlinkWs";
+
+/**
+ * Connects to the MAVLink WebSocket backend and feeds real SITL
+ * telemetry into the user's active flying drone.
+ *
+ * No auto-created drones — the user's own drones receive MAVLink
+ * telemetry when they have an active mission in flight.
+ */
+export function useMavLinkTelemetry() {
+  const wsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    const source = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
+    if (source !== "mavlink") return;
+
+    const url =
+      process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
+
+    let disposed = false;
+    let reconnectTimer: NodeJS.Timeout | null = null;
+
+    // Buffer latest telemetry, flush at 2Hz
+    let latestTelemetry: Record<string, unknown> | null = null;
+
+    const flushInterval = setInterval(() => {
+      if (!latestTelemetry) return;
+      const t = latestTelemetry;
+      latestTelemetry = null;
+
+      const store = useDroneStore.getState();
+      const isArmed = t.isArmed as boolean;
+
+      // Only overwrite drone position when SITL is actually armed & flying.
+      // Otherwise the simulation drives the drone and SITL telemetry
+      // (stuck at home position) would cause map flashing.
+      if (!isArmed) return;
+
+      // Find the drone that's actively flying
+      const flyingDrone = store.drones.find(
+        (d) => d.isTracking && d.currentMissionId && d.status === "flying",
+      );
+      if (!flyingDrone) return;
+
+      // Update with real SITL data
+      store.updateDroneTelemetry(flyingDrone.id, {
+        latitude: (t.latitude as number) || flyingDrone.telemetry.latitude,
+        longitude: (t.longitude as number) || flyingDrone.telemetry.longitude,
+        altitude: (t.altitudeAGL as number) || flyingDrone.telemetry.altitude,
+        altitudeMSL: (t.altitudeMSL as number) || flyingDrone.telemetry.altitudeMSL,
+        heading: (t.heading as number) || 0,
+        groundSpeed: (t.groundSpeed as number) || 0,
+        verticalSpeed: (t.verticalSpeed as number) || 0,
+        airSpeed: (t.airSpeed as number) || 0,
+        pitch: (t.pitch as number) || 0,
+        roll: (t.roll as number) || 0,
+        yaw: (t.yaw as number) || 0,
+        batteryPercent: (t.batteryPercent as number) >= 0
+          ? (t.batteryPercent as number)
+          : flyingDrone.telemetry.batteryPercent,
+        batteryVoltage: (t.batteryVoltage as number) || 0,
+        batteryCurrent: (t.batteryCurrent as number) || 0,
+        batteryTemperature: (t.batteryTemperature as number) || 0,
+        gpsStatus: ((t.gpsStatus as string) || "no_fix") as DroneTelemetry["gpsStatus"],
+        gpsSatellites: (t.gpsSatellites as number) || 0,
+        gpsHdop: (t.gpsHDOP as number) || 99,
+        signalStrength: (t.signalStrength as number) || 0,
+        flightMode: (t.flightMode as string) || "UNKNOWN",
+      });
+    }, 500);
+
+    function connect() {
+      if (disposed) return;
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      }
+
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (disposed) { ws.close(); return; }
+        setMavLinkWs(ws);
+        console.log("[MAVLink] Connected ✓");
+      };
+
+      ws.onmessage = (event) => {
+        if (disposed) return;
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type !== "telemetry" || !data.drones) return;
+
+          // Take the first drone's telemetry (system ID 1)
+          const keys = Object.keys(data.drones);
+          if (keys.length > 0) {
+            latestTelemetry = data.drones[keys[0]] as Record<string, unknown>;
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      ws.onclose = () => {
+        if (disposed) return;
+        console.log("[MAVLink] Disconnected, reconnecting in 3s...");
+        reconnectTimer = setTimeout(connect, 3000);
+      };
+
+      ws.onerror = () => {};
+    }
+
+    connect();
+
+    return () => {
+      disposed = true;
+      clearInterval(flushInterval);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      setMavLinkWs(null);
+      if (wsRef.current) {
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      }
+    };
+  }, []);
+}

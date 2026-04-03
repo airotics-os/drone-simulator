@@ -15,6 +15,7 @@ import {
   useTelemetrySimulation,
   subscribeCollisionPairs,
 } from "@/context/telemetrySimulation";
+import { useMavLinkTelemetry } from "@/hooks/useMavLinkTelemetry";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
@@ -378,8 +379,9 @@ function HomeContent() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGridView, setIsGridView] = useState(false);
 
-  // Initialize telemetry simulation
+  // Initialize telemetry: local simulation + MAVLink if configured
   useTelemetrySimulation();
+  useMavLinkTelemetry();
 
   // Auto-start scheduled missions
   useScheduledMissions();

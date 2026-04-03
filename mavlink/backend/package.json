@@ -9,6 +9,6 @@
   },
   "dependencies": {
     "node-mavlink": "^1.0.10",
-    "ws": "^8.18.0"
+    "ws": "^8.20.0"
   }
 }
