@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/context/UserContext";
+import { useTranslation } from "@/context/LocaleContext";
 import { useRouter } from "next/navigation";
 import {
   Card,
@@ -24,6 +25,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useUser();
   const router = useRouter();
+  const { t } = useTranslation();
 
   // Refs for GSAP animations
   const containerRef = useRef<HTMLDivElement>(null);
@@ -235,7 +237,7 @@ export default function LoginPage() {
         },
       });
     } else {
-      setError("ACCESS DENIED: Invalid Credentials");
+      setError(t("login.accessDenied"));
       setLoading(false);
     }
   };
@@ -495,7 +497,7 @@ export default function LoginPage() {
                 />
               </div>
               <CardDescription className="text-muted-foreground font-mono text-[9px] tracking-[0.15em] uppercase">
-                Secure Access
+                {t("login.secureAccess")}
               </CardDescription>
             </div>
           </CardHeader>
@@ -507,13 +509,13 @@ export default function LoginPage() {
                   htmlFor="email"
                   className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2"
                 >
-                  <Terminal className="w-3 h-3" /> Identity
+                  <Terminal className="w-3 h-3" /> {t("login.identity")}
                 </Label>
                 <div className="relative group">
                   <Input
                     id="email"
                     type="email"
-                    placeholder="ENTER ID..."
+                    placeholder={t("login.enterID")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -529,7 +531,7 @@ export default function LoginPage() {
                     htmlFor="password"
                     className="text-xs font-mono uppercase text-muted-foreground flex items-center gap-2"
                   >
-                    <Lock className="w-3 h-3" /> Passcode
+                    <Lock className="w-3 h-3" /> {t("login.passcode")}
                   </Label>
                 </div>
                 <div className="relative group">
@@ -572,11 +574,11 @@ export default function LoginPage() {
                 {loading ? (
                   <div className="flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Authenticating...
+                    {t("login.authenticating")}
                   </div>
                 ) : (
                   <span className="relative z-10 flex items-center justify-center gap-2">
-                    Initiate Session <Cpu className="w-4 h-4" />
+                    {t("login.initiateSession")} <Cpu className="w-4 h-4" />
                   </span>
                 )}
                 {/* Button Hover Scan Effect */}
@@ -587,7 +589,7 @@ export default function LoginPage() {
             {/* Demo Credentials */}
             <div className="mt-4 pt-4 border-t border-white/5 text-center">
               <p className="text-[10px] text-muted-foreground/50 font-mono">
-                Demo:{" "}
+                {t("login.demo")}{" "}
                 <button
                   onClick={() => {
                     setEmail("demo@drone.com");
@@ -595,7 +597,7 @@ export default function LoginPage() {
                   }}
                   className="text-primary/60 hover:text-primary underline"
                 >
-                  Auto-fill credentials
+                  {t("login.autoFill")}
                 </button>
               </p>
             </div>

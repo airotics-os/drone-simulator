@@ -6,6 +6,7 @@ import {
   CubeIcon,
 } from "@heroicons/react/24/outline";
 import { useUIContext } from "@/context/UIContext";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface IconButtonProps {
   icon: React.ReactNode;
@@ -38,6 +39,7 @@ export function IconButton({
 }
 
 export function IconToolbar() {
+  const { t } = useTranslation();
   const {
     locationTableVisible,
     setLocationTableVisible,
@@ -58,7 +60,9 @@ export function IconToolbar() {
           )
         }
         onClick={() => setLocationTableVisible((prev) => !prev)}
-        title={locationTableVisible ? "Hide Locations" : "Show Locations"}
+        title={
+          locationTableVisible ? t("map.hideLocations") : t("map.showLocations")
+        }
       />
       <IconButton
         icon={
@@ -69,7 +73,7 @@ export function IconToolbar() {
           )
         }
         onClick={() => setDrawing((prev) => !prev)}
-        title={drawing ? "Stop Draw Location" : "Start Draw Location"}
+        title={drawing ? t("map.stopDrawLocation") : t("map.startDrawLocation")}
         active={false}
       />
       <IconButton
@@ -81,7 +85,7 @@ export function IconToolbar() {
           )
         }
         onClick={() => setMiniVisible((prev) => !prev)}
-        title={miniVisible ? "Hide Mini 3D View" : "Show Mini 3D View"}
+        title={miniVisible ? t("map.hideMini3D") : t("map.showMini3D")}
         active={false}
       />
     </div>

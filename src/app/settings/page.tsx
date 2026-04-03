@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslation } from "@/context/LocaleContext";
 import {
   Settings,
   User,
@@ -54,6 +55,8 @@ export default function SettingsPage() {
 
   const [saved, setSaved] = useState(false);
 
+  const { t, locale, setLocale } = useTranslation();
+
   const handleSave = () => {
     // Save settings logic here
     setSaved(true);
@@ -61,21 +64,21 @@ export default function SettingsPage() {
   };
 
   const tabs = [
-    { id: "general", label: "General", icon: Settings },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "api", label: "API & Integrations", icon: Database },
-    { id: "flight", label: "Flight Controls", icon: Globe },
-    { id: "security", label: "Security", icon: Shield },
+    { id: "general", label: t("settings.general"), icon: Settings },
+    { id: "notifications", label: t("settings.notifications"), icon: Bell },
+    { id: "api", label: t("settings.apiIntegrations"), icon: Database },
+    { id: "flight", label: t("settings.flightControls"), icon: Globe },
+    { id: "security", label: t("settings.security"), icon: Shield },
   ];
 
   return (
     <div className="min-h-screen bg-background p-6 space-y-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-4xl font-bold text-foreground mb-2">Settings</h1>
-        <p className="text-muted-foreground">
-          Configure your drone delivery system
-        </p>
+        <h1 className="text-4xl font-bold text-foreground mb-2">
+          {t("settings.title")}
+        </h1>
+        <p className="text-muted-foreground">{t("settings.subtitle")}</p>
       </div>
 
       {/* Settings Container */}
@@ -120,7 +123,7 @@ export default function SettingsPage() {
                 <div className="space-y-6">
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      System Name
+                      {t("settings.systemName")}
                     </label>
                     <input
                       type="text"
@@ -135,25 +138,30 @@ export default function SettingsPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                       <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                        Language
+                        {t("settings.language")}
                       </label>
                       <select
-                        value={settings.language}
-                        onChange={(e) =>
-                          setSettings({ ...settings, language: e.target.value })
-                        }
+                        value={locale}
+                        onChange={(e) => {
+                          const lang = e.target.value;
+                          setSettings({ ...settings, language: lang });
+                          if (lang === "en" || lang === "ko") {
+                            setLocale(lang);
+                          }
+                        }}
                         className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                       >
-                        <option value="en">English</option>
-                        <option value="es">Spanish</option>
-                        <option value="fr">French</option>
-                        <option value="de">German</option>
+                        <option value="en">{t("settings.lang.en")}</option>
+                        <option value="ko">{t("settings.lang.ko")}</option>
+                        <option value="es">{t("settings.lang.es")}</option>
+                        <option value="fr">{t("settings.lang.fr")}</option>
+                        <option value="de">{t("settings.lang.de")}</option>
                       </select>
                     </div>
 
                     <div>
                       <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                        Timezone
+                        {t("settings.timezone")}
                       </label>
                       <select
                         value={settings.timezone}
@@ -167,13 +175,14 @@ export default function SettingsPage() {
                         <option value="UTC-7">UTC-7 (MST)</option>
                         <option value="UTC-8">UTC-8 (PST)</option>
                         <option value="UTC+0">UTC+0 (GMT)</option>
+                        <option value="UTC+9">UTC+9 (KST)</option>
                       </select>
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Measurement Units
+                      {t("settings.measurementUnits")}
                     </label>
                     <div className="flex gap-4">
                       <button
@@ -186,7 +195,7 @@ export default function SettingsPage() {
                             : "bg-muted text-muted-foreground hover:bg-accent"
                         }`}
                       >
-                        Metric (km, kg)
+                        {t("settings.metric")}
                       </button>
                       <button
                         onClick={() =>
@@ -198,7 +207,7 @@ export default function SettingsPage() {
                             : "bg-muted text-muted-foreground hover:bg-accent"
                         }`}
                       >
-                        Imperial (mi, lb)
+                        {t("settings.imperial")}
                       </button>
                     </div>
                   </div>
@@ -212,10 +221,10 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-foreground font-semibold">
-                          Email Notifications
+                          {t("settings.emailNotifications")}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          Receive updates via email
+                          {t("settings.emailNotifications.desc")}
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
@@ -239,10 +248,10 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-foreground font-semibold">
-                          Push Notifications
+                          {t("settings.pushNotifications")}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          Browser push notifications
+                          {t("settings.pushNotifications.desc")}
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
@@ -266,10 +275,10 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-foreground font-semibold">
-                          SMS Notifications
+                          {t("settings.smsNotifications")}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          Text message alerts
+                          {t("settings.smsNotifications.desc")}
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
@@ -291,12 +300,12 @@ export default function SettingsPage() {
 
                   <div className="border-t border-border my-6 pt-6">
                     <h3 className="text-lg font-semibold text-foreground mb-4">
-                      Alert Types
+                      {t("settings.alertTypes")}
                     </h3>
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground">
-                          Low Battery Alerts
+                          {t("settings.lowBatteryAlerts")}
                         </span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
@@ -315,7 +324,7 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground">
-                          Mission Complete
+                          {t("settings.missionComplete")}
                         </span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
@@ -334,7 +343,7 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground">
-                          System Errors
+                          {t("settings.systemErrors")}
                         </span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
@@ -353,7 +362,7 @@ export default function SettingsPage() {
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground">
-                          Maintenance Reminders
+                          {t("settings.maintenanceReminders")}
                         </span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input
@@ -380,7 +389,7 @@ export default function SettingsPage() {
                 <div className="space-y-6">
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Cesium Ion Token
+                      {t("settings.cesiumToken")}
                     </label>
                     <div className="relative">
                       <input
@@ -409,7 +418,7 @@ export default function SettingsPage() {
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      MapLibre API Key
+                      {t("settings.mapLibreApiKey")}
                     </label>
                     <input
                       type={showApiKey ? "text" : "password"}
@@ -426,7 +435,7 @@ export default function SettingsPage() {
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Weather API Key
+                      {t("settings.weatherApiKey")}
                     </label>
                     <input
                       type={showApiKey ? "text" : "password"}
@@ -446,11 +455,10 @@ export default function SettingsPage() {
                       <Database className="w-5 h-5 text-blue-500 mt-0.5" />
                       <div>
                         <div className="text-sm font-semibold text-blue-500 mb-1">
-                          API Configuration
+                          {t("settings.apiConfiguration")}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          Keep your API keys secure. Never share them publicly
-                          or commit them to version control.
+                          {t("settings.apiConfigWarning")}
                         </div>
                       </div>
                     </div>
@@ -463,7 +471,7 @@ export default function SettingsPage() {
                 <div className="space-y-6">
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Maximum Altitude (meters)
+                      {t("settings.maxAltitude")}
                     </label>
                     <input
                       type="number"
@@ -480,7 +488,7 @@ export default function SettingsPage() {
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Maximum Speed (km/h)
+                      {t("settings.maxSpeed")}
                     </label>
                     <input
                       type="number"
@@ -497,7 +505,7 @@ export default function SettingsPage() {
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Minimum Battery for Auto-Return (%)
+                      {t("settings.minBatteryReturn")}
                     </label>
                     <input
                       type="number"
@@ -516,10 +524,10 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between bg-muted/30 rounded-lg p-4 border border-border">
                       <div>
                         <div className="text-foreground font-semibold">
-                          Auto-Return Enabled
+                          {t("settings.autoReturn")}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          Automatically return drones at low battery
+                          {t("settings.autoReturn.desc")}
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
@@ -541,10 +549,10 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between bg-muted/30 rounded-lg p-4 border border-border">
                       <div>
                         <div className="text-foreground font-semibold">
-                          Geofencing Enabled
+                          {t("settings.geofencing")}
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          Restrict flight to designated zones
+                          {t("settings.geofencing.desc")}
                         </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
@@ -572,10 +580,10 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-between bg-muted/30 rounded-lg p-4 border border-border">
                     <div>
                       <div className="text-foreground font-semibold">
-                        Two-Factor Authentication
+                        {t("settings.twoFactor")}
                       </div>
                       <div className="text-sm text-muted-foreground">
-                        Add an extra layer of security
+                        {t("settings.twoFactor.desc")}
                       </div>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer">
@@ -596,7 +604,7 @@ export default function SettingsPage() {
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Session Timeout (minutes)
+                      {t("settings.sessionTimeout")}
                     </label>
                     <select
                       value={settings.sessionTimeout}
@@ -608,16 +616,16 @@ export default function SettingsPage() {
                       }
                       className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     >
-                      <option value={15}>15 minutes</option>
-                      <option value={30}>30 minutes</option>
-                      <option value={60}>1 hour</option>
-                      <option value={120}>2 hours</option>
+                      <option value={15}>{t("settings.minutes15")}</option>
+                      <option value={30}>{t("settings.minutes30")}</option>
+                      <option value={60}>{t("settings.hour1")}</option>
+                      <option value={120}>{t("settings.hours2")}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                      Password Expiry (days)
+                      {t("settings.passwordExpiry")}
                     </label>
                     <select
                       value={settings.passwordExpiry}
@@ -629,10 +637,10 @@ export default function SettingsPage() {
                       }
                       className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                     >
-                      <option value={30}>30 days</option>
-                      <option value={60}>60 days</option>
-                      <option value={90}>90 days</option>
-                      <option value={180}>180 days</option>
+                      <option value={30}>{t("settings.days30")}</option>
+                      <option value={60}>{t("settings.days60")}</option>
+                      <option value={90}>{t("settings.days90")}</option>
+                      <option value={180}>{t("settings.days180")}</option>
                     </select>
                   </div>
 
@@ -641,11 +649,10 @@ export default function SettingsPage() {
                       <Shield className="w-5 h-5 text-destructive mt-0.5" />
                       <div>
                         <div className="text-sm font-semibold text-destructive mb-1">
-                          Security Notice
+                          {t("settings.securityNotice")}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          Enabling two-factor authentication is highly
-                          recommended for production environments.
+                          {t("settings.securityNoticeMsg")}
                         </div>
                       </div>
                     </div>
@@ -656,7 +663,7 @@ export default function SettingsPage() {
               {/* Save Button */}
               <div className="mt-8 flex justify-end gap-3">
                 <button className="px-6 py-3 bg-muted hover:bg-muted/80 text-foreground font-semibold rounded-lg transition-all">
-                  Cancel
+                  {t("settings.cancel")}
                 </button>
                 <button
                   onClick={handleSave}
@@ -667,7 +674,7 @@ export default function SettingsPage() {
                   }`}
                 >
                   <Save className="w-5 h-5" />
-                  {saved ? "Saved!" : "Save Changes"}
+                  {saved ? t("settings.saved") : t("settings.saveChanges")}
                 </button>
               </div>
             </div>

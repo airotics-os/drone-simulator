@@ -468,7 +468,7 @@ export function ThirdPersonView({
         >
           <span style={label}>ALT MSL</span>
           <span ref={altRef} style={{ fontWeight: 700, color: "#22c55e" }}>
-            --'
+            --&apos;
           </span>
         </div>
 

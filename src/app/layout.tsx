@@ -6,6 +6,7 @@ import "./globals.css";
 import NavigationSidebar from "@/components/navigation/NavigationSidebar";
 import { usePathname } from "next/navigation";
 import { UserProvider } from "@/context/UserContext";
+import { LocaleProvider, useTranslation } from "@/context/LocaleContext";
 import { initRouteStoreSync } from "@/lib/routeStoreSync";
 import ChatBot from "@/components/chatbot/ChatBot";
 
@@ -31,13 +32,26 @@ export default function RootLayout({
   const isLoginPage = pathname === "/";
 
   return (
-    <html lang="en">
+    <LocaleProvider>
+      <LayoutInner isLoginPage={isLoginPage}>{children}</LayoutInner>
+    </LocaleProvider>
+  );
+}
+
+function LayoutInner({
+  children,
+  isLoginPage,
+}: {
+  children: React.ReactNode;
+  isLoginPage: boolean;
+}) {
+  const { locale, t } = useTranslation();
+
+  return (
+    <html lang={locale}>
       <head>
-        <title>Drone Delivery Management System</title>
-        <meta
-          name="description"
-          content="Professional drone delivery control and management platform"
-        />
+        <title>{t("app.title")}</title>
+        <meta name="description" content={t("app.description")} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}

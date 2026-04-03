@@ -1,8 +1,11 @@
+"use client";
 import React from "react";
+import { useTranslation } from "@/context/LocaleContext";
 
 const NAVY = "#14213d";
 
 export default function TopNavbar() {
+  const { t } = useTranslation();
   return (
     <nav
       style={{
@@ -22,7 +25,7 @@ export default function TopNavbar() {
         zIndex: 100,
       }}
     >
-      Drone Simulator
+      {t("app.droneSimulator")}
     </nav>
   );
 }

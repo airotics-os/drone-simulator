@@ -22,51 +22,53 @@ import {
   Wifi,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
+import { useTranslation } from "@/context/LocaleContext";
 
 export default function NavigationSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useUser();
+  const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const navItems = [
     {
-      name: "Command Center",
+      name: t("nav.commandCenter"),
       href: "/dashboard",
       icon: LayoutDashboard,
-      description: "Overview",
+      description: t("nav.commandCenter.desc"),
     },
     {
-      name: "Flight Control",
+      name: t("nav.flightControl"),
       href: "/main",
       icon: Map,
-      description: "Live Operations",
+      description: t("nav.flightControl.desc"),
     },
-{
-      name: "Fleet Status",
+    {
+      name: t("nav.fleetStatus"),
       href: "/fleet",
       icon: Drone,
-      description: "Drone Units",
+      description: t("nav.fleetStatus.desc"),
     },
     {
-      name: "Missions",
+      name: t("nav.missions"),
       href: "/missions",
       icon: Package,
-      description: "Active Deliveries",
+      description: t("nav.missions.desc"),
     },
     {
-      name: "Analytics",
+      name: t("nav.analytics"),
       href: "/reports",
       icon: BarChart3,
-      description: "System Logs",
+      description: t("nav.analytics.desc"),
     },
     {
-      name: "Configuration",
+      name: t("nav.configuration"),
       href: "/settings",
       icon: Settings,
-      description: "System Config",
+      description: t("nav.configuration.desc"),
     },
   ];
 
@@ -122,7 +124,7 @@ export default function NavigationSidebar() {
                   Drone<span className="text-primary">OS</span>
                 </h1>
                 <p className="text-[10px] text-primary/70 mt-1 font-mono tracking-widest">
-                  SYS.VER.2.4
+                  {t("nav.sysVer")}
                 </p>
               </div>
             </div>
@@ -142,7 +144,7 @@ export default function NavigationSidebar() {
         >
           <div className="flex flex-col items-center">
             <span className="text-[8px] text-muted-foreground font-mono mb-1">
-              CPU
+              {t("status.cpu")}
             </span>
             <div className="flex gap-0.5 h-2 items-end">
               <div className="w-1 bg-primary/40 h-full animate-[pulse_1s_ease-in-out_infinite]" />
@@ -152,7 +154,7 @@ export default function NavigationSidebar() {
           </div>
           <div className="flex flex-col items-center">
             <span className="text-[8px] text-muted-foreground font-mono mb-1">
-              NET
+              {t("status.net")}
             </span>
             <div className="w-6 h-2 bg-primary/20 rounded-sm overflow-hidden relative">
               <div className="absolute inset-0 bg-primary/60 w-3/4 animate-[shimmer_2s_linear_infinite]" />
@@ -160,7 +162,7 @@ export default function NavigationSidebar() {
           </div>
           <div className="flex flex-col items-center">
             <span className="text-[8px] text-muted-foreground font-mono mb-1">
-              SIG
+              {t("status.sig")}
             </span>
             <div className="flex gap-0.5 items-end h-2">
               <div className="w-1 h-1 bg-success rounded-full animate-bounce delay-75" />
@@ -254,7 +256,7 @@ export default function NavigationSidebar() {
                       </div>
                       <div className="text-[10px] text-primary flex items-center gap-1 uppercase tracking-wider">
                         <ShieldCheck className="w-3 h-3" />
-                        Admin
+                        {t("nav.admin")}
                       </div>
                     </div>
                     <Settings className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors hover:animate-spin" />
@@ -280,14 +282,16 @@ export default function NavigationSidebar() {
                         onClick={() => setShowUserMenu(false)}
                         className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors"
                       >
-                        <Settings className="w-4 h-4 text-primary" /> Settings
+                        <Settings className="w-4 h-4 text-primary" />{" "}
+                        {t("nav.settings")}
                       </Link>
                       <Link
                         href="/profile"
                         onClick={() => setShowUserMenu(false)}
                         className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors"
                       >
-                        <UserIcon className="w-4 h-4 text-primary" /> Profile
+                        <UserIcon className="w-4 h-4 text-primary" />{" "}
+                        {t("nav.profile")}
                       </Link>
                       <div className="h-px bg-white/10 my-1" />
                       <button
@@ -307,7 +311,8 @@ export default function NavigationSidebar() {
                         }}
                         className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors cursor-pointer"
                       >
-                        <LogOut className="w-4 h-4" /> Terminate Session
+                        <LogOut className="w-4 h-4" />{" "}
+                        {t("nav.terminateSession")}
                       </button>
                     </div>
                   </>
@@ -359,7 +364,7 @@ export default function NavigationSidebar() {
                         }}
                         className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer"
                       >
-                        <LogOut className="w-4 h-4" /> Logout
+                        <LogOut className="w-4 h-4" /> {t("nav.logout")}
                       </button>
                     </div>
                   </>

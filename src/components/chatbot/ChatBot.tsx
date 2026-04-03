@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslation } from "@/context/LocaleContext";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
@@ -89,7 +90,10 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
         };
 
         // Helper: find mission by id or name
-        const findMission = (id?: string, name?: string): Mission | undefined => {
+        const findMission = (
+          id?: string,
+          name?: string,
+        ): Mission | undefined => {
           if (id) return ds.missions.find((m) => m.id === id);
           if (name)
             return ds.missions.find(
@@ -340,15 +344,14 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
 
           // ─── ROUTE MANAGEMENT ───────────────────────────────────────────────
           case "add_route": {
-            const rawWps = (
-              input.waypoints as Array<{
+            const rawWps =
+              (input.waypoints as Array<{
                 latitude: number;
                 longitude: number;
                 altitude: number;
                 speed?: number;
                 name?: string;
-              }>
-            ) ?? [];
+              }>) ?? [];
             const waypoints: RouteWaypoint[] = rawWps.map((wp, i) => ({
               id: `wp-${genId()}`,
               latitude: wp.latitude,
@@ -385,14 +388,13 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
 
           // ─── MISSION MANAGEMENT ─────────────────────────────────────────────
           case "add_mission": {
-            const rawWps = (
-              input.waypoints as Array<{
+            const rawWps =
+              (input.waypoints as Array<{
                 latitude: number;
                 longitude: number;
                 altitude: number;
                 speed?: number;
-              }>
-            ) ?? [];
+              }>) ?? [];
             const waypoints = rawWps.map((wp) => ({
               id: `wp-${genId()}`,
               latitude: wp.latitude,
@@ -552,18 +554,23 @@ export default function ChatBot() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [displayMessages, setDisplayMessages] = useState<DisplayMessage[]>([
-    {
-      role: "assistant",
-      content:
-        "Hello! I'm your Drone Management AI Assistant. I can help you manage drones, routes, stations, missions, alerts, and flight simulations. What can I do for you?",
-    },
-  ]);
+  const [displayMessages, setDisplayMessages] = useState<DisplayMessage[]>([]);
   // Full API message history (includes tool_use / tool_result blocks)
   const apiMessagesRef = useRef<ApiMessage[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const executeToolCall = useToolExecutor(router);
+  const { t } = useTranslation();
+
+  // Set initial greeting based on locale
+  useEffect(() => {
+    setDisplayMessages((prev) => {
+      if (prev.length === 0) {
+        return [{ role: "assistant", content: t("chatbot.greeting") }];
+      }
+      return prev;
+    });
+  }, [t]);
 
   useEffect(() => {
     if (open) {
@@ -627,7 +634,7 @@ export default function ChatBot() {
           } else if (contentBlocks.length === 0) {
             setDisplayMessages((prev) => [
               ...prev,
-              { role: "assistant", content: "No response received. Please try again." },
+              { role: "assistant", content: t("chatbot.noResponse") },
             ]);
           }
           break;
@@ -675,7 +682,7 @@ export default function ChatBot() {
 
       apiMessagesRef.current = history;
     },
-    [executeToolCall],
+    [executeToolCall, t],
   );
 
   const handleSend = useCallback(async () => {
@@ -716,8 +723,8 @@ export default function ChatBot() {
       <button
         onClick={() => setOpen((o) => !o)}
         className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition-all hover:bg-blue-700 hover:shadow-xl focus:outline-none"
-        aria-label="Toggle AI Assistant"
-        title="AI Assistant"
+        aria-label={t("chatbot.toggleLabel")}
+        title={t("chatbot.toggleLabel")}
       >
         {open ? (
           <svg
@@ -775,13 +782,15 @@ export default function ChatBot() {
             </div>
             <div>
               <p className="text-sm font-semibold text-white">
-                Drone AI Assistant
+                {t("chatbot.title")}
               </p>
-              <p className="text-xs text-gray-400">Powered by Claude</p>
+              <p className="text-xs text-gray-400">{t("chatbot.poweredBy")}</p>
             </div>
             <div className="ml-auto flex items-center gap-1">
               <span className="h-2 w-2 rounded-full bg-green-400"></span>
-              <span className="text-xs text-gray-400">Online</span>
+              <span className="text-xs text-gray-400">
+                {t("status.online")}
+              </span>
             </div>
           </div>
 
@@ -869,10 +878,10 @@ export default function ChatBot() {
           <div className="border-t border-gray-700 px-4 py-2">
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
               {[
-                "List all drones",
-                "Show active missions",
-                "List routes",
-                "Show alerts",
+                t("chatbot.quick.listDrones"),
+                t("chatbot.quick.showMissions"),
+                t("chatbot.quick.listRoutes"),
+                t("chatbot.quick.showAlerts"),
               ].map((q) => (
                 <button
                   key={q}
@@ -897,7 +906,7 @@ export default function ChatBot() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask me anything..."
+                placeholder={t("chatbot.placeholder")}
                 className="flex-1 bg-transparent text-sm text-white placeholder-gray-400 outline-none"
                 disabled={loading}
               />
@@ -924,7 +933,7 @@ export default function ChatBot() {
               </button>
             </div>
             <p className="mt-1.5 text-center text-xs text-gray-500">
-              Press Enter to send
+              {t("chatbot.pressEnter")}
             </p>
           </div>
         </div>

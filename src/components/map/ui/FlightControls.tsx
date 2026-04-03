@@ -18,6 +18,7 @@ import {
   ChevronDown,
   Move,
 } from "lucide-react";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface ControlButtonProps {
   icon: React.ReactNode;
@@ -66,6 +67,7 @@ function ControlButton({
 }
 
 export function FlightControls() {
+  const { t } = useTranslation();
   const selectedDrone = useSelectedDrone();
   const updateDrone = useDroneStore((state) => state.updateDrone);
   const [isExpanded, setIsExpanded] = useState(true);
@@ -126,7 +128,7 @@ export function FlightControls() {
       >
         <div className="flex items-center gap-2">
           <Move className="w-4 h-4 text-primary" />
-          <span className="text-xs font-semibold">Flight Controls</span>
+          <span className="text-xs font-semibold">{t("flight.controls")}</span>
         </div>
         {isExpanded ? (
           <ChevronUp className="w-4 h-4 text-muted-foreground" />
@@ -142,14 +144,14 @@ export function FlightControls() {
           <div className="grid grid-cols-2 gap-1.5">
             <ControlButton
               icon={<Plane className="w-3.5 h-3.5" />}
-              label="Takeoff"
+              label={t("flight.takeoff")}
               onClick={handleTakeoff}
               disabled={!isIdle}
               variant="success"
             />
             <ControlButton
               icon={<PlaneLanding className="w-3.5 h-3.5" />}
-              label="Land"
+              label={t("flight.land")}
               onClick={handleLand}
               disabled={!isFlying}
               variant="warning"
@@ -166,13 +168,13 @@ export function FlightControls() {
                   <Pause className="w-3.5 h-3.5" />
                 )
               }
-              label={isPaused ? "Resume" : "Hover"}
+              label={isPaused ? t("flight.resume") : t("flight.hover")}
               onClick={handleHover}
               disabled={!isFlying && !isPaused}
             />
             <ControlButton
               icon={<Home className="w-3.5 h-3.5" />}
-              label="RTH"
+              label={t("flight.rth")}
               onClick={handleReturnToHome}
               disabled={!isFlying}
             />
@@ -181,7 +183,7 @@ export function FlightControls() {
           {/* Emergency */}
           <ControlButton
             icon={<AlertTriangle className="w-3.5 h-3.5" />}
-            label="Emergency Stop"
+            label={t("flight.emergencyStop")}
             onClick={handleEmergencyStop}
             variant="danger"
             disabled={
@@ -192,7 +194,7 @@ export function FlightControls() {
 
           {/* Status indicator */}
           <div className="pt-1.5 border-t border-border/50 flex items-center justify-between text-[10px]">
-            <span className="text-muted-foreground">Status:</span>
+            <span className="text-muted-foreground">{t("flight.status")}</span>
             <span className="font-semibold uppercase text-primary">
               {selectedDrone.status}
             </span>

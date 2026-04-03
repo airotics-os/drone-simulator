@@ -17,9 +17,11 @@ import {
   Package,
 } from "lucide-react";
 import { useDroneStore } from "@/context/droneStore";
+import { useTranslation } from "@/context/LocaleContext";
 
 export default function ReportsPage() {
   const [timeRange, setTimeRange] = useState("7d");
+  const { t } = useTranslation();
 
   const drones = useDroneStore((state) => state.drones);
   const missions = useDroneStore((state) => state.missions);
@@ -156,32 +158,35 @@ export default function ReportsPage() {
 
     return [
       {
-        metric: "Fleet Utilization",
+        metric: t("reports.fleetUtilization"),
         value: `${fleetUtilization.toFixed(1)}%`,
-        description: `${analytics.activeFleet} of ${drones.length} drones active`,
+        description: t("reports.fleetUtilizationDesc", {
+          active: analytics.activeFleet,
+          total: drones.length,
+        }),
         trend: fleetUtilization > 50 ? "up" : "down",
       },
       {
-        metric: "Avg Battery Level",
+        metric: t("reports.avgBatteryLevel"),
         value: `${analytics.avgBattery.toFixed(1)}%`,
-        description: "Fleet average battery percentage",
+        description: t("reports.avgBatteryDesc"),
         trend: analytics.avgBattery > 50 ? "up" : "down",
       },
       {
-        metric: "Avg Signal Strength",
+        metric: t("reports.avgSignalStrength"),
         value: `${analytics.avgSignal.toFixed(1)}%`,
-        description: "Fleet average signal quality",
+        description: t("reports.avgSignalDesc"),
         trend: analytics.avgSignal > 70 ? "up" : "down",
       },
       {
-        metric: "Active Alerts",
+        metric: t("reports.activeAlerts"),
         value: `${alerts.filter((a) => !a.acknowledged).length}`,
-        description: `${alerts.length} total alerts recorded`,
+        description: t("reports.totalAlertsRecorded", { count: alerts.length }),
         trend:
           alerts.filter((a) => !a.acknowledged).length === 0 ? "up" : "down",
       },
     ];
-  }, [drones, analytics, alerts]);
+  }, [drones, analytics, alerts, t]);
 
   const statusColors: Record<string, string> = {
     Planned: "bg-gray-500",
@@ -210,20 +215,18 @@ export default function ReportsPage() {
       <div className="mb-8 flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-4xl font-bold text-foreground mb-2">
-            Analytics & Reports
+            {t("reports.title")}
           </h1>
-          <p className="text-muted-foreground">
-            Live performance insights from fleet data
-          </p>
+          <p className="text-muted-foreground">{t("reports.subtitle")}</p>
         </div>
         <div className="flex gap-3">
           <button className="bg-muted hover:bg-muted/80 text-foreground font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-all">
             <RefreshCw className="w-4 h-4" />
-            Refresh
+            {t("reports.refresh")}
           </button>
           <button className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-all">
             <Download className="w-4 h-4" />
-            Export
+            {t("reports.export")}
           </button>
         </div>
       </div>
@@ -244,9 +247,11 @@ export default function ReportsPage() {
           <div className="text-3xl font-bold text-foreground mb-1">
             {analytics.totalMissions}
           </div>
-          <div className="text-sm text-muted-foreground">Total Missions</div>
+          <div className="text-sm text-muted-foreground">
+            {t("reports.totalMissions")}
+          </div>
           <div className="mt-3 text-xs text-muted-foreground">
-            {analytics.activeMissions} active now
+            {t("reports.activeNow", { count: analytics.activeMissions })}
           </div>
         </div>
 
@@ -264,10 +269,12 @@ export default function ReportsPage() {
           <div className="text-3xl font-bold text-foreground mb-1">
             {analytics.successRate.toFixed(1)}%
           </div>
-          <div className="text-sm text-muted-foreground">Success Rate</div>
+          <div className="text-sm text-muted-foreground">
+            {t("reports.successRate")}
+          </div>
           <div className="mt-3 text-xs text-muted-foreground">
-            {analytics.completedMissions} completed / {analytics.failedMissions}{" "}
-            failed
+            {analytics.completedMissions} {t("reports.completed")} /{" "}
+            {analytics.failedMissions} {t("reports.failed")}
           </div>
         </div>
 
@@ -283,9 +290,11 @@ export default function ReportsPage() {
               ? `${analytics.avgDeliveryTime.toFixed(1)}m`
               : "N/A"}
           </div>
-          <div className="text-sm text-muted-foreground">Avg Mission Time</div>
+          <div className="text-sm text-muted-foreground">
+            {t("reports.avgMissionTime")}
+          </div>
           <div className="mt-3 text-xs text-muted-foreground">
-            From started to completed
+            {t("reports.fromStartedToCompleted")}
           </div>
         </div>
 
@@ -300,10 +309,10 @@ export default function ReportsPage() {
             {analytics.totalFlightHours.toFixed(1)}
           </div>
           <div className="text-sm text-muted-foreground">
-            Total Flight Hours
+            {t("reports.totalFlightHours")}
           </div>
           <div className="mt-3 text-xs text-muted-foreground">
-            {analytics.totalFlights} total flights
+            {t("reports.totalFlights", { count: analytics.totalFlights })}
           </div>
         </div>
       </div>
@@ -315,13 +324,13 @@ export default function ReportsPage() {
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
               <BarChart3 className="w-5 h-5 text-primary" />
-              Mission Status Breakdown
+              {t("reports.missionStatusBreakdown")}
             </h2>
           </div>
           <div className="p-6">
             {missions.length === 0 ? (
               <div className="h-64 flex items-center justify-center text-muted-foreground">
-                No missions recorded yet
+                {t("reports.noMissionsRecorded")}
               </div>
             ) : (
               <div className="h-64 flex items-end justify-between gap-3">
@@ -367,13 +376,13 @@ export default function ReportsPage() {
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
               <PieChart className="w-5 h-5 text-orange-500" />
-              By Type
+              {t("reports.byType")}
             </h2>
           </div>
           <div className="p-6">
             {missionsByType.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground text-sm">
-                No data
+                {t("reports.noData")}
               </div>
             ) : (
               <div className="space-y-3">
@@ -419,7 +428,7 @@ export default function ReportsPage() {
         <div className="bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground">
-              Performance Metrics
+              {t("reports.performanceMetrics")}
             </h2>
           </div>
           <div className="p-6">
@@ -462,13 +471,13 @@ export default function ReportsPage() {
         <div className="bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground">
-              Fleet Overview
+              {t("reports.fleetOverview")}
             </h2>
           </div>
           <div className="p-6">
             {topPerformers.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground text-sm">
-                No drones
+                {t("reports.noDrones")}
               </div>
             ) : (
               <div className="space-y-3">
@@ -509,7 +518,7 @@ export default function ReportsPage() {
                           {drone.battery.toFixed(1)}%
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          Battery
+                          {t("fleet.battery")}
                         </div>
                       </div>
                     </div>
@@ -542,13 +551,15 @@ export default function ReportsPage() {
         <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <CheckCircle className="w-6 h-6 text-green-500" />
-            <h3 className="text-lg font-bold text-foreground">Completed</h3>
+            <h3 className="text-lg font-bold text-foreground">
+              {t("reports.completedMissions")}
+            </h3>
           </div>
           <div className="text-3xl font-bold text-green-500 mb-2">
             {analytics.completedMissions}
           </div>
           <div className="text-sm text-muted-foreground">
-            Completed missions
+            {t("reports.completedMissionsDesc")}
           </div>
         </div>
 
@@ -556,27 +567,29 @@ export default function ReportsPage() {
           <div className="flex items-center gap-3 mb-4">
             <XCircle className="w-6 h-6 text-destructive" />
             <h3 className="text-lg font-bold text-foreground">
-              Failed / Aborted
+              {t("reports.failedAborted")}
             </h3>
           </div>
           <div className="text-3xl font-bold text-destructive mb-2">
             {analytics.failedMissions}
           </div>
           <div className="text-sm text-muted-foreground">
-            Failed or aborted missions
+            {t("reports.failedAbortedDesc")}
           </div>
         </div>
 
         <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
           <div className="flex items-center gap-3 mb-4">
             <Calendar className="w-6 h-6 text-purple-500" />
-            <h3 className="text-lg font-bold text-foreground">Fleet Size</h3>
+            <h3 className="text-lg font-bold text-foreground">
+              {t("reports.fleetSize")}
+            </h3>
           </div>
           <div className="text-3xl font-bold text-purple-500 mb-2">
             {drones.length}
           </div>
           <div className="text-sm text-muted-foreground">
-            {analytics.activeFleet} currently active
+            {t("reports.currentlyActive", { count: analytics.activeFleet })}
           </div>
         </div>
       </div>
@@ -586,7 +599,7 @@ export default function ReportsPage() {
         <div className="bg-card rounded-xl border border-border shadow-sm">
           <div className="p-6 border-b border-border">
             <h2 className="text-xl font-bold text-foreground">
-              Drone Status Distribution
+              {t("reports.droneStatusDistribution")}
             </h2>
           </div>
           <div className="p-6">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useTranslation } from "@/context/LocaleContext";
 import {
   Plane,
   Package,
@@ -109,6 +110,7 @@ const DroneRow = ({ id, status, battery, task }: any) => (
 export default function DashboardPage() {
   const [timeRange, setTimeRange] = useState("LIVE");
   const [mounted, setMounted] = useState(false);
+  const { t } = useTranslation();
 
   // Live Data State
   const [activeFleet, setActiveFleet] = useState(24);
@@ -122,22 +124,22 @@ export default function DashboardPage() {
   const [logs, setLogs] = useState([
     {
       time: "10:42:01",
-      msg: "Drone-Alpha-1 connected to sector 7",
+      msg: t("dashboard.log.connected"),
       type: "info",
     },
     {
       time: "10:42:05",
-      msg: "Weather advisory updated: Wind 12km/h SE",
+      msg: t("dashboard.log.weather"),
       type: "info",
     },
     {
       time: "10:42:12",
-      msg: "Drone-Beta-4 low battery warning (18%)",
+      msg: t("dashboard.log.lowBattery"),
       type: "warning",
     },
     {
       time: "10:42:15",
-      msg: "Delivery #8992 completed successfully",
+      msg: t("dashboard.log.deliveryComplete"),
       type: "success",
     },
   ]);
@@ -180,11 +182,11 @@ export default function DashboardPage() {
       // Randomly add logs
       if (Math.random() > 0.7) {
         const actions = [
-          { msg: "Syncing telemetry data...", type: "info" },
-          { msg: "New package request received: Zone B", type: "info" },
-          { msg: "Auto-pilot course correction applied", type: "success" },
-          { msg: "Signal interference detected in Sec-9", type: "warning" },
-          { msg: "Drone-Gamma-2 returned to base", type: "info" },
+          { msg: t("dashboard.log.syncing"), type: "info" },
+          { msg: t("dashboard.log.newPackage"), type: "info" },
+          { msg: t("dashboard.log.autoPilot"), type: "success" },
+          { msg: t("dashboard.log.signalInterference"), type: "warning" },
+          { msg: t("dashboard.log.returnedBase"), type: "info" },
         ];
         const randomAction =
           actions[Math.floor(Math.random() * actions.length)];
@@ -216,18 +218,18 @@ export default function DashboardPage() {
           <div className="flex items-center gap-2 mb-1">
             <Terminal className="w-5 h-5 text-primary" />
             <h2 className="text-xs font-mono text-primary uppercase tracking-[0.2em] mb-0">
-              Command Interface v2.4
+              {t("dashboard.commandInterface")}
             </h2>
           </div>
           <h1 className="text-3xl md:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white via-white to-white/50 tracking-tight">
-            System Overview
+            {t("dashboard.systemOverview")}
           </h1>
         </div>
 
         <div className="flex items-center gap-4">
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-destructive/10 border border-destructive/20 rounded-sm text-destructive text-xs font-mono animate-pulse">
             <AlertTriangle className="w-3 h-3" />
-            <span>2 ALERTS ACTIVE</span>
+            <span>{t("dashboard.alertsActive", { count: 2 })}</span>
           </div>
 
           <div className="flex bg-card border border-white/10 rounded-sm p-0.5">
@@ -253,7 +255,7 @@ export default function DashboardPage() {
         {/* Left Column: Telemetry (1 Col) */}
         <div className="space-y-4 lg:col-span-1">
           <TelemetryCard
-            title="Active Fleet"
+            title={t("dashboard.activeFleet")}
             value={activeFleet}
             unit="/ 30"
             icon={Plane}
@@ -261,7 +263,7 @@ export default function DashboardPage() {
             sparklineData={sparklines.fleet}
           />
           <TelemetryCard
-            title="Network Load"
+            title={t("dashboard.networkLoad")}
             value={networkLoad}
             unit="%"
             icon={Wifi}
@@ -270,7 +272,7 @@ export default function DashboardPage() {
             sparklineData={sparklines.network}
           />
           <TelemetryCard
-            title="Success Rate"
+            title={t("dashboard.successRate")}
             value="99.2"
             unit="%"
             icon={Target}
@@ -280,12 +282,12 @@ export default function DashboardPage() {
           />
           <div className="glass-panel p-4 rounded-sm">
             <div className="text-[10px] uppercase text-muted-foreground font-mono mb-3 tracking-widest">
-              Environmental
+              {t("dashboard.environmental")}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <div className="flex items-center gap-1.5 text-xs text-primary mb-1">
-                  <Wind className="w-3 h-3" /> Wind
+                  <Wind className="w-3 h-3" /> {t("dashboard.wind")}
                 </div>
                 <div className="text-lg font-mono font-bold">
                   {Number(windSpeed).toFixed(1)}
@@ -296,7 +298,7 @@ export default function DashboardPage() {
               </div>
               <div>
                 <div className="flex items-center gap-1.5 text-xs text-primary mb-1">
-                  <Activity className="w-3 h-3" /> Vis
+                  <Activity className="w-3 h-3" /> {t("dashboard.vis")}
                 </div>
                 <div className="text-lg font-mono font-bold">
                   10
@@ -336,7 +338,7 @@ export default function DashboardPage() {
               <div className="text-center space-y-2">
                 <GlobeIcon className="w-16 h-16 text-primary/20 mx-auto animate-pulse" />
                 <p className="font-mono text-xs text-primary/50 tracking-widest">
-                  TACTICAL MAP OFFLINE
+                  {t("dashboard.tacticalMapOffline")}
                 </p>
               </div>
             </div>
@@ -346,7 +348,7 @@ export default function DashboardPage() {
           <div className="glass-panel p-1 rounded-sm">
             <div className="flex items-center justify-between px-3 py-2 border-b border-white/5 bg-white/5">
               <span className="text-[10px] uppercase font-mono tracking-widest text-muted-foreground">
-                System Logs
+                {t("dashboard.systemLogs")}
               </span>
               <span className="w-2 h-2 rounded-full bg-success animate-pulse"></span>
             </div>
@@ -371,7 +373,7 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2">
               <Plane className="w-4 h-4 text-primary" />
               <span className="font-mono text-xs uppercase tracking-widest font-bold">
-                Fleet Status
+                {t("dashboard.fleetStatus")}
               </span>
             </div>
             <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-sm">
@@ -384,45 +386,55 @@ export default function DashboardPage() {
               id="DR-001"
               status="Active"
               battery={89}
-              task="Patrol Sector A"
+              task={t("dashboard.task.patrolA")}
             />
             <DroneRow
               id="DR-002"
               status="Active"
               battery={72}
-              task="Delivery #9921"
+              task={t("dashboard.task.delivery9921")}
             />
             <DroneRow
               id="DR-003"
               status="Warning"
               battery={14}
-              task="Returning to Base"
+              task={t("dashboard.task.returningBase")}
             />
-            <DroneRow id="DR-004" status="Active" battery={94} task="Standby" />
+            <DroneRow
+              id="DR-004"
+              status="Active"
+              battery={94}
+              task={t("dashboard.task.standby")}
+            />
             <DroneRow
               id="DR-005"
               status="Active"
               battery={66}
-              task="Patrol Sector B"
+              task={t("dashboard.task.patrolB")}
             />
             <DroneRow
               id="DR-006"
               status="Active"
               battery={81}
-              task="Delivery #9924"
+              task={t("dashboard.task.delivery9924")}
             />
-            <DroneRow id="DR-007" status="Active" battery={91} task="Standby" />
+            <DroneRow
+              id="DR-007"
+              status="Active"
+              battery={91}
+              task={t("dashboard.task.standby")}
+            />
             <DroneRow
               id="DR-008"
               status="Active"
               battery={45}
-              task="Returning"
+              task={t("dashboard.task.returning")}
             />
           </div>
 
           <div className="p-3 border-t border-white/10 text-center">
             <button className="text-xs font-mono text-primary hover:text-white transition-colors w-full py-1 hover:bg-white/5 uppercase tracking-wider">
-              View Full Manifest
+              {t("dashboard.viewFullManifest")}
             </button>
           </div>
         </div>

@@ -15,6 +15,7 @@ import {
   Award,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
+import { useTranslation } from "@/context/LocaleContext";
 
 // Safe storage wrapper
 const safeStorage = {
@@ -33,6 +34,7 @@ export default function ProfilePage() {
   const { user, setUser } = useUser();
   const [isEditing, setIsEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const { t } = useTranslation();
 
   const [formData, setFormData] = useState({
     name: user?.name || "Admin User",
@@ -69,34 +71,42 @@ export default function ProfilePage() {
   };
 
   const activityLog = [
-    { action: "Logged in to system", time: "2 hours ago", type: "login" },
     {
-      action: "Updated fleet configuration",
-      time: "5 hours ago",
+      action: t("profile.activity.login"),
+      time: t("profile.activity.2hAgo"),
+      type: "login",
+    },
+    {
+      action: t("profile.activity.fleetConfig"),
+      time: t("profile.activity.5hAgo"),
       type: "update",
     },
     {
-      action: "Created new mission DEL-1240",
-      time: "1 day ago",
+      action: t("profile.activity.newMission"),
+      time: t("profile.activity.1dAgo"),
       type: "create",
     },
-    { action: "Reviewed system reports", time: "2 days ago", type: "view" },
+    {
+      action: t("profile.activity.reviewReports"),
+      time: t("profile.activity.2dAgo"),
+      type: "view",
+    },
   ];
 
   const stats = [
-    { label: "Missions Managed", value: "247", icon: Award },
-    { label: "Active Sessions", value: "1,234h", icon: Clock },
-    { label: "Drones Monitored", value: "25", icon: UserIcon },
+    { label: t("profile.missionsManaged"), value: "247", icon: Award },
+    { label: t("profile.activeSessions"), value: "1,234h", icon: Clock },
+    { label: t("profile.dronesMonitored"), value: "25", icon: UserIcon },
   ];
 
   return (
     <div className="min-h-screen bg-background p-6 space-y-8">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-4xl font-bold text-foreground mb-2">Profile</h1>
-        <p className="text-muted-foreground">
-          Manage your account information and preferences
-        </p>
+        <h1 className="text-4xl font-bold text-foreground mb-2">
+          {t("profile.title")}
+        </h1>
+        <p className="text-muted-foreground">{t("profile.subtitle")}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -155,7 +165,9 @@ export default function ProfilePage() {
                   <div className="flex items-center gap-3 text-muted-foreground">
                     <Calendar className="w-4 h-4 text-muted-foreground" />
                     <span className="text-sm">
-                      Joined {new Date(formData.joinDate).toLocaleDateString()}
+                      {t("profile.joined", {
+                        date: new Date(formData.joinDate).toLocaleDateString(),
+                      })}
                     </span>
                   </div>
                 </div>
@@ -163,7 +175,7 @@ export default function ProfilePage() {
                 {/* Stats */}
                 <div className="mt-6 pt-6 border-t border-border">
                   <h3 className="text-sm font-semibold text-muted-foreground mb-4">
-                    ACTIVITY STATS
+                    {t("profile.activityStats")}
                   </h3>
                   <div className="space-y-3">
                     {stats.map((stat, idx) => {
@@ -198,14 +210,14 @@ export default function ProfilePage() {
           <div className="bg-card rounded-xl border border-border shadow-sm">
             <div className="p-6 border-b border-border flex items-center justify-between">
               <h2 className="text-xl font-bold text-foreground">
-                Personal Information
+                {t("profile.personalInfo")}
               </h2>
               {!isEditing ? (
                 <button
                   onClick={() => setIsEditing(true)}
                   className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-all"
                 >
-                  Edit Profile
+                  {t("profile.editProfile")}
                 </button>
               ) : (
                 <div className="flex gap-2">
@@ -213,14 +225,14 @@ export default function ProfilePage() {
                     onClick={() => setIsEditing(false)}
                     className="px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-lg transition-all"
                   >
-                    Cancel
+                    {t("profile.cancel")}
                   </button>
                   <button
                     onClick={handleSave}
                     className="px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-all flex items-center gap-2"
                   >
                     <Save className="w-4 h-4" />
-                    Save Changes
+                    {t("profile.saveChanges")}
                   </button>
                 </div>
               )}
@@ -230,7 +242,7 @@ export default function ProfilePage() {
               {saved && (
                 <div className="mb-4 bg-green-500/10 border border-green-500/30 rounded-lg p-4">
                   <div className="text-sm font-semibold text-green-500">
-                    Profile updated successfully!
+                    {t("profile.profileUpdated")}
                   </div>
                 </div>
               )}
@@ -238,7 +250,7 @@ export default function ProfilePage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Full Name
+                    {t("profile.fullName")}
                   </label>
                   <input
                     type="text"
@@ -253,7 +265,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Email Address
+                    {t("profile.emailAddress")}
                   </label>
                   <input
                     type="email"
@@ -268,7 +280,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Role
+                    {t("profile.role")}
                   </label>
                   <input
                     type="text"
@@ -283,7 +295,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Phone Number
+                    {t("profile.phoneNumber")}
                   </label>
                   <input
                     type="tel"
@@ -298,7 +310,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Location
+                    {t("profile.location")}
                   </label>
                   <input
                     type="text"
@@ -313,7 +325,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Department
+                    {t("profile.department")}
                   </label>
                   <input
                     type="text"
@@ -328,7 +340,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Timezone
+                    {t("profile.timezone")}
                   </label>
                   <select
                     value={formData.timezone}
@@ -347,7 +359,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-sm font-semibold text-muted-foreground mb-2">
-                    Join Date
+                    {t("profile.joinDate")}
                   </label>
                   <input
                     type="date"
@@ -365,7 +377,7 @@ export default function ProfilePage() {
             <div className="p-6 border-b border-border">
               <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
                 <Clock className="w-5 h-5 text-primary" />
-                Recent Activity
+                {t("profile.recentActivity")}
               </h2>
             </div>
             <div className="p-6">
@@ -405,20 +417,22 @@ export default function ProfilePage() {
             <div className="p-6 border-b border-border">
               <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
                 <Shield className="w-5 h-5 text-green-500" />
-                Security
+                {t("profile.security")}
               </h2>
             </div>
             <div className="p-6 space-y-4">
               <button className="w-full bg-muted/30 hover:bg-accent border border-border rounded-lg px-4 py-3 text-left text-foreground transition-all flex items-center justify-between">
-                <span>Change Password</span>
+                <span>{t("profile.changePassword")}</span>
                 <span className="text-muted-foreground">→</span>
               </button>
               <button className="w-full bg-muted/30 hover:bg-accent border border-border rounded-lg px-4 py-3 text-left text-foreground transition-all flex items-center justify-between">
-                <span>Two-Factor Authentication</span>
-                <span className="text-green-500 text-sm">Enabled</span>
+                <span>{t("profile.twoFactor")}</span>
+                <span className="text-green-500 text-sm">
+                  {t("profile.enabled")}
+                </span>
               </button>
               <button className="w-full bg-muted/30 hover:bg-accent border border-border rounded-lg px-4 py-3 text-left text-foreground transition-all flex items-center justify-between">
-                <span>Active Sessions</span>
+                <span>{t("profile.activeSessions2")}</span>
                 <span className="text-muted-foreground">→</span>
               </button>
             </div>

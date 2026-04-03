@@ -16,6 +16,7 @@ import {
   Compass,
   Target,
 } from "lucide-react";
+import { useTranslation } from "@/context/LocaleContext";
 
 // Status color mapping
 const getStatusColor = (status: string) => {
@@ -262,6 +263,7 @@ function SignalIndicator({
 
 // Main Telemetry HUD
 export function TelemetryHUD() {
+  const { t } = useTranslation();
   const selectedDrone = useSelectedDrone();
   const telemetry = useFormattedTelemetry(selectedDrone?.id || null);
   const missions = useDroneStore((state) => state.missions);
@@ -271,7 +273,7 @@ export function TelemetryHUD() {
       <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg p-3">
         <div className="text-center text-muted-foreground py-4">
           <Target className="w-6 h-6 mx-auto mb-1 opacity-50" />
-          <p className="text-xs">Select a drone to view telemetry</p>
+          <p className="text-xs">{t("telemetry.selectDrone")}</p>
         </div>
       </div>
     );
@@ -319,14 +321,16 @@ export function TelemetryHUD() {
             <CompassDisplay heading={rawTelemetry.heading} />
           </div>
           <div className="space-y-1 text-right">
-            <div className="text-[10px] text-muted-foreground">FLIGHT MODE</div>
+            <div className="text-[10px] text-muted-foreground">
+              {t("telemetry.flightMode")}
+            </div>
             <div className="text-sm font-bold text-primary font-mono whitespace-nowrap">
               {rawTelemetry.flightMode}
             </div>
             {currentMission && (
               <>
                 <div className="text-[10px] text-muted-foreground mt-1">
-                  MISSION
+                  {t("telemetry.mission")}
                 </div>
                 <div className="text-xs font-semibold text-foreground truncate max-w-[80px]">
                   {currentMission.name}
@@ -342,7 +346,7 @@ export function TelemetryHUD() {
         {/* Position */}
         <div className="space-y-1">
           <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
-            <Navigation className="w-3 h-3" /> POSITION
+            <Navigation className="w-3 h-3" /> {t("telemetry.position")}
           </div>
           <div className="space-y-0.5 text-[11px] font-mono">
             <div className="flex justify-between whitespace-nowrap">
@@ -371,7 +375,7 @@ export function TelemetryHUD() {
         {/* Velocity */}
         <div className="space-y-1">
           <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
-            <Gauge className="w-3 h-3" /> VELOCITY
+            <Gauge className="w-3 h-3" /> {t("telemetry.velocity")}
           </div>
           <div className="space-y-0.5 text-[11px] font-mono">
             <div className="flex justify-between whitespace-nowrap">
@@ -434,7 +438,9 @@ export function TelemetryHUD() {
             ) : (
               <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
             )}
-            <span className="text-muted-foreground">Health:</span>
+            <span className="text-muted-foreground">
+              {t("telemetry.health")}
+            </span>
             <span
               className={`font-bold ${selectedDrone.health.overall >= 90 ? "text-green-400" : selectedDrone.health.overall >= 70 ? "text-yellow-400" : "text-red-400"}`}
             >

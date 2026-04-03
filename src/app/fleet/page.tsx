@@ -17,6 +17,7 @@ import {
   Signal,
 } from "lucide-react";
 import { useDroneStore, type Drone } from "@/context/droneStore";
+import { useTranslation } from "@/context/LocaleContext";
 
 // Map droneStore status to display-friendly status
 function getDisplayStatus(status: string): string {
@@ -54,6 +55,7 @@ export default function FleetPage() {
   const [selectedDroneId, setSelectedDroneId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const { t } = useTranslation();
 
   const filteredDrones = drones.filter((drone) => {
     const display = getDisplayStatus(drone.status).toLowerCase();
@@ -131,11 +133,9 @@ export default function FleetPage() {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-4xl font-bold text-foreground mb-2">
-          Fleet Management
+          {t("fleet.title")}
         </h1>
-        <p className="text-muted-foreground">
-          Monitor and manage your drone fleet
-        </p>
+        <p className="text-muted-foreground">{t("fleet.subtitle")}</p>
       </div>
 
       {/* Stats Summary */}
@@ -144,23 +144,31 @@ export default function FleetPage() {
           <div className="text-2xl font-bold text-foreground">
             {drones.length}
           </div>
-          <div className="text-sm text-muted-foreground">Total Drones</div>
+          <div className="text-sm text-muted-foreground">
+            {t("fleet.totalDrones")}
+          </div>
         </div>
         <div className="bg-card rounded-lg p-4 border border-green-500/30 shadow-sm">
           <div className="text-2xl font-bold text-green-500">{activeCount}</div>
-          <div className="text-sm text-muted-foreground">Active</div>
+          <div className="text-sm text-muted-foreground">
+            {t("fleet.active")}
+          </div>
         </div>
         <div className="bg-card rounded-lg p-4 border border-cyan-500/30 shadow-sm">
           <div className="text-2xl font-bold text-cyan-500">
             {chargingCount}
           </div>
-          <div className="text-sm text-muted-foreground">Charging</div>
+          <div className="text-sm text-muted-foreground">
+            {t("fleet.charging")}
+          </div>
         </div>
         <div className="bg-card rounded-lg p-4 border border-destructive/30 shadow-sm">
           <div className="text-2xl font-bold text-destructive">
             {attentionCount}
           </div>
-          <div className="text-sm text-muted-foreground">Needs Attention</div>
+          <div className="text-sm text-muted-foreground">
+            {t("fleet.needsAttention")}
+          </div>
         </div>
       </div>
 
@@ -170,7 +178,7 @@ export default function FleetPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Search drones..."
+            placeholder={t("fleet.searchDrones")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-card border border-border rounded-lg pl-10 pr-4 py-3 text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
@@ -186,7 +194,7 @@ export default function FleetPage() {
             }`}
           >
             <Filter className="w-4 h-4" />
-            All
+            {t("fleet.all")}
           </button>
           <button
             onClick={() => setFilterStatus("active")}
@@ -196,7 +204,7 @@ export default function FleetPage() {
                 : "bg-card text-muted-foreground hover:bg-accent"
             }`}
           >
-            Active
+            {t("fleet.active")}
           </button>
           <button
             onClick={() => setFilterStatus("maintenance")}
@@ -206,7 +214,7 @@ export default function FleetPage() {
                 : "bg-card text-muted-foreground hover:bg-accent"
             }`}
           >
-            Service
+            {t("fleet.service")}
           </button>
         </div>
       </div>
@@ -218,7 +226,7 @@ export default function FleetPage() {
           {filteredDrones.length === 0 ? (
             <div className="bg-card rounded-xl border border-border p-12 text-center">
               <DroneIcon className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
-              <p className="text-muted-foreground">No drones found</p>
+              <p className="text-muted-foreground">{t("fleet.noDrones")}</p>
             </div>
           ) : (
             filteredDrones.map((drone) => {
@@ -262,7 +270,7 @@ export default function FleetPage() {
                             className={`w-4 h-4 ${getBatteryColor(drone.telemetry.batteryPercent)}`}
                           />
                           <span className="text-xs text-muted-foreground">
-                            Battery
+                            {t("fleet.battery")}
                           </span>
                         </div>
                         <div
@@ -275,7 +283,7 @@ export default function FleetPage() {
                         <div className="flex items-center gap-2 mb-1">
                           <MapPin className="w-4 h-4 text-muted-foreground" />
                           <span className="text-xs text-muted-foreground">
-                            Position
+                            {t("fleet.position")}
                           </span>
                         </div>
                         <div className="text-sm font-semibold text-foreground truncate">
@@ -289,7 +297,7 @@ export default function FleetPage() {
                             className={`w-4 h-4 ${getHealthColor(drone.health.overall)}`}
                           />
                           <span className="text-xs text-muted-foreground">
-                            Health
+                            {t("fleet.health")}
                           </span>
                         </div>
                         <div
@@ -302,7 +310,7 @@ export default function FleetPage() {
                         <div className="flex items-center gap-2 mb-1">
                           <Clock className="w-4 h-4 text-muted-foreground" />
                           <span className="text-xs text-muted-foreground">
-                            Flight Time
+                            {t("fleet.flightTime")}
                           </span>
                         </div>
                         <div className="text-sm font-semibold text-foreground">
@@ -314,7 +322,7 @@ export default function FleetPage() {
                     {activeMission && (
                       <div className="bg-primary/10 border border-primary/30 rounded-lg p-3">
                         <div className="text-xs text-muted-foreground mb-1">
-                          Current Mission
+                          {t("fleet.currentMission")}
                         </div>
                         <div className="text-sm font-semibold text-primary">
                           {activeMission.name}
@@ -345,12 +353,12 @@ export default function FleetPage() {
                 {/* Status Overview */}
                 <div>
                   <h3 className="text-sm font-semibold text-muted-foreground mb-3">
-                    Status Overview
+                    {t("fleet.statusOverview")}
                   </h3>
                   <div className="space-y-3">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
-                        Battery Level
+                        {t("fleet.batteryLevel")}
                       </span>
                       <span
                         className={`font-semibold ${getBatteryColor(selected.telemetry.batteryPercent)}`}
@@ -374,7 +382,7 @@ export default function FleetPage() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
-                        System Health
+                        {t("fleet.systemHealth")}
                       </span>
                       <span
                         className={`font-semibold ${getHealthColor(selected.health.overall)}`}
@@ -400,31 +408,37 @@ export default function FleetPage() {
                 {/* Telemetry */}
                 <div>
                   <h3 className="text-sm font-semibold text-muted-foreground mb-3">
-                    Telemetry
+                    {t("fleet.telemetry")}
                   </h3>
                   <div className="space-y-2">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground flex items-center gap-1.5">
-                        <Signal className="w-3.5 h-3.5" /> Signal
+                        <Signal className="w-3.5 h-3.5" /> {t("fleet.signal")}
                       </span>
                       <span className="text-foreground font-semibold">
                         {selected.telemetry.signalStrength.toFixed(2)}%
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Altitude</span>
+                      <span className="text-muted-foreground">
+                        {t("fleet.altitude")}
+                      </span>
                       <span className="text-foreground font-semibold">
                         {selected.telemetry.altitude.toFixed(1)}m
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Speed</span>
+                      <span className="text-muted-foreground">
+                        {t("fleet.speed")}
+                      </span>
                       <span className="text-foreground font-semibold">
                         {selected.telemetry.groundSpeed.toFixed(1)} m/s
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Heading</span>
+                      <span className="text-muted-foreground">
+                        {t("fleet.heading")}
+                      </span>
                       <span className="text-foreground font-semibold">
                         {selected.telemetry.heading.toFixed(0)}°
                       </span>
@@ -435,12 +449,12 @@ export default function FleetPage() {
                 {/* Performance Metrics */}
                 <div>
                   <h3 className="text-sm font-semibold text-muted-foreground mb-3">
-                    Performance
+                    {t("fleet.performance")}
                   </h3>
                   <div className="space-y-2">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
-                        Total Flights
+                        {t("fleet.totalFlights")}
                       </span>
                       <span className="text-foreground font-semibold">
                         {selected.totalFlights}
@@ -448,7 +462,7 @@ export default function FleetPage() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
-                        Total Flight Time
+                        {t("fleet.totalFlightTime")}
                       </span>
                       <span className="text-foreground font-semibold">
                         {selected.totalFlightTime}h
@@ -461,14 +475,14 @@ export default function FleetPage() {
                 <div>
                   <h3 className="text-sm font-semibold text-muted-foreground mb-3">
                     <Wrench className="w-4 h-4 inline mr-2" />
-                    Maintenance
+                    {t("fleet.maintenance")}
                   </h3>
                   <div className="space-y-3">
                     <div className="bg-muted/30 rounded-lg p-3">
                       <div className="flex items-center gap-2 mb-1">
                         <CheckCircle className="w-4 h-4 text-green-500" />
                         <span className="text-xs text-muted-foreground">
-                          Last Service
+                          {t("fleet.lastService")}
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-foreground">
@@ -481,7 +495,7 @@ export default function FleetPage() {
                       <div className="flex items-center gap-2 mb-1">
                         <Calendar className="w-4 h-4 text-orange-500" />
                         <span className="text-xs text-muted-foreground">
-                          Next Service
+                          {t("fleet.nextService")}
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-foreground">
@@ -502,15 +516,15 @@ export default function FleetPage() {
                     }}
                     className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 rounded-lg transition-all"
                   >
-                    View on Map
+                    {t("fleet.viewOnMap")}
                   </button>
                   <button className="w-full bg-muted hover:bg-muted/80 text-foreground font-semibold py-3 rounded-lg transition-all">
-                    Schedule Maintenance
+                    {t("fleet.scheduleMaintenance")}
                   </button>
                   {selected.status === "emergency" && (
                     <button className="w-full bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-3 rounded-lg transition-all flex items-center justify-center gap-2">
                       <AlertCircle className="w-4 h-4" />
-                      Emergency Recall
+                      {t("fleet.emergencyRecall")}
                     </button>
                   )}
                 </div>
@@ -519,9 +533,7 @@ export default function FleetPage() {
           ) : (
             <div className="bg-card rounded-xl border border-border p-12 text-center shadow-sm">
               <DroneIcon className="w-16 h-16 text-muted-foreground/50 mx-auto mb-4" />
-              <p className="text-muted-foreground">
-                Select a drone to view details
-              </p>
+              <p className="text-muted-foreground">{t("fleet.selectDrone")}</p>
             </div>
           )}
         </div>

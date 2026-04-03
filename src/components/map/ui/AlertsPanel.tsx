@@ -15,6 +15,7 @@ import {
   Check,
   Trash2,
 } from "lucide-react";
+import { useTranslation } from "@/context/LocaleContext";
 
 const severityConfig: Record<
   AlertSeverity,
@@ -46,11 +47,16 @@ const severityConfig: Record<
   },
 };
 
-function formatTimestamp(timestamp: number): string {
+function formatTimestamp(
+  timestamp: number,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
   const diff = Date.now() - timestamp;
-  if (diff < 60000) return "Just now";
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  if (diff < 60000) return t("alerts.justNow");
+  if (diff < 3600000)
+    return t("alerts.mAgo", { count: Math.floor(diff / 60000) });
+  if (diff < 86400000)
+    return t("alerts.hAgo", { count: Math.floor(diff / 3600000) });
   return new Date(timestamp).toLocaleDateString();
 }
 
@@ -63,6 +69,7 @@ function AlertItem({
   onAcknowledge: () => void;
   onClear: () => void;
 }) {
+  const { t } = useTranslation();
   const config = severityConfig[alert.severity];
   const Icon = config.icon;
 
@@ -80,7 +87,7 @@ function AlertItem({
               {alert.title}
             </h4>
             <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-              {formatTimestamp(alert.timestamp)}
+              {formatTimestamp(alert.timestamp, t)}
             </span>
           </div>
           <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
@@ -99,7 +106,7 @@ function AlertItem({
             onClick={onAcknowledge}
             className="flex-1 flex items-center justify-center gap-1 px-2 py-0.5 text-[10px] rounded bg-secondary hover:bg-secondary/80 text-foreground transition-colors"
           >
-            <Check className="w-3 h-3" /> Ack
+            <Check className="w-3 h-3" /> {t("alerts.ack")}
           </button>
           <button
             onClick={onClear}
@@ -115,6 +122,7 @@ function AlertItem({
 
 // Alerts dropdown for header
 export function AlertsDropdown() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("unread");
 
@@ -156,7 +164,7 @@ export function AlertsDropdown() {
                 ? "bg-primary/20 border-primary/30 text-primary"
                 : "border-border text-muted-foreground hover:bg-accent"
         }`}
-        title="Toggle Alerts"
+        title={t("map.toggleAlerts")}
       >
         <Bell
           className={`w-4 h-4 ${hasAlerts && criticalAlerts.length > 0 ? "animate-pulse" : ""}`}
@@ -173,7 +181,7 @@ export function AlertsDropdown() {
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-primary" />
               <span className="text-sm font-semibold text-foreground">
-                Alerts
+                {t("alerts.title")}
               </span>
             </div>
           </div>
@@ -189,7 +197,8 @@ export function AlertsDropdown() {
                     : "bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Unread ({alerts.filter((a) => !a.acknowledged).length})
+                {t("alerts.unread")} (
+                {alerts.filter((a) => !a.acknowledged).length})
               </button>
               <button
                 onClick={() => setFilter("all")}
@@ -199,7 +208,7 @@ export function AlertsDropdown() {
                     : "bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
               >
-                All ({alerts.length})
+                {t("alerts.all")} ({alerts.length})
               </button>
             </div>
             {alerts.length > 0 && (
@@ -207,7 +216,7 @@ export function AlertsDropdown() {
                 onClick={clearAllAlerts}
                 className="flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-destructive hover:bg-destructive/10 rounded transition-colors whitespace-nowrap"
               >
-                <Trash2 className="w-3 h-3" /> Clear
+                <Trash2 className="w-3 h-3" /> {t("alerts.clear")}
               </button>
             )}
           </div>
@@ -217,7 +226,7 @@ export function AlertsDropdown() {
             {filteredAlerts.length === 0 ? (
               <div className="text-center py-4 text-muted-foreground">
                 <Bell className="w-6 h-6 mx-auto mb-1 opacity-50" />
-                <p className="text-xs">No alerts</p>
+                <p className="text-xs">{t("alerts.noAlerts")}</p>
               </div>
             ) : (
               filteredAlerts.map((alert) => (

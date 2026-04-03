@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useDroneStore, Drone, DroneStatus } from "@/context/droneStore";
 import { useRouteStore } from "@/context/routeStore";
+import { useTranslation } from "@/context/LocaleContext";
 import {
   Battery,
   Signal,
@@ -76,8 +77,24 @@ function DroneCard({
   isCctvSelected: boolean;
   onToggleCctv: () => void;
 }) {
+  const { t } = useTranslation();
   const config = statusConfig[drone.status];
   const { telemetry } = drone;
+
+  const statusLabelKey: Record<string, string> = {
+    idle: "fleetSidebar.idle",
+    preflight: "fleetSidebar.preflight",
+    takeoff: "fleetSidebar.takeoff",
+    flying: "fleetSidebar.flying",
+    hovering: "fleetSidebar.hover",
+    landing: "fleetSidebar.landing",
+    returning: "fleetSidebar.rth",
+    charging: "fleetSidebar.charging",
+    maintenance: "fleetSidebar.maint",
+    emergency: "fleetSidebar.emergency",
+    offline: "fleetSidebar.offline",
+  };
+
   const mission = useDroneStore((state) =>
     state.missions.find((m) => m.id === drone.currentMissionId),
   );
@@ -162,7 +179,7 @@ function DroneCard({
         <span
           className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${config.bg} ${config.color}`}
         >
-          {config.label}
+          {t(statusLabelKey[drone.status] ?? drone.status)}
         </span>
       </div>
 
@@ -249,7 +266,9 @@ function DroneCard({
         ) : (
           <div className="flex items-center gap-1.5">
             <Route className="w-3 h-3 text-muted-foreground/50" />
-            <span className="text-xs text-muted-foreground/60">No route assigned</span>
+            <span className="text-xs text-muted-foreground/60">
+              No route assigned
+            </span>
           </div>
         )}
       </div>
@@ -261,6 +280,7 @@ export function FleetSidebar({
   isCollapsed,
   setIsCollapsed,
 }: FleetSidebarProps) {
+  const { t } = useTranslation();
   const [filterStatus, setFilterStatus] = useState<
     "all" | "active" | "grounded"
   >("all");
@@ -338,7 +358,11 @@ export function FleetSidebar({
                   : "bg-secondary text-muted-foreground hover:text-foreground"
               }`}
             >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
+              {{
+                all: t("fleet.all"),
+                active: t("fleet.active"),
+                grounded: t("status.idle"),
+              }[status] ?? status}
             </button>
           ))}
         </div>
@@ -348,7 +372,7 @@ export function FleetSidebar({
           {filteredDrones.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <Radio className="w-8 h-8 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">No drones found</p>
+              <p className="text-sm">{t("fleet.noDrones")}</p>
             </div>
           ) : (
             filteredDrones.map((drone) => (
@@ -368,13 +392,16 @@ export function FleetSidebar({
         <div className="px-3 py-2 border-t border-border bg-secondary/30">
           <div className="flex justify-between text-xs text-muted-foreground">
             <span>
-              Flying: {drones.filter((d) => d.status === "flying").length}
+              {t("status.flying")}:{" "}
+              {drones.filter((d) => d.status === "flying").length}
             </span>
             <span>
-              Hovering: {drones.filter((d) => d.status === "hovering").length}
+              {t("status.hovering")}:{" "}
+              {drones.filter((d) => d.status === "hovering").length}
             </span>
             <span>
-              RTH: {drones.filter((d) => d.status === "returning").length}
+              {t("flight.rth")}:{" "}
+              {drones.filter((d) => d.status === "returning").length}
             </span>
           </div>
         </div>

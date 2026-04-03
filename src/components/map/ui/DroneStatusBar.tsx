@@ -10,6 +10,7 @@ import {
   BarChart3,
   Target,
 } from "lucide-react";
+import { useTranslation } from "@/context/LocaleContext";
 
 const getBatteryColor = (percent: number) => {
   if (percent > 60) return "text-green-400";
@@ -33,6 +34,7 @@ const getStatusColor = (status: string) => {
 };
 
 export function DroneStatusBar() {
+  const { t } = useTranslation();
   const selectedDrone = useSelectedDrone();
   const telemetry = useFormattedTelemetry(selectedDrone?.id ?? null);
   const mission = useDroneStore((state) =>
@@ -42,7 +44,9 @@ export function DroneStatusBar() {
   if (!selectedDrone) {
     return (
       <div className="flex justify-center items-center px-4 py-2 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-lg">
-        <span className="text-muted-foreground text-sm">No drone selected</span>
+        <span className="text-muted-foreground text-sm">
+          {t("telemetry.noDroneSelected")}
+        </span>
       </div>
     );
   }
@@ -58,7 +62,7 @@ export function DroneStatusBar() {
         <Plane className="w-4 h-4 sm:w-5 sm:h-5" />
         <div className="flex flex-col">
           <div className="text-[8px] sm:text-[9px] text-muted-foreground uppercase">
-            DRONE
+            {t("telemetry.drone")}
           </div>
           <div className="text-[10px] sm:text-xs font-bold">
             {selectedDrone.name}
@@ -72,7 +76,7 @@ export function DroneStatusBar() {
           <Gauge className="w-4 h-4 text-primary" />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              SPEED
+              {t("telemetry.speed")}
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
               {telemetry?.velocity.groundSpeed ?? "0.0 m/s"}
@@ -87,7 +91,7 @@ export function DroneStatusBar() {
           />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              BATTERY
+              {t("telemetry.battery")}
             </div>
             <div
               className={`text-[10px] sm:text-[11px] font-bold font-mono ${getBatteryColor(selectedDrone.telemetry.batteryPercent)}`}
@@ -102,7 +106,7 @@ export function DroneStatusBar() {
           <Navigation className="w-4 h-4 text-cyan-400" />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              ALT
+              {t("telemetry.alt")}
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
               {telemetry?.position.alt ?? "0m"}
@@ -115,7 +119,7 @@ export function DroneStatusBar() {
           <Compass className="w-4 h-4 text-amber-400" />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              HEAD
+              {t("telemetry.head")}
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
               {telemetry?.attitude.heading ?? "0°"}
@@ -128,7 +132,7 @@ export function DroneStatusBar() {
           <BarChart3 className="w-4 h-4 text-violet-400" />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              SIGNAL
+              {t("telemetry.signal")}
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground font-mono">
               {telemetry?.system.signal ?? "0%"}
@@ -141,7 +145,7 @@ export function DroneStatusBar() {
           <Target className="w-4 h-4 text-primary" />
           <div className="flex flex-col">
             <div className="text-[7px] sm:text-[8px] text-muted-foreground uppercase">
-              MISSION
+              {t("telemetry.mission")}
             </div>
             <div className="text-[10px] sm:text-[11px] font-bold text-foreground whitespace-nowrap">
               {mission ? `${mission.name.slice(0, 12)}` : "—"}

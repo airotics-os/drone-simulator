@@ -9,6 +9,7 @@ import {
   Pentagon,
   Spline,
 } from "lucide-react";
+import { useTranslation } from "@/context/LocaleContext";
 
 export type DrawingTool =
   | "point"
@@ -33,13 +34,13 @@ interface DrawingToolbarProps {
 const tools: {
   id: Exclude<DrawingTool, null>;
   icon: typeof MapPin;
-  tip: string;
+  tipKey: string;
 }[] = [
-  { id: "point", icon: MapPin, tip: "Point" },
-  { id: "line", icon: Minus, tip: "Line" },
-  { id: "circle", icon: Circle, tip: "Circle" },
-  { id: "polygon", icon: Pentagon, tip: "Polygon" },
-  { id: "curve", icon: Spline, tip: "Curve" },
+  { id: "point", icon: MapPin, tipKey: "drawing.point" },
+  { id: "line", icon: Minus, tipKey: "drawing.line" },
+  { id: "circle", icon: Circle, tipKey: "drawing.circle" },
+  { id: "polygon", icon: Pentagon, tipKey: "drawing.polygon" },
+  { id: "curve", icon: Spline, tipKey: "drawing.curve" },
 ];
 
 // Force icon centering inside maplibregl-ctrl-group buttons
@@ -57,6 +58,7 @@ export function DrawingToolbar({
   waypointCount,
   canFinish,
 }: DrawingToolbarProps) {
+  const { t } = useTranslation();
   const isFinishDisabled =
     canFinish === undefined ? waypointCount < 2 : !canFinish;
 
@@ -75,7 +77,7 @@ export function DrawingToolbar({
               onClick={() => {
                 if (!isActive) onToolChange(tool.id);
               }}
-              title={tool.tip}
+              title={t(tool.tipKey)}
               style={{
                 ...btnBase,
                 background: isActive ? "hsl(var(--primary))" : undefined,
@@ -92,7 +94,7 @@ export function DrawingToolbar({
         <button
           onClick={onFinishDrawing}
           disabled={isFinishDisabled}
-          title={`Done (${waypointCount}pt)`}
+          title={`${t("drawing.done")} (${waypointCount}pt)`}
           style={{
             ...btnBase,
             color: isFinishDisabled ? "#ccc" : "#059669",
@@ -105,7 +107,7 @@ export function DrawingToolbar({
         {/* Cancel */}
         <button
           onClick={onCancelDrawing}
-          title="Cancel"
+          title={t("drawing.cancel")}
           style={{ ...btnBase, color: "#999" }}
           onMouseEnter={(e) => {
             e.currentTarget.style.color = "#ef4444";
