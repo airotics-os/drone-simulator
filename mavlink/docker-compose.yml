@@ -14,10 +14,10 @@ services:
       - "14550:14550/udp" # MAVLink UDP broadcast
     environment:
       - VEHICLE=ArduCopter
-      - LAT=33.9425       # Default home location (latitude)
-      - LON=-118.4081     # Default home location (longitude)
+      - LAT=37.5665       # Seoul, South Korea (latitude)
+      - LON=126.9780      # Seoul, South Korea (longitude)
       - ALT=10            # Default home altitude (meters)
-      - HEADING=270       # Default heading (degrees)
+      - HEADING=0          # Default heading (degrees)
       - SPEEDUP=1         # Simulation speed multiplier
     networks:
       - mavnet
