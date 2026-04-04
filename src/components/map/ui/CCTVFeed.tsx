@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore, DroneStatus } from "@/context/droneStore";
+import { useTranslation } from "@/context/LocaleContext";
 import type { Waypoint } from "@/context/droneStore";
 
 const ACTIVE_STATUSES = new Set<DroneStatus>([
@@ -84,7 +85,9 @@ function updateRouteOnMap(
         : [],
   };
 
-  const src = map.getSource("cctv-route") as maplibregl.GeoJSONSource | undefined;
+  const src = map.getSource("cctv-route") as
+    | maplibregl.GeoJSONSource
+    | undefined;
   if (src) {
     src.setData(geojson);
   } else {
@@ -123,8 +126,15 @@ function updateRouteOnMap(
     const isFirst = i === 0;
     const isLast = i === waypoints.length - 1;
     const size = isFirst || isLast ? 7 : 4;
-    const color = isFirst ? "#3b82f6" : isLast ? "#ef4444" : "rgba(34,197,94,0.6)";
-    const border = isFirst || isLast ? "1.5px solid rgba(255,255,255,0.5)" : "1px solid rgba(255,255,255,0.2)";
+    const color = isFirst
+      ? "#3b82f6"
+      : isLast
+        ? "#ef4444"
+        : "rgba(34,197,94,0.6)";
+    const border =
+      isFirst || isLast
+        ? "1.5px solid rgba(255,255,255,0.5)"
+        : "1px solid rgba(255,255,255,0.2)";
 
     el.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${border};pointer-events:none;`;
 
@@ -142,7 +152,28 @@ interface CCTVFeedProps {
   onCycleSize?: (id: string) => void;
 }
 
-export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, currentSize, onCycleSize }: CCTVFeedProps) {
+export const CCTVFeed = React.memo(function CCTVFeed({
+  droneId,
+  onRemove,
+  currentSize,
+  onCycleSize,
+}: CCTVFeedProps) {
+  const { t } = useTranslation();
+
+  const statusLabels: Record<string, string> = {
+    idle: t("cctvFeed.idle"),
+    preflight: t("cctvFeed.preflight"),
+    takeoff: t("cctvFeed.takeoff"),
+    flying: t("cctvFeed.flying"),
+    hovering: t("cctvFeed.hover"),
+    landing: t("cctvFeed.landing"),
+    returning: t("cctvFeed.rth"),
+    charging: t("cctvFeed.charging"),
+    maintenance: t("cctvFeed.maint"),
+    emergency: t("cctvFeed.emergency"),
+    offline: t("cctvFeed.offline"),
+  };
+
   const containerRef = useRef<HTMLDivElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -174,7 +205,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
     if (nameRef.current) nameRef.current.textContent = drone.name;
     if (statusRef.current) {
       const sc = statusConfig[drone.status];
-      statusRef.current.textContent = sc.label;
+      statusRef.current.textContent = statusLabels[drone.status] ?? sc.label;
       statusRef.current.style.color = sc.color;
     }
 
@@ -296,7 +327,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
       if (nameRef.current) nameRef.current.textContent = drone.name;
       if (statusRef.current) {
         const sc = statusConfig[drone.status];
-        statusRef.current.textContent = sc.label;
+        statusRef.current.textContent = statusLabels[drone.status] ?? sc.label;
         statusRef.current.style.color = sc.color;
       }
       if (altRef.current)
@@ -422,7 +453,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             <span
               style={{ color: "#f87171", fontWeight: 700, fontSize: "9px" }}
             >
-              LIVE
+              {t("cctvFeed.live")}
             </span>
           </div>
           {/* Resize toggle button */}
@@ -525,7 +556,8 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
               position: "absolute",
               width: "100%",
               height: "1px",
-              background: "linear-gradient(90deg, transparent 0%, rgba(34,197,94,0.3) 20%, rgba(34,197,94,0.15) 45%, transparent 50%, rgba(34,197,94,0.15) 55%, rgba(34,197,94,0.3) 80%, transparent 100%)",
+              background:
+                "linear-gradient(90deg, transparent 0%, rgba(34,197,94,0.3) 20%, rgba(34,197,94,0.15) 45%, transparent 50%, rgba(34,197,94,0.15) 55%, rgba(34,197,94,0.3) 80%, transparent 100%)",
               top: "50%",
               left: "50%",
               transform: "translate(-50%, -50%)",
@@ -627,10 +659,50 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             }}
           />
           {/* Corner brackets */}
-          <div style={{ position: "absolute", top: -12, left: -12, width: 8, height: 8, borderTop: "1px solid rgba(34,197,94,0.4)", borderLeft: "1px solid rgba(34,197,94,0.4)" }} />
-          <div style={{ position: "absolute", top: -12, right: -12, width: 8, height: 8, borderTop: "1px solid rgba(34,197,94,0.4)", borderRight: "1px solid rgba(34,197,94,0.4)" }} />
-          <div style={{ position: "absolute", bottom: -12, left: -12, width: 8, height: 8, borderBottom: "1px solid rgba(34,197,94,0.4)", borderLeft: "1px solid rgba(34,197,94,0.4)" }} />
-          <div style={{ position: "absolute", bottom: -12, right: -12, width: 8, height: 8, borderBottom: "1px solid rgba(34,197,94,0.4)", borderRight: "1px solid rgba(34,197,94,0.4)" }} />
+          <div
+            style={{
+              position: "absolute",
+              top: -12,
+              left: -12,
+              width: 8,
+              height: 8,
+              borderTop: "1px solid rgba(34,197,94,0.4)",
+              borderLeft: "1px solid rgba(34,197,94,0.4)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              top: -12,
+              right: -12,
+              width: 8,
+              height: 8,
+              borderTop: "1px solid rgba(34,197,94,0.4)",
+              borderRight: "1px solid rgba(34,197,94,0.4)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: -12,
+              left: -12,
+              width: 8,
+              height: 8,
+              borderBottom: "1px solid rgba(34,197,94,0.4)",
+              borderLeft: "1px solid rgba(34,197,94,0.4)",
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: -12,
+              right: -12,
+              width: 8,
+              height: 8,
+              borderBottom: "1px solid rgba(34,197,94,0.4)",
+              borderRight: "1px solid rgba(34,197,94,0.4)",
+            }}
+          />
         </div>
 
         {/* Compass tape */}
@@ -688,9 +760,20 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             padding: "4px 5px",
           }}
         >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 7, ...hudText }}>ALT</span>
-          <span ref={altRef} style={{ ...hudText, fontSize: "10px", fontWeight: 700 }}>--m</span>
-          <span ref={vSpeedRef} style={{ ...hudText, fontSize: "8px" }}>{"\u25C6"} 0.0</span>
+          <span
+            style={{ color: "rgba(255,255,255,0.5)", fontSize: 7, ...hudText }}
+          >
+            {t("cctvFeed.alt")}
+          </span>
+          <span
+            ref={altRef}
+            style={{ ...hudText, fontSize: "10px", fontWeight: 700 }}
+          >
+            --m
+          </span>
+          <span ref={vSpeedRef} style={{ ...hudText, fontSize: "8px" }}>
+            {"\u25C6"} 0.0
+          </span>
         </div>
 
         {/* Right side: Speed */}
@@ -708,9 +791,27 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
             padding: "4px 5px",
           }}
         >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 7, ...hudText }}>GS</span>
-          <span ref={speedRef} style={{ ...hudText, fontSize: "10px", fontWeight: 700 }}>-- m/s</span>
-          <span ref={headingRef} style={{ ...hudText, fontSize: "8px", color: "rgba(255,255,255,0.5)" }}>--°</span>
+          <span
+            style={{ color: "rgba(255,255,255,0.5)", fontSize: 7, ...hudText }}
+          >
+            {t("cctvFeed.gs")}
+          </span>
+          <span
+            ref={speedRef}
+            style={{ ...hudText, fontSize: "10px", fontWeight: 700 }}
+          >
+            -- m/s
+          </span>
+          <span
+            ref={headingRef}
+            style={{
+              ...hudText,
+              fontSize: "8px",
+              color: "rgba(255,255,255,0.5)",
+            }}
+          >
+            --°
+          </span>
         </div>
 
         {/* Bottom HUD bar */}
@@ -733,7 +834,9 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
         >
           <div style={{ display: "flex", gap: 6 }}>
             <div style={pill}>
-              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>GPS</span>
+              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>
+                {t("cctvFeed.gps")}
+              </span>
               <span ref={gpsRef}>-- SAT</span>
             </div>
             <div style={pill}>
@@ -747,8 +850,12 @@ export const CCTVFeed = React.memo(function CCTVFeed({ droneId, onRemove, curren
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <div style={pill}>
-              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>BAT</span>
-              <span ref={batteryRef} style={{ fontWeight: 700 }}>--%</span>
+              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 8 }}>
+                {t("cctvFeed.bat")}
+              </span>
+              <span ref={batteryRef} style={{ fontWeight: 700 }}>
+                --%
+              </span>
             </div>
           </div>
         </div>

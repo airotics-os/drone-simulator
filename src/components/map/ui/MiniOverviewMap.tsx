@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface MiniOverviewMapProps {
   // Sync position from parent
@@ -29,6 +30,7 @@ export function MiniOverviewMap({
   pitch = 0,
   onPositionChange,
 }: MiniOverviewMapProps) {
+  const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isMinimized, setIsMinimized] = useState(true);
   const [mapStyle, setMapStyle] = useState<"2d" | "3d">("3d");
@@ -167,7 +169,7 @@ export function MiniOverviewMap({
         <div className="flex items-center gap-1.5">
           <Map className="w-3.5 h-3.5 text-primary" />
           <span className="text-[10px] font-semibold text-foreground">
-            Overview
+            {t("miniMap.overview")}
           </span>
           <button
             onClick={toggleMapStyle}
@@ -184,28 +186,28 @@ export function MiniOverviewMap({
           <button
             onClick={() => handleZoom(1)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title="Zoom in"
+            title={t("miniMap.zoomIn")}
           >
             <ZoomIn className="w-3 h-3 text-muted-foreground" />
           </button>
           <button
             onClick={() => handleZoom(-1)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title="Zoom out"
+            title={t("miniMap.zoomOut")}
           >
             <ZoomOut className="w-3 h-3 text-muted-foreground" />
           </button>
           <button
             onClick={resetView}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title="Reset view"
+            title={t("miniMap.resetView")}
           >
             <RotateCcw className="w-3 h-3 text-muted-foreground" />
           </button>
           <button
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title={isExpanded ? "Shrink" : "Expand"}
+            title={isExpanded ? t("miniMap.shrink") : t("miniMap.expand")}
           >
             {isExpanded ? (
               <Minimize2 className="w-3 h-3 text-muted-foreground" />
@@ -216,7 +218,7 @@ export function MiniOverviewMap({
           <button
             onClick={() => setIsMinimized(true)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title="Minimize"
+            title={t("miniMap.minimize")}
           >
             <X className="w-3 h-3 text-muted-foreground" />
           </button>

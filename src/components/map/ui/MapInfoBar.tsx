@@ -11,6 +11,7 @@ import {
   MousePointer2,
 } from "lucide-react";
 import { getElevation } from "@/lib/elevation";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface MapInfoBarProps {
   mapRef: React.RefObject<maplibregl.Map | null>;
@@ -28,6 +29,7 @@ interface MapState {
 }
 
 export function MapInfoBar({ mapRef }: MapInfoBarProps) {
+  const { t } = useTranslation();
   const [state, setState] = useState<MapState>({
     pointerLat: null,
     pointerLng: null,
@@ -148,7 +150,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
             {/* Pointer */}
             <InfoCell
               icon={<MousePointer2 className="w-3 h-3" />}
-              label="Pointer"
+              label={t("mapInfo.pointer")}
               value={
                 state.pointerLat !== null
                   ? `${fmtCoord(state.pointerLat)}, ${fmtCoord(state.pointerLng)}`
@@ -162,7 +164,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
             {/* Elevation at pointer */}
             <InfoCell
               icon={<Mountain className="w-3 h-3" />}
-              label="Elevation"
+              label={t("mapInfo.elevation")}
               value={
                 state.pointerElevation !== null
                   ? `${state.pointerElevation.toFixed(1)}m`
@@ -176,7 +178,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
             {/* Center */}
             <InfoCell
               icon={<Crosshair className="w-3 h-3" />}
-              label="Center"
+              label={t("mapInfo.center")}
               value={`${fmtCoord(state.centerLat)}, ${fmtCoord(state.centerLng)}`}
               color="text-emerald-400"
             />
@@ -186,7 +188,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
             {/* Zoom */}
             <InfoCell
               icon={<ZoomIn className="w-3 h-3" />}
-              label="Zoom"
+              label={t("mapInfo.zoom")}
               value={state.zoom.toFixed(2)}
               color="text-violet-400"
             />
@@ -196,7 +198,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
             {/* Bearing */}
             <InfoCell
               icon={<Compass className="w-3 h-3" />}
-              label="Bearing"
+              label={t("mapInfo.bearing")}
               value={fmtBearing(state.bearing)}
               color="text-rose-400"
             />
@@ -206,7 +208,7 @@ export function MapInfoBar({ mapRef }: MapInfoBarProps) {
             {/* Pitch */}
             <InfoCell
               icon={<Locate className="w-3 h-3" />}
-              label="Pitch"
+              label={t("mapInfo.pitch")}
               value={`${state.pitch.toFixed(0)}°`}
               color="text-cyan-400"
             />

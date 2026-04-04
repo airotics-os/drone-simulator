@@ -79,7 +79,12 @@ import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 import { useElevationStore } from "@/context/elevationStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { useZoneStore, type RestrictedZone } from "@/context/zoneStore";
-import { isWpInZone, routeViolatesZones, rerouteAroundZones } from "@/lib/zoneCheck";
+import {
+  isWpInZone,
+  routeViolatesZones,
+  rerouteAroundZones,
+} from "@/lib/zoneCheck";
+import { useTranslation } from "@/context/LocaleContext";
 
 const StationMap = dynamic(() => import("@/components/map/StationMap"), {
   ssr: false,
@@ -142,7 +147,6 @@ function haversineDistance(a: RouteWaypoint, b: RouteWaypoint): number {
       Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
 }
-
 
 /**
  * Compute climb/descent rate (m/s) between two consecutive waypoints.
@@ -261,7 +265,9 @@ function generateCircleZonePoints(
   const dLng = toRad(edge.lng - center.lng);
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(center.lat)) * Math.cos(toRad(edge.lat)) * Math.sin(dLng / 2) ** 2;
+    Math.cos(toRad(center.lat)) *
+      Math.cos(toRad(edge.lat)) *
+      Math.sin(dLng / 2) ** 2;
   const radiusM = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const points: Array<{ lat: number; lng: number }> = [];
   for (let i = 0; i < numPoints; i++) {
@@ -270,7 +276,8 @@ function generateCircleZonePoints(
     const lngRad = toRad(center.lng);
     const d = radiusM / R;
     const newLat = Math.asin(
-      Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(angle),
+      Math.sin(latRad) * Math.cos(d) +
+        Math.cos(latRad) * Math.sin(d) * Math.cos(angle),
     );
     const newLng =
       lngRad +
@@ -327,7 +334,10 @@ function restoreViaWaypoints(
         result[i].latitude - viaWp.latitude,
         result[i].longitude - viaWp.longitude,
       );
-      if (d < minDist) { minDist = d; minIdx = i; }
+      if (d < minDist) {
+        minDist = d;
+        minIdx = i;
+      }
     }
     if (minIdx !== -1) {
       used.add(minIdx);
@@ -505,6 +515,8 @@ export default function MissionsPage() {
   const setRouteEditMode = useUIStore((s) => s.setRouteEditMode);
   const cancelDrawing = useUIStore((s) => s.cancelDrawing);
 
+  const { t } = useTranslation();
+
   // Waypoint drag-and-drop state
   const dragWpRef = useRef<{ routeId: string; fromIdx: number } | null>(null);
   const [dragOverWpIdx, setDragOverWpIdx] = useState<number | null>(null);
@@ -531,7 +543,9 @@ export default function MissionsPage() {
   >({});
   // Buffer ref for frontier coords — flushed to state at most every 200 ms
   const frontierBufferRef = useRef<Record<string, [number, number][]>>({});
-  const frontierFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frontierFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   // Helper: get the next waypoint number for a route
   const getNextWpNumber = useCallback((route: FlightRoute) => {
@@ -567,13 +581,20 @@ export default function MissionsPage() {
 
   // Elevation error notifications
   const [notifications, setNotifications] = useState<
-    { id: string; message: string; type: "success" | "error" | "warning" | "info" }[]
+    {
+      id: string;
+      message: string;
+      type: "success" | "error" | "warning" | "info";
+    }[]
   >([]);
   const elevationErrorShown = useRef(false);
   const reTerrainSeqRef = useRef(0);
 
   const addNotification = useCallback(
-    (message: string, type: "success" | "error" | "warning" | "info" = "warning") => {
+    (
+      message: string,
+      type: "success" | "error" | "warning" | "info" = "warning",
+    ) => {
       const id = `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       setNotifications((prev) => [...prev, { id, message, type }]);
       setTimeout(() => {
@@ -773,7 +794,9 @@ export default function MissionsPage() {
   // ── Re-terrain after waypoint edit (move/insert/delete) ──
   const reTerrainRoute = useCallback(
     async (routeId: string) => {
-      const route = useRouteStore.getState().routes.find((r) => r.id === routeId);
+      const route = useRouteStore
+        .getState()
+        .routes.find((r) => r.id === routeId);
       if (!route) return;
 
       const hasTerrainPoints = route.waypoints.some((w) => w.isTerrainPoint);
@@ -949,10 +972,7 @@ export default function MissionsPage() {
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
       const safetyAlt = Math.min(
-        Math.max(
-          Math.min(...userWps.map((wp) => wp.altitude)),
-          5,
-        ),
+        Math.max(Math.min(...userWps.map((wp) => wp.altitude)), 5),
         50,
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
@@ -981,7 +1001,8 @@ export default function MissionsPage() {
         const data = await res.json();
 
         if (!res.ok) {
-          const detail = (data as { detail?: string })?.detail ?? "Backend error";
+          const detail =
+            (data as { detail?: string })?.detail ?? "Backend error";
           if (detail.includes("could not find a path")) {
             addNotification(
               "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.",
@@ -1102,10 +1123,7 @@ export default function MissionsPage() {
       const last = userWps[userWps.length - 1];
       const viaUserWps = userWps.slice(1, -1);
       const safetyAlt = Math.min(
-        Math.max(
-          Math.min(...userWps.map((wp) => wp.altitude)),
-          5,
-        ),
+        Math.max(Math.min(...userWps.map((wp) => wp.altitude)), 5),
         50,
       );
       const viaPoints = viaUserWps.map((wp) => [wp.latitude, wp.longitude]);
@@ -1144,7 +1162,8 @@ export default function MissionsPage() {
 
         if (!res.ok || !res.body) {
           const data = await res.json().catch(() => ({}));
-          const detail = (data as { detail?: string })?.detail ?? "Backend error";
+          const detail =
+            (data as { detail?: string })?.detail ?? "Backend error";
           if (detail.includes("could not find a path")) {
             addNotification(
               "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.",
@@ -1290,9 +1309,19 @@ export default function MissionsPage() {
         // Assign first/last identity from original user waypoints
         const terrainWaypoints: RouteWaypoint[] = allCoords.map((wp, i) => {
           if (i === 0)
-            return { ...first, latitude: wp.latitude, longitude: wp.longitude, altitude: wp.altitude };
+            return {
+              ...first,
+              latitude: wp.latitude,
+              longitude: wp.longitude,
+              altitude: wp.altitude,
+            };
           if (i === allCoords.length - 1)
-            return { ...last, latitude: wp.latitude, longitude: wp.longitude, altitude: wp.altitude };
+            return {
+              ...last,
+              latitude: wp.latitude,
+              longitude: wp.longitude,
+              altitude: wp.altitude,
+            };
           return wp;
         });
 
@@ -1354,7 +1383,9 @@ export default function MissionsPage() {
   // Zone drawing state
   const [zoneDrawMode, setZoneDrawMode] = useState(false);
   const [zoneShape, setZoneShape] = useState<"polygon" | "circle">("polygon");
-  const [activeZonePoints, setActiveZonePoints] = useState<Array<{ lat: number; lng: number }>>([]);
+  const [activeZonePoints, setActiveZonePoints] = useState<
+    Array<{ lat: number; lng: number }>
+  >([]);
   const [zoneSaveModal, setZoneSaveModal] = useState(false);
   const [zoneName, setZoneName] = useState("");
 
@@ -1376,9 +1407,15 @@ export default function MissionsPage() {
     const map: Record<string, boolean> = {};
     for (const route of routes) {
       const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
-      map[route.id] = zones.length > 0 && userWps.some((wp) =>
-        zones.some((z) => z.coordinates.length >= 3 && isWpInZone(wp.latitude, wp.longitude, z)),
-      );
+      map[route.id] =
+        zones.length > 0 &&
+        userWps.some((wp) =>
+          zones.some(
+            (z) =>
+              z.coordinates.length >= 3 &&
+              isWpInZone(wp.latitude, wp.longitude, z),
+          ),
+        );
     }
     return map;
   }, [routes, zones]);
@@ -1387,7 +1424,9 @@ export default function MissionsPage() {
     const map: Record<number, boolean> = {};
     for (const station of stations) {
       map[station.id] = zones.some(
-        (z) => z.coordinates.length >= 3 && isWpInZone(station.location.latitude, station.location.longitude, z),
+        (z) =>
+          z.coordinates.length >= 3 &&
+          isWpInZone(station.location.latitude, station.location.longitude, z),
       );
     }
     return map;
@@ -1629,31 +1668,37 @@ export default function MissionsPage() {
   }, [cancelDrawing]);
 
   // Zone drawing handlers
-  const startDrawingZone = useCallback((shape: "polygon" | "circle" = "polygon") => {
-    cancelDrawing();
-    setZoneDrawMode(true);
-    setZoneShape(shape);
-    setActiveZonePoints([]);
-    setDrawMode(false);
-    setSelectedStationId(null);
-    setSelectedRouteId(null);
-    setSidebarTab("zones");
-    setSidebarCollapsed(false);
-  }, [cancelDrawing]);
+  const startDrawingZone = useCallback(
+    (shape: "polygon" | "circle" = "polygon") => {
+      cancelDrawing();
+      setZoneDrawMode(true);
+      setZoneShape(shape);
+      setActiveZonePoints([]);
+      setDrawMode(false);
+      setSelectedStationId(null);
+      setSelectedRouteId(null);
+      setSidebarTab("zones");
+      setSidebarCollapsed(false);
+    },
+    [cancelDrawing],
+  );
 
-  const handleZoneMapClick = useCallback((lat: number, lng: number) => {
-    setActiveZonePoints((prev) => {
-      const next = [...prev, { lat, lng }];
-      // Circle: auto-finish after center + edge point
-      if (zoneShape === "circle" && next.length === 2) {
-        setTimeout(() => {
-          setZoneName("");
-          setZoneSaveModal(true);
-        }, 0);
-      }
-      return next;
-    });
-  }, [zoneShape]);
+  const handleZoneMapClick = useCallback(
+    (lat: number, lng: number) => {
+      setActiveZonePoints((prev) => {
+        const next = [...prev, { lat, lng }];
+        // Circle: auto-finish after center + edge point
+        if (zoneShape === "circle" && next.length === 2) {
+          setTimeout(() => {
+            setZoneName("");
+            setZoneSaveModal(true);
+          }, 0);
+        }
+        return next;
+      });
+    },
+    [zoneShape],
+  );
 
   const canFinishZone = useMemo(() => {
     if (zoneShape === "circle") return activeZonePoints.length === 2;
@@ -1681,7 +1726,14 @@ export default function MissionsPage() {
     setZoneDrawMode(false);
     setActiveZonePoints([]);
     setZoneName("");
-  }, [canFinishZone, zoneShape, activeZonePoints, zoneName, addZone, zones.length]);
+  }, [
+    canFinishZone,
+    zoneShape,
+    activeZonePoints,
+    zoneName,
+    addZone,
+    zones.length,
+  ]);
 
   const handleCancelZone = useCallback(() => {
     setZoneDrawMode(false);
@@ -1956,7 +2008,13 @@ export default function MissionsPage() {
         }
       }
     },
-    [routeDrawMode, selectedRouteId, routes, deleteWaypointFromRoute, reTerrainRoute],
+    [
+      routeDrawMode,
+      selectedRouteId,
+      routes,
+      deleteWaypointFromRoute,
+      reTerrainRoute,
+    ],
   );
 
   // Save route — transform waypoints based on tool type and store shapeType
@@ -1964,210 +2022,230 @@ export default function MissionsPage() {
     if (!routeForm.name.trim() || !canFinishDrawing) return;
     setSavingRoute(true);
     try {
-
-    // Validate altitude floor & ceiling
-    const violations: string[] = [];
-    const belowMin = activeDrawingWaypoints.filter(
-      (wp) => (wp.relAltitude ?? wp.altitude) < MIN_ALTITUDE,
-    );
-    if (belowMin.length > 0) {
-      violations.push(
-        `${belowMin.length} waypoint(s) below minimum altitude (${MIN_ALTITUDE}m)`,
+      // Validate altitude floor & ceiling
+      const violations: string[] = [];
+      const belowMin = activeDrawingWaypoints.filter(
+        (wp) => (wp.relAltitude ?? wp.altitude) < MIN_ALTITUDE,
       );
-    }
-    const aboveMax = activeDrawingWaypoints.filter(
-      (wp) => (wp.relAltitude ?? wp.altitude) > MAX_ALTITUDE,
-    );
-    if (aboveMax.length > 0) {
-      violations.push(
-        `${aboveMax.length} waypoint(s) above maximum altitude (${MAX_ALTITUDE}m)`,
-      );
-    }
-    // Check turn angle at each middle waypoint
-    for (let i = 1; i < activeDrawingWaypoints.length - 1; i++) {
-      const angle = getTurnAngle(
-        activeDrawingWaypoints[i - 1],
-        activeDrawingWaypoints[i],
-        activeDrawingWaypoints[i + 1],
-      );
-      if (angle !== null && angle > MAX_TURN_ANGLE) {
+      if (belowMin.length > 0) {
         violations.push(
-          `WP${i + 1}: turn angle ${angle.toFixed(0)}° exceeds max ${MAX_TURN_ANGLE}°`,
+          `${belowMin.length} waypoint(s) below minimum altitude (${MIN_ALTITUDE}m)`,
         );
       }
-    }
-
-    // Check climb/descent rate between consecutive waypoints
-    for (let i = 0; i < activeDrawingWaypoints.length - 1; i++) {
-      const rate = getClimbRate(
-        activeDrawingWaypoints[i],
-        activeDrawingWaypoints[i + 1],
+      const aboveMax = activeDrawingWaypoints.filter(
+        (wp) => (wp.relAltitude ?? wp.altitude) > MAX_ALTITUDE,
       );
-      if (rate !== null) {
-        if (rate > MAX_CLIMB_RATE) {
+      if (aboveMax.length > 0) {
+        violations.push(
+          `${aboveMax.length} waypoint(s) above maximum altitude (${MAX_ALTITUDE}m)`,
+        );
+      }
+      // Check turn angle at each middle waypoint
+      for (let i = 1; i < activeDrawingWaypoints.length - 1; i++) {
+        const angle = getTurnAngle(
+          activeDrawingWaypoints[i - 1],
+          activeDrawingWaypoints[i],
+          activeDrawingWaypoints[i + 1],
+        );
+        if (angle !== null && angle > MAX_TURN_ANGLE) {
           violations.push(
-            `WP${i + 1}→${i + 2}: climb rate ${rate.toFixed(1)} m/s exceeds ${MAX_CLIMB_RATE} m/s`,
-          );
-        } else if (rate < -MAX_DESCENT_RATE) {
-          violations.push(
-            `WP${i + 1}→${i + 2}: descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds ${MAX_DESCENT_RATE} m/s`,
+            `WP${i + 1}: turn angle ${angle.toFixed(0)}° exceeds max ${MAX_TURN_ANGLE}°`,
           );
         }
       }
-    }
 
-    // Check speed bounds on waypoints that have speed enabled
-    activeDrawingWaypoints.forEach((wp, i) => {
-      if (wp.speedEnabled && wp.speed != null) {
-        if (wp.speed < MIN_SPEED) {
-          violations.push(
-            `WP${i + 1}: speed ${wp.speed} m/s below minimum ${MIN_SPEED} m/s`,
-          );
-        } else if (wp.speed > MAX_SPEED) {
-          violations.push(
-            `WP${i + 1}: speed ${wp.speed} m/s exceeds maximum ${MAX_SPEED} m/s`,
-          );
+      // Check climb/descent rate between consecutive waypoints
+      for (let i = 0; i < activeDrawingWaypoints.length - 1; i++) {
+        const rate = getClimbRate(
+          activeDrawingWaypoints[i],
+          activeDrawingWaypoints[i + 1],
+        );
+        if (rate !== null) {
+          if (rate > MAX_CLIMB_RATE) {
+            violations.push(
+              `WP${i + 1}→${i + 2}: climb rate ${rate.toFixed(1)} m/s exceeds ${MAX_CLIMB_RATE} m/s`,
+            );
+          } else if (rate < -MAX_DESCENT_RATE) {
+            violations.push(
+              `WP${i + 1}→${i + 2}: descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds ${MAX_DESCENT_RATE} m/s`,
+            );
+          }
         }
       }
-    });
 
-    if (violations.length > 0) {
-      addNotification(
-        `${violations.join("; ")}. Altitude has been adjusted where possible.`,
-        "warning",
-      );
-    }
-
-    // Clamp speed values
-    let waypointsToSave = activeDrawingWaypoints.map((wp) => {
-      if (wp.speedEnabled && wp.speed != null) {
-        const clampedSpeed = Math.min(Math.max(wp.speed, MIN_SPEED), MAX_SPEED);
-        if (clampedSpeed !== wp.speed) {
-          wp = { ...wp, speed: clampedSpeed };
+      // Check speed bounds on waypoints that have speed enabled
+      activeDrawingWaypoints.forEach((wp, i) => {
+        if (wp.speedEnabled && wp.speed != null) {
+          if (wp.speed < MIN_SPEED) {
+            violations.push(
+              `WP${i + 1}: speed ${wp.speed} m/s below minimum ${MIN_SPEED} m/s`,
+            );
+          } else if (wp.speed > MAX_SPEED) {
+            violations.push(
+              `WP${i + 1}: speed ${wp.speed} m/s exceeds maximum ${MAX_SPEED} m/s`,
+            );
+          }
         }
+      });
+
+      if (violations.length > 0) {
+        addNotification(
+          `${violations.join("; ")}. Altitude has been adjusted where possible.`,
+          "warning",
+        );
       }
-      return wp;
-    }).map((wp) => {
-      const rel = wp.relAltitude ?? wp.altitude;
-      const clampedRel = Math.min(Math.max(rel, MIN_ALTITUDE), MAX_ALTITUDE);
-      /* surfaceHeight is MSL (terrain + building roof); fall back to elevation */
-      const ground = Math.max(wp.elevation ?? 0, wp.surfaceHeight ?? 0);
-      const minMsl = ground + MIN_ALTITUDE;
-      const maxMsl = ground + MAX_ALTITUDE;
-      const msl = wp.mslAltitude ?? (wp.elevation ?? 0) + rel;
-      const clampedMsl = Math.min(Math.max(msl, minMsl), maxMsl);
-      if (clampedRel !== rel || clampedMsl !== msl) {
-        return {
-          ...wp,
-          altitude: Math.min(Math.max(wp.altitude, MIN_ALTITUDE), MAX_ALTITUDE),
-          relAltitude: clampedRel,
-          aglAltitude: Math.min(
-            Math.max(wp.aglAltitude ?? wp.altitude, MIN_ALTITUDE),
+
+      // Clamp speed values
+      let waypointsToSave = activeDrawingWaypoints
+        .map((wp) => {
+          if (wp.speedEnabled && wp.speed != null) {
+            const clampedSpeed = Math.min(
+              Math.max(wp.speed, MIN_SPEED),
+              MAX_SPEED,
+            );
+            if (clampedSpeed !== wp.speed) {
+              wp = { ...wp, speed: clampedSpeed };
+            }
+          }
+          return wp;
+        })
+        .map((wp) => {
+          const rel = wp.relAltitude ?? wp.altitude;
+          const clampedRel = Math.min(
+            Math.max(rel, MIN_ALTITUDE),
             MAX_ALTITUDE,
-          ),
-          mslAltitude: clampedMsl,
-        };
-      }
-      return wp;
-    });
-    const shapeType = routeDrawMode || "line";
+          );
+          /* surfaceHeight is MSL (terrain + building roof); fall back to elevation */
+          const ground = Math.max(wp.elevation ?? 0, wp.surfaceHeight ?? 0);
+          const minMsl = ground + MIN_ALTITUDE;
+          const maxMsl = ground + MAX_ALTITUDE;
+          const msl = wp.mslAltitude ?? (wp.elevation ?? 0) + rel;
+          const clampedMsl = Math.min(Math.max(msl, minMsl), maxMsl);
+          if (clampedRel !== rel || clampedMsl !== msl) {
+            return {
+              ...wp,
+              altitude: Math.min(
+                Math.max(wp.altitude, MIN_ALTITUDE),
+                MAX_ALTITUDE,
+              ),
+              relAltitude: clampedRel,
+              aglAltitude: Math.min(
+                Math.max(wp.aglAltitude ?? wp.altitude, MIN_ALTITUDE),
+                MAX_ALTITUDE,
+              ),
+              mslAltitude: clampedMsl,
+            };
+          }
+          return wp;
+        });
+      const shapeType = routeDrawMode || "line";
 
-    // Circle: generate perimeter waypoints from center + edge
-    if (shapeType === "circle" && activeDrawingWaypoints.length === 2) {
-      waypointsToSave = generateCircleWaypointsFromCenterEdge(
-        activeDrawingWaypoints[0],
-        activeDrawingWaypoints[1],
-        16,
+      // Circle: generate perimeter waypoints from center + edge
+      if (shapeType === "circle" && activeDrawingWaypoints.length === 2) {
+        waypointsToSave = generateCircleWaypointsFromCenterEdge(
+          activeDrawingWaypoints[0],
+          activeDrawingWaypoints[1],
+          16,
+        );
+      }
+
+      // Batch-fetch elevation for any waypoints missing it
+      const needsElevation = waypointsToSave.filter(
+        (wp) => wp.elevation === undefined,
       );
-    }
-
-    // Batch-fetch elevation for any waypoints missing it
-    const needsElevation = waypointsToSave.filter(
-      (wp) => wp.elevation === undefined,
-    );
-    if (needsElevation.length > 0) {
-      try {
-        const elevations = await getElevationBatch(
-          needsElevation.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
-        );
-        const elevationMap = new Map(
-          needsElevation.map((wp, i) => [wp.id, elevations[i]]),
-        );
-        waypointsToSave = waypointsToSave.map((wp) =>
-          elevationMap.has(wp.id)
-            ? { ...wp, elevation: elevationMap.get(wp.id)! }
-            : wp,
-        );
-      } catch {
-        addNotification(
-          "Elevation data unavailable — check Cesium Ion token or network connection. Route saved with default elevation (0m).",
-          "warning",
-        );
-        waypointsToSave = waypointsToSave.map((wp) =>
-          wp.elevation === undefined ? { ...wp, elevation: 0 } : wp,
-        );
+      if (needsElevation.length > 0) {
+        try {
+          const elevations = await getElevationBatch(
+            needsElevation.map((wp) => ({
+              lat: wp.latitude,
+              lng: wp.longitude,
+            })),
+          );
+          const elevationMap = new Map(
+            needsElevation.map((wp, i) => [wp.id, elevations[i]]),
+          );
+          waypointsToSave = waypointsToSave.map((wp) =>
+            elevationMap.has(wp.id)
+              ? { ...wp, elevation: elevationMap.get(wp.id)! }
+              : wp,
+          );
+        } catch {
+          addNotification(
+            "Elevation data unavailable — check Cesium Ion token or network connection. Route saved with default elevation (0m).",
+            "warning",
+          );
+          waypointsToSave = waypointsToSave.map((wp) =>
+            wp.elevation === undefined ? { ...wp, elevation: 0 } : wp,
+          );
+        }
       }
-    }
 
-    // Batch-fetch surface heights for any waypoints missing it
-    const needsSurface = waypointsToSave.filter(
-      (wp) => wp.surfaceHeight === undefined,
-    );
-    if (needsSurface.length > 0) {
-      try {
-        const surfaceHeights = await getSurfaceHeightBatch(
-          needsSurface.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
-        );
-        const surfaceMap = new Map(
-          needsSurface.map((wp, i) => [wp.id, surfaceHeights[i]]),
-        );
-        waypointsToSave = waypointsToSave.map((wp) =>
-          surfaceMap.has(wp.id)
-            ? { ...wp, surfaceHeight: surfaceMap.get(wp.id)! }
-            : wp,
-        );
-      } catch {
-        addNotification(
-          "Building height data unavailable. Route saved without building clearance data.",
-          "warning",
-        );
-        waypointsToSave = waypointsToSave.map((wp) =>
-          wp.surfaceHeight === undefined ? { ...wp, surfaceHeight: 0 } : wp,
-        );
-      }
-    }
-
-    // Assign stable waypointNumber + default first waypoint to Takeoff
-    const numberedWaypoints = waypointsToSave.map((wp, i) => ({
-      ...wp,
-      waypointNumber: wp.waypointNumber ?? i + 1,
-      waypointAction: i === 0 && !wp.waypointAction ? ("Takeoff" as const) : wp.waypointAction,
-    }));
-
-    // Block save if any waypoint falls inside a restricted zone
-    const currentZones = useZoneStore.getState().zones;
-    const violatingWps = numberedWaypoints.filter((wp) =>
-      currentZones.some((z) => z.coordinates.length >= 3 && isWpInZone(wp.latitude, wp.longitude, z)),
-    );
-    if (violatingWps.length > 0) {
-      addNotification(
-        `Cannot save route — ${violatingWps.length} waypoint${violatingWps.length > 1 ? "s" : ""} (WP${violatingWps.map((w) => w.waypointNumber).join(", WP")}) ${violatingWps.length > 1 ? "are" : "is"} inside a restricted zone.`,
-        "error",
+      // Batch-fetch surface heights for any waypoints missing it
+      const needsSurface = waypointsToSave.filter(
+        (wp) => wp.surfaceHeight === undefined,
       );
-      return;
-    }
+      if (needsSurface.length > 0) {
+        try {
+          const surfaceHeights = await getSurfaceHeightBatch(
+            needsSurface.map((wp) => ({ lat: wp.latitude, lng: wp.longitude })),
+          );
+          const surfaceMap = new Map(
+            needsSurface.map((wp, i) => [wp.id, surfaceHeights[i]]),
+          );
+          waypointsToSave = waypointsToSave.map((wp) =>
+            surfaceMap.has(wp.id)
+              ? { ...wp, surfaceHeight: surfaceMap.get(wp.id)! }
+              : wp,
+          );
+        } catch {
+          addNotification(
+            "Building height data unavailable. Route saved without building clearance data.",
+            "warning",
+          );
+          waypointsToSave = waypointsToSave.map((wp) =>
+            wp.surfaceHeight === undefined ? { ...wp, surfaceHeight: 0 } : wp,
+          );
+        }
+      }
 
-    addRoute({
-      name: routeForm.name.trim(),
-      description: routeForm.description.trim() || undefined,
-      color: routeForm.color,
-      shapeType: shapeType as FlightRoute["shapeType"],
-      waypoints: numberedWaypoints,
-    });
-    setModalMode(null);
-    cancelDrawing();
-    setSidebarTab("routes");
-    setSidebarCollapsed(false);
+      // Assign stable waypointNumber + default first waypoint to Takeoff
+      const numberedWaypoints = waypointsToSave.map((wp, i) => ({
+        ...wp,
+        waypointNumber: wp.waypointNumber ?? i + 1,
+        waypointAction:
+          i === 0 && !wp.waypointAction
+            ? ("Takeoff" as const)
+            : wp.waypointAction,
+      }));
+
+      // Block save if any waypoint falls inside a restricted zone
+      const currentZones = useZoneStore.getState().zones;
+      const violatingWps = numberedWaypoints.filter((wp) =>
+        currentZones.some(
+          (z) =>
+            z.coordinates.length >= 3 &&
+            isWpInZone(wp.latitude, wp.longitude, z),
+        ),
+      );
+      if (violatingWps.length > 0) {
+        addNotification(
+          `Cannot save route — ${violatingWps.length} waypoint${violatingWps.length > 1 ? "s" : ""} (WP${violatingWps.map((w) => w.waypointNumber).join(", WP")}) ${violatingWps.length > 1 ? "are" : "is"} inside a restricted zone.`,
+          "error",
+        );
+        return;
+      }
+
+      addRoute({
+        name: routeForm.name.trim(),
+        description: routeForm.description.trim() || undefined,
+        color: routeForm.color,
+        shapeType: shapeType as FlightRoute["shapeType"],
+        waypoints: numberedWaypoints,
+      });
+      setModalMode(null);
+      cancelDrawing();
+      setSidebarTab("routes");
+      setSidebarCollapsed(false);
     } finally {
       setSavingRoute(false);
     }
@@ -2231,7 +2309,9 @@ export default function MissionsPage() {
 
     // Block save if station falls inside a restricted zone
     const currentZones = useZoneStore.getState().zones;
-    const inZone = currentZones.find((z) => z.coordinates.length >= 3 && isWpInZone(lat, lon, z));
+    const inZone = currentZones.find(
+      (z) => z.coordinates.length >= 3 && isWpInZone(lat, lon, z),
+    );
     if (inZone) {
       addNotification(
         `Cannot save station — location is inside restricted zone "${inZone.name}".`,
@@ -2561,7 +2641,10 @@ export default function MissionsPage() {
           <div className="maplibregl-ctrl maplibregl-ctrl-group pointer-events-auto">
             {/* Shape: Polygon */}
             <button
-              onClick={() => { setZoneShape("polygon"); setActiveZonePoints([]); }}
+              onClick={() => {
+                setZoneShape("polygon");
+                setActiveZonePoints([]);
+              }}
               title="Polygon zone"
               style={{
                 display: "flex",
@@ -2576,7 +2659,10 @@ export default function MissionsPage() {
             </button>
             {/* Shape: Circle */}
             <button
-              onClick={() => { setZoneShape("circle"); setActiveZonePoints([]); }}
+              onClick={() => {
+                setZoneShape("circle");
+                setActiveZonePoints([]);
+              }}
               title="Circle zone"
               style={{
                 display: "flex",
@@ -2620,8 +2706,12 @@ export default function MissionsPage() {
                 justifyContent: "center",
                 color: "#999",
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.color = "#ef4444"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.color = "#999"; }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = "#ef4444";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = "#999";
+              }}
             >
               <X style={{ width: 18, height: 18 }} />
             </button>
@@ -2643,7 +2733,7 @@ export default function MissionsPage() {
           {/* Title */}
           <div className="flex-shrink-0 px-4 py-3 border-b border-border">
             <h1 className="text-base font-bold text-foreground tracking-tight">
-              Mission Control
+              {t("mc.title")}
             </h1>
           </div>
 
@@ -2655,28 +2745,36 @@ export default function MissionsPage() {
                 <span className="font-semibold text-foreground">
                   {stations.length}
                 </span>
-                <span className="text-muted-foreground text-[10px]">Stations</span>
+                <span className="text-muted-foreground text-[10px]">
+                  {t("mc.stations")}
+                </span>
               </div>
               <div className="flex flex-col items-center gap-0.5 text-xs">
                 <DroneIcon className="w-3.5 h-3.5 text-green-500" />
                 <span className="font-semibold text-foreground">
                   {drones.length}
                 </span>
-                <span className="text-muted-foreground text-[10px]">Drones</span>
+                <span className="text-muted-foreground text-[10px]">
+                  {t("mc.drones")}
+                </span>
               </div>
               <div className="flex flex-col items-center gap-0.5 text-xs">
                 <Route className="w-3.5 h-3.5 text-purple-500" />
                 <span className="font-semibold text-foreground">
                   {routes.length}
                 </span>
-                <span className="text-muted-foreground text-[10px]">Routes</span>
+                <span className="text-muted-foreground text-[10px]">
+                  {t("mc.routes")}
+                </span>
               </div>
               <div className="flex flex-col items-center gap-0.5 text-xs">
                 <ShieldOff className="w-3.5 h-3.5 text-red-400" />
                 <span className="font-semibold text-foreground">
                   {zones.length}
                 </span>
-                <span className="text-muted-foreground text-[10px]">Zones</span>
+                <span className="text-muted-foreground text-[10px]">
+                  {t("mc.zones")}
+                </span>
               </div>
             </div>
           </div>
@@ -2686,11 +2784,36 @@ export default function MissionsPage() {
             <div className="flex">
               {(
                 [
-                  { id: "stations", icon: Building2, label: "Stations", color: "text-primary border-primary" },
-                  { id: "drones",   icon: DroneIcon,  label: "Drones",   color: "text-primary border-primary" },
-                  { id: "routes",   icon: Route,      label: "Routes",   color: "text-primary border-primary" },
-                  { id: "zones",    icon: ShieldOff,  label: "Zones",    color: "text-red-400 border-red-400" },
-                ] as const
+                  {
+                    id: "stations",
+                    icon: Building2,
+                    label: t("mc.stations"),
+                    color: "text-primary border-primary",
+                  },
+                  {
+                    id: "drones",
+                    icon: DroneIcon,
+                    label: t("mc.drones"),
+                    color: "text-primary border-primary",
+                  },
+                  {
+                    id: "routes",
+                    icon: Route,
+                    label: t("mc.routes"),
+                    color: "text-primary border-primary",
+                  },
+                  {
+                    id: "zones",
+                    icon: ShieldOff,
+                    label: t("mc.zones"),
+                    color: "text-red-400 border-red-400",
+                  },
+                ] as {
+                  id: "stations" | "drones" | "routes" | "zones";
+                  icon: typeof Building2;
+                  label: string;
+                  color: string;
+                }[]
               ).map(({ id, icon: Icon, label, color }) => (
                 <button
                   key={id}
@@ -2718,7 +2841,7 @@ export default function MissionsPage() {
                 <button
                   onClick={openCreate}
                   className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-                  title="Add Station"
+                  title={t("mc.addStation")}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -2728,7 +2851,7 @@ export default function MissionsPage() {
                   <div className="text-center py-10">
                     <Building2 className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      No stations yet
+                      {t("mc.noStationsYet")}
                     </p>
                     <button
                       onClick={() => {
@@ -2737,7 +2860,7 @@ export default function MissionsPage() {
                       }}
                       className="mt-3 text-xs font-semibold text-primary hover:underline"
                     >
-                      Place your first station
+                      {t("mc.placeFirstStation")}
                     </button>
                   </div>
                 ) : (
@@ -2796,7 +2919,10 @@ export default function MissionsPage() {
                                   {station.location.height.toFixed(0)}m
                                 </span>
                                 {stationZoneViolations[station.id] && (
-                                  <span className="px-1.5 py-px rounded bg-red-500/20 text-[9px] font-semibold text-red-400 flex items-center gap-0.5" title="Station is inside a restricted zone">
+                                  <span
+                                    className="px-1.5 py-px rounded bg-red-500/20 text-[9px] font-semibold text-red-400 flex items-center gap-0.5"
+                                    title={t("mc.stationInZone")}
+                                  >
                                     <ShieldOff className="w-2.5 h-2.5" />
                                     zone
                                   </span>
@@ -2848,7 +2974,7 @@ export default function MissionsPage() {
                                 <div className="px-4 py-3 space-y-3">
                                   <div>
                                     <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                      Name
+                                      {t("common.name")}
                                     </label>
                                     <input
                                       type="text"
@@ -2860,13 +2986,13 @@ export default function MissionsPage() {
                                         })
                                       }
                                       className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                                      placeholder="Station name"
+                                      placeholder={t("mc.stationName")}
                                     />
                                   </div>
                                   <div className="grid grid-cols-2 gap-2">
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Latitude
+                                        {t("common.latitude")}
                                       </label>
                                       <input
                                         type="number"
@@ -2883,7 +3009,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Longitude
+                                        {t("common.longitude")}
                                       </label>
                                       <input
                                         type="number"
@@ -2901,7 +3027,7 @@ export default function MissionsPage() {
                                   </div>
                                   <div>
                                     <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                      Height (m)
+                                      {t("mc.heightM")}
                                     </label>
                                     <input
                                       type="number"
@@ -2925,7 +3051,7 @@ export default function MissionsPage() {
                                       }}
                                       className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
                                     >
-                                      Cancel
+                                      {t("common.cancel")}
                                     </button>
                                     <button
                                       onClick={() => {
@@ -2938,7 +3064,9 @@ export default function MissionsPage() {
                                           isNaN(lon)
                                         )
                                           return;
-                                        setActionLoading("Updating station…");
+                                        setActionLoading(
+                                          t("mc.updatingStation"),
+                                        );
                                         setTimeout(() => {
                                           if (editingStationId !== null) {
                                             updateStation(editingStationId, {
@@ -2958,8 +3086,10 @@ export default function MissionsPage() {
                                       disabled={!!actionLoading}
                                       className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
-                                      {actionLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                                      Update
+                                      {actionLoading ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : null}
+                                      {t("common.update")}
                                     </button>
                                   </div>
                                 </div>
@@ -2969,7 +3099,7 @@ export default function MissionsPage() {
                                   <div className="grid grid-cols-2 gap-2">
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Location
+                                        {t("mc.location")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground font-mono">
                                         {station.location.latitude.toFixed(6)},{" "}
@@ -2978,7 +3108,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Height
+                                        {t("mc.height")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {station.location.height}m
@@ -2988,7 +3118,7 @@ export default function MissionsPage() {
                                   {station.waypointsGroup.length > 0 && (
                                     <div>
                                       <div className="text-[9px] text-muted-foreground/60 mb-1">
-                                        Waypoint Groups
+                                        {t("mc.waypointGroups")}
                                       </div>
                                       <div className="space-y-1">
                                         {station.waypointsGroup.map((g) => (
@@ -3035,7 +3165,7 @@ export default function MissionsPage() {
                     setModalMode("addDrone");
                   }}
                   className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-                  title="Add Drone"
+                  title={t("mc.addDrone")}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -3047,7 +3177,7 @@ export default function MissionsPage() {
                       <DroneIcon className="w-7 h-7 text-sky-400/60" />
                     </div>
                     <p className="text-sm font-medium text-muted-foreground">
-                      No drones registered
+                      {t("mc.noDronesRegistered")}
                     </p>
                     <button
                       onClick={() => {
@@ -3057,7 +3187,7 @@ export default function MissionsPage() {
                       }}
                       className="mt-3 text-xs font-semibold text-primary hover:underline"
                     >
-                      Add your first drone
+                      {t("mc.addFirstDrone")}
                     </button>
                   </div>
                 ) : (
@@ -3185,7 +3315,7 @@ export default function MissionsPage() {
                                 <div className="px-4 py-3 space-y-3">
                                   <div>
                                     <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                      Name
+                                      {t("common.name")}
                                     </label>
                                     <input
                                       type="text"
@@ -3197,13 +3327,13 @@ export default function MissionsPage() {
                                         })
                                       }
                                       className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                                      placeholder="Drone name"
+                                      placeholder={t("mc.droneName")}
                                     />
                                   </div>
                                   <div className="grid grid-cols-2 gap-2">
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Model
+                                        {t("mc.model")}
                                       </label>
                                       <input
                                         type="text"
@@ -3220,7 +3350,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Serial Number
+                                        {t("mc.serialNumber")}
                                       </label>
                                       <input
                                         type="text"
@@ -3232,14 +3362,14 @@ export default function MissionsPage() {
                                           })
                                         }
                                         className="w-full bg-muted/50 border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                                        placeholder="Optional"
+                                        placeholder={t("mc.optional")}
                                       />
                                     </div>
                                   </div>
                                   <div className="grid grid-cols-3 gap-2">
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Latitude
+                                        {t("common.latitude")}
                                       </label>
                                       <input
                                         type="number"
@@ -3256,7 +3386,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Longitude
+                                        {t("common.longitude")}
                                       </label>
                                       <input
                                         type="number"
@@ -3273,7 +3403,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div>
                                       <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                        Alt (m)
+                                        {t("mc.altM")}
                                       </label>
                                       <input
                                         type="number"
@@ -3297,15 +3427,25 @@ export default function MissionsPage() {
                                       }}
                                       className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-1.5 rounded-lg text-xs transition-all"
                                     >
-                                      Cancel
+                                      {t("common.cancel")}
                                     </button>
                                     <button
                                       onClick={() => {
                                         if (!editingDroneId) return;
-                                        const lat = parseFloat(droneForm.latitude);
-                                        const lng = parseFloat(droneForm.longitude);
-                                        if (!droneForm.name.trim() || !droneForm.model.trim() || isNaN(lat) || isNaN(lng)) return;
-                                        setActionLoading("Updating drone…");
+                                        const lat = parseFloat(
+                                          droneForm.latitude,
+                                        );
+                                        const lng = parseFloat(
+                                          droneForm.longitude,
+                                        );
+                                        if (
+                                          !droneForm.name.trim() ||
+                                          !droneForm.model.trim() ||
+                                          isNaN(lat) ||
+                                          isNaN(lng)
+                                        )
+                                          return;
+                                        setActionLoading(t("mc.updatingDrone"));
                                         setTimeout(() => {
                                           handleEditDrone();
                                           setActionLoading(null);
@@ -3314,8 +3454,10 @@ export default function MissionsPage() {
                                       disabled={!!actionLoading}
                                       className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-1.5 rounded-lg text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                     >
-                                      {actionLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                                      Update
+                                      {actionLoading ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : null}
+                                      {t("common.update")}
                                     </button>
                                   </div>
                                 </div>
@@ -3326,7 +3468,7 @@ export default function MissionsPage() {
                                   <div className="grid grid-cols-3 gap-2">
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Battery
+                                        {t("mc.battery")}
                                       </div>
                                       <div
                                         className={`text-[11px] font-semibold ${getBatteryColor(battPct)}`}
@@ -3336,7 +3478,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Signal
+                                        {t("mc.signal")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.telemetry.signalStrength.toFixed(
@@ -3347,7 +3489,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Altitude
+                                        {t("mc.altitudeLabel")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.telemetry.altitude.toFixed(1)}m
@@ -3357,7 +3499,7 @@ export default function MissionsPage() {
                                   <div className="grid grid-cols-3 gap-2">
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Speed
+                                        {t("mc.speed")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.telemetry.groundSpeed.toFixed(1)}{" "}
@@ -3366,7 +3508,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Heading
+                                        {t("mc.heading")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.telemetry.heading.toFixed(0)}
@@ -3375,7 +3517,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        GPS Sats
+                                        {t("mc.gpsSats")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.telemetry.gpsSatellites}
@@ -3385,7 +3527,7 @@ export default function MissionsPage() {
                                   {/* Position */}
                                   <div className="bg-muted/30 rounded-lg px-3 py-2">
                                     <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                      Position
+                                      {t("mc.position")}
                                     </div>
                                     <div className="text-[11px] font-semibold text-foreground font-mono">
                                       {drone.telemetry.latitude.toFixed(6)},{" "}
@@ -3396,7 +3538,7 @@ export default function MissionsPage() {
                                   <div className="bg-muted/30 rounded-lg px-3 py-2">
                                     <div className="flex items-center justify-between mb-1">
                                       <div className="text-[9px] text-muted-foreground/60">
-                                        Health
+                                        {t("mc.health")}
                                       </div>
                                       <div className="text-[10px] font-semibold text-foreground">
                                         {drone.health.overall}%
@@ -3421,7 +3563,7 @@ export default function MissionsPage() {
                                   <div className="grid grid-cols-2 gap-2">
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Total Flights
+                                        {t("mc.totalFlights")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.totalFlights}
@@ -3429,7 +3571,7 @@ export default function MissionsPage() {
                                     </div>
                                     <div className="bg-muted/30 rounded-lg px-3 py-2">
                                       <div className="text-[9px] text-muted-foreground/60 mb-0.5">
-                                        Flight Time
+                                        {t("mc.flightTime")}
                                       </div>
                                       <div className="text-[11px] font-semibold text-foreground">
                                         {drone.totalFlightTime}h
@@ -3459,7 +3601,7 @@ export default function MissionsPage() {
                 <button
                   onClick={startDrawingRoute}
                   className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-                  title="Add Route"
+                  title={t("mc.addRoute")}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -3469,13 +3611,13 @@ export default function MissionsPage() {
                   <div className="text-center py-10">
                     <Route className="w-10 h-10 text-muted-foreground/40 mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">
-                      No routes yet
+                      {t("mc.noRoutesYet")}
                     </p>
                     <button
                       onClick={startDrawingRoute}
                       className="mt-3 text-xs font-semibold text-primary hover:underline"
                     >
-                      Draw your first route
+                      {t("mc.drawFirstRoute")}
                     </button>
                   </div>
                 ) : (
@@ -3549,8 +3691,17 @@ export default function MissionsPage() {
                                     color: route.color,
                                   }}
                                 >
-                                  {route.waypoints.filter(w => !w.isTerrainPoint).length} wp
-                                  {route.waypoints.filter(w => !w.isTerrainPoint).length !== 1 ? "s" : ""}
+                                  {
+                                    route.waypoints.filter(
+                                      (w) => !w.isTerrainPoint,
+                                    ).length
+                                  }{" "}
+                                  wp
+                                  {route.waypoints.filter(
+                                    (w) => !w.isTerrainPoint,
+                                  ).length !== 1
+                                    ? "s"
+                                    : ""}
                                 </span>
                                 {route.shapeType &&
                                   route.shapeType !== "line" && (
@@ -3559,7 +3710,10 @@ export default function MissionsPage() {
                                     </span>
                                   )}
                                 {routeZoneViolations[route.id] && (
-                                  <span className="px-1.5 py-px rounded bg-red-500/20 text-[9px] font-semibold text-red-400 flex items-center gap-0.5" title="Route intersects a restricted zone">
+                                  <span
+                                    className="px-1.5 py-px rounded bg-red-500/20 text-[9px] font-semibold text-red-400 flex items-center gap-0.5"
+                                    title={t("mc.routeIntersectsZone")}
+                                  >
                                     <ShieldOff className="w-2.5 h-2.5" />
                                     zone
                                   </span>
@@ -3601,8 +3755,8 @@ export default function MissionsPage() {
                                 }`}
                                 title={
                                   routeEditMode && selectedRouteId === route.id
-                                    ? "Stop editing"
-                                    : "Edit route"
+                                    ? t("mc.stopEditing")
+                                    : t("mc.editRoute")
                                 }
                               >
                                 <Pencil className="w-3.5 h-3.5" />
@@ -3611,36 +3765,37 @@ export default function MissionsPage() {
                               {/* AI tools toggle — only when card is open */}
                               {isRouteSelected &&
                                 (route.hasCollision ||
-                                (route.waypoints.length >= 2 &&
-                                  route.shapeType !== "circle" &&
-                                  route.shapeType !== "polygon")) && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setAiMenuRouteId(
+                                  (route.waypoints.length >= 2 &&
+                                    route.shapeType !== "circle" &&
+                                    route.shapeType !== "polygon")) && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setAiMenuRouteId(
+                                        aiMenuRouteId === route.id
+                                          ? null
+                                          : route.id,
+                                      );
+                                    }}
+                                    className={`p-1.5 rounded-lg transition-all ${
                                       aiMenuRouteId === route.id
-                                        ? null
-                                        : route.id,
-                                    );
-                                  }}
-                                  className={`p-1.5 rounded-lg transition-all ${
-                                    aiMenuRouteId === route.id
-                                      ? "bg-purple-500/25 text-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.3)]"
-                                      : route.hasCollision
-                                        ? "bg-orange-500/20 text-orange-400 hover:bg-orange-500/30"
-                                        : "bg-white/[0.06] hover:bg-purple-500/20 text-purple-400/60 hover:text-purple-400"
-                                  }`}
-                                  title="AI routing tools"
-                                >
-                                  <Wand2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
+                                        ? "bg-purple-500/25 text-purple-400 shadow-[0_0_8px_rgba(168,85,247,0.3)]"
+                                        : route.hasCollision
+                                          ? "bg-orange-500/20 text-orange-400 hover:bg-orange-500/30"
+                                          : "bg-white/[0.06] hover:bg-purple-500/20 text-purple-400/60 hover:text-purple-400"
+                                    }`}
+                                    title={t("mc.aiRoutingTools")}
+                                  >
+                                    <Wand2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
 
                               {/* Elevation chart */}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  const opening = elevationChartRouteId !== route.id;
+                                  const opening =
+                                    elevationChartRouteId !== route.id;
                                   setElevationChartRouteId(
                                     elevationChartRouteId === route.id
                                       ? null
@@ -3653,7 +3808,7 @@ export default function MissionsPage() {
                                     ? "bg-blue-500/25 text-blue-400 shadow-[0_0_8px_rgba(59,130,246,0.3)]"
                                     : "bg-white/[0.06] hover:bg-blue-500/20 text-blue-400/60 hover:text-blue-400"
                                 }`}
-                                title="Elevation Profile"
+                                title={t("mc.elevationProfile")}
                               >
                                 <AreaChart className="w-4 h-4" />
                               </button>
@@ -3692,23 +3847,34 @@ export default function MissionsPage() {
                                   Height
                                 </span>
                                 <div className="flex rounded-md overflow-hidden border border-white/[0.06]">
-                                  {(["low", "medium", "high"] as const).map((h) => {
-                                    const active = (route.flightHeight ?? "medium") === h;
-                                    const labels: Record<string, string> = { low: "Low", medium: "Med", high: "High" };
-                                    return (
-                                      <button
-                                        key={h}
-                                        onClick={() => updateRoute(route.id, { flightHeight: h })}
-                                        className={`px-2.5 py-0.5 text-[10px] transition-colors ${
-                                          active
-                                            ? "bg-sky-500/30 text-sky-300"
-                                            : "bg-white/[0.03] text-muted-foreground/50 hover:bg-white/[0.08] hover:text-muted-foreground/80"
-                                        }`}
-                                      >
-                                        {labels[h]}
-                                      </button>
-                                    );
-                                  })}
+                                  {(["low", "medium", "high"] as const).map(
+                                    (h) => {
+                                      const active =
+                                        (route.flightHeight ?? "medium") === h;
+                                      const labels: Record<string, string> = {
+                                        low: t("mc.low"),
+                                        medium: t("mc.med"),
+                                        high: t("mc.high"),
+                                      };
+                                      return (
+                                        <button
+                                          key={h}
+                                          onClick={() =>
+                                            updateRoute(route.id, {
+                                              flightHeight: h,
+                                            })
+                                          }
+                                          className={`px-2.5 py-0.5 text-[10px] transition-colors ${
+                                            active
+                                              ? "bg-sky-500/30 text-sky-300"
+                                              : "bg-white/[0.03] text-muted-foreground/50 hover:bg-white/[0.08] hover:text-muted-foreground/80"
+                                          }`}
+                                        >
+                                          {labels[h]}
+                                        </button>
+                                      );
+                                    },
+                                  )}
                                 </div>
                               </div>
 
@@ -3716,7 +3882,7 @@ export default function MissionsPage() {
                               <div className="flex items-center gap-1.5">
                                 <Wand2 className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
                                 <span className="text-[10px] text-muted-foreground/40 mr-1">
-                                  AI
+                                  {t("mc.ai")}
                                 </span>
                                 {route.waypoints.length >= 2 &&
                                   route.shapeType !== "circle" &&
@@ -3743,7 +3909,7 @@ export default function MissionsPage() {
                                       title={
                                         routeWaypointsInZone[route.id]
                                           ? "Waypoint(s) inside no-fly zone — move them first"
-                                          : "Optimize Route"
+                                          : t("mc.optimizeRoute")
                                       }
                                     >
                                       {terrainRouteLoadingId === route.id ? (
@@ -3755,11 +3921,12 @@ export default function MissionsPage() {
                                       )}
                                       {terrainRouteLoadingId === route.id
                                         ? streamingProgressMap[route.id]
-                                          ? streamingProgressMap[route.id].totalSegments > 1
+                                          ? streamingProgressMap[route.id]
+                                              .totalSegments > 1
                                             ? `Seg ${streamingProgressMap[route.id].segment + 1}/${streamingProgressMap[route.id].totalSegments} · ${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k`
                                             : `${(streamingProgressMap[route.id].explored / 1000).toFixed(1)}k nodes…`
                                           : "Starting…"
-                                        : "Optimize Route"}
+                                        : t("mc.optimizeRoute")}
                                     </button>
                                   )}
                                 {route.hasCollision && (
@@ -3770,7 +3937,7 @@ export default function MissionsPage() {
                                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 transition-colors"
                                   >
                                     <Wand2 className="w-3 h-3" />
-                                    Fix collisions
+                                    {t("mc.fixCollisions")}
                                   </button>
                                 )}
                               </div>
@@ -3778,799 +3945,974 @@ export default function MissionsPage() {
                           )}
 
                           {/* ── CHILDREN: Nested Waypoint Cards ── */}
-                          {isRouteSelected && route.waypoints.filter(w => !w.isTerrainPoint).length > 0 && (
-                            <div className="border-t border-white/[0.04] bg-black/[0.06]">
-                              <div className="relative pl-5 pr-2.5 pt-2.5 pb-2">
-                                {/* Vertical trunk line */}
-                                {route.waypoints.filter(w => !w.isTerrainPoint).length > 1 && (
-                                  <div
-                                    className="absolute left-[26px] top-3 bottom-5 w-[2px] rounded-full"
-                                    style={{
-                                      backgroundColor: route.color + "25",
-                                    }}
-                                  />
-                                )}
-
-                                <div className="space-y-1.5">
-                                  {route.waypoints.filter(w => !w.isTerrainPoint).map((wp, idx) => (
+                          {isRouteSelected &&
+                            route.waypoints.filter((w) => !w.isTerrainPoint)
+                              .length > 0 && (
+                              <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                                <div className="relative pl-5 pr-2.5 pt-2.5 pb-2">
+                                  {/* Vertical trunk line */}
+                                  {route.waypoints.filter(
+                                    (w) => !w.isTerrainPoint,
+                                  ).length > 1 && (
                                     <div
-                                      key={wp.id}
-                                      className={`relative flex flex-col transition-all duration-150 ${dragOverWpIdx === idx && dragWpRef.current?.routeId === route.id ? "border-t-2 border-primary/60" : "border-t-2 border-transparent"}`}
-                                      onDragOver={(e) => {
-                                        e.preventDefault();
-                                        e.dataTransfer.dropEffect = "move";
-                                        if (
-                                          dragWpRef.current?.routeId ===
-                                          route.id
-                                        )
-                                          setDragOverWpIdx(idx);
+                                      className="absolute left-[26px] top-3 bottom-5 w-[2px] rounded-full"
+                                      style={{
+                                        backgroundColor: route.color + "25",
                                       }}
-                                      onDragLeave={() => setDragOverWpIdx(null)}
-                                      onDrop={(e) => {
-                                        e.preventDefault();
-                                        setDragOverWpIdx(null);
-                                        if (
-                                          !dragWpRef.current ||
-                                          dragWpRef.current.routeId !== route.id
-                                        )
-                                          return;
-                                        const fromIdx =
-                                          dragWpRef.current.fromIdx;
-                                        if (fromIdx === idx) return;
-                                        const wps = [...route.waypoints].map(
-                                          (w) => ({ ...w, waypointAction: undefined }),
-                                        );
-                                        const [moved] = wps.splice(fromIdx, 1);
-                                        wps.splice(idx, 0, moved);
-                                        reorderWaypoints(route.id, wps);
-                                        addNotification(
-                                          "Waypoint actions reset after reorder — please reassign.",
-                                          "warning",
-                                        );
-                                        dragWpRef.current = null;
-                                      }}
-                                    >
-                                      {/* Horizontal branch from trunk */}
-                                      {route.waypoints.length > 1 && (
+                                    />
+                                  )}
+
+                                  <div className="space-y-1.5">
+                                    {route.waypoints
+                                      .filter((w) => !w.isTerrainPoint)
+                                      .map((wp, idx) => (
                                         <div
-                                          className="absolute left-[7px] top-[15px] w-[10px] h-[2px] rounded-full"
-                                          style={{
-                                            backgroundColor: route.color + "30",
+                                          key={wp.id}
+                                          className={`relative flex flex-col transition-all duration-150 ${dragOverWpIdx === idx && dragWpRef.current?.routeId === route.id ? "border-t-2 border-primary/60" : "border-t-2 border-transparent"}`}
+                                          onDragOver={(e) => {
+                                            e.preventDefault();
+                                            e.dataTransfer.dropEffect = "move";
+                                            if (
+                                              dragWpRef.current?.routeId ===
+                                              route.id
+                                            )
+                                              setDragOverWpIdx(idx);
                                           }}
-                                        />
-                                      )}
-
-                                      {/* ─── Child Waypoint Card ─── */}
-                                      <div className="ml-5 flex-1">
-                                        <div
-                                          className={`relative rounded-lg overflow-hidden transition-all duration-200 ${
-                                            expandedWaypointId === wp.id
-                                              ? "bg-gradient-to-br from-white/[0.06] to-white/[0.02] shadow-[0_2px_12px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] border border-white/[0.08]"
-                                              : "bg-white/[0.03] shadow-[0_1px_4px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.03)] border border-white/[0.04] hover:border-white/[0.08] hover:bg-white/[0.05]"
-                                          }`}
+                                          onDragLeave={() =>
+                                            setDragOverWpIdx(null)
+                                          }
+                                          onDrop={(e) => {
+                                            e.preventDefault();
+                                            setDragOverWpIdx(null);
+                                            if (
+                                              !dragWpRef.current ||
+                                              dragWpRef.current.routeId !==
+                                                route.id
+                                            )
+                                              return;
+                                            const fromIdx =
+                                              dragWpRef.current.fromIdx;
+                                            if (fromIdx === idx) return;
+                                            const wps = [
+                                              ...route.waypoints,
+                                            ].map((w) => ({
+                                              ...w,
+                                              waypointAction: undefined,
+                                            }));
+                                            const [moved] = wps.splice(
+                                              fromIdx,
+                                              1,
+                                            );
+                                            wps.splice(idx, 0, moved);
+                                            reorderWaypoints(route.id, wps);
+                                            addNotification(
+                                              "Waypoint actions reset after reorder — please reassign.",
+                                              "warning",
+                                            );
+                                            dragWpRef.current = null;
+                                          }}
                                         >
-                                          {/* Child header */}
-                                          <div
-                                            onClick={() =>
-                                              setExpandedWaypointId(
-                                                expandedWaypointId === wp.id
-                                                  ? null
-                                                  : wp.id,
-                                              )
-                                            }
-                                            className="flex items-center gap-2 pl-2.5 pr-2 py-2 cursor-pointer select-none"
-                                          >
-                                            {/* Drag handle */}
+                                          {/* Horizontal branch from trunk */}
+                                          {route.waypoints.length > 1 && (
                                             <div
-                                              draggable
-                                              onDragStart={(e) => {
-                                                e.stopPropagation();
-                                                dragWpRef.current = {
-                                                  routeId: route.id,
-                                                  fromIdx: idx,
-                                                };
-                                                e.dataTransfer.effectAllowed =
-                                                  "move";
-                                              }}
-                                              onDragEnd={() => {
-                                                dragWpRef.current = null;
-                                                setDragOverWpIdx(null);
-                                              }}
-                                              className="flex-shrink-0 cursor-grab active:cursor-grabbing p-0.5 rounded text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors"
-                                              title="Drag to reorder"
-                                              onClick={(e) =>
-                                                e.stopPropagation()
-                                              }
-                                            >
-                                              <GripVertical className="w-3.5 h-3.5" />
-                                            </div>
-
-                                            {/* Numbered badge */}
-                                            <div
-                                              className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black text-white flex-shrink-0"
-                                              style={{
-                                                background: `linear-gradient(135deg, ${route.color}, ${route.color}bb)`,
-                                                boxShadow: `0 1px 4px ${route.color}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
-                                              }}
-                                            >
-                                              {wp.waypointNumber ?? idx + 1}
-                                            </div>
-
-                                            {/* Info */}
-                                            <div className="flex-1 min-w-0">
-                                              <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-[10px] font-semibold text-foreground/90 truncate max-w-[80px]">
-                                                  {wp.name ||
-                                                    `Waypoint ${wp.waypointNumber ?? idx + 1}`}
-                                                </span>
-                                                {wp.waypointAction === "Takeoff" && (
-                                                  <span
-                                                    className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0"
-                                                    style={{
-                                                      backgroundColor:
-                                                        route.color + "20",
-                                                      color: route.color,
-                                                    }}
-                                                  >
-                                                    <PlaneTakeoff className="w-2.5 h-2.5" />
-                                                    Takeoff
-                                                  </span>
-                                                )}
-                                                {wp.waypointAction === "Recharge" && (
-                                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-emerald-500/20 text-emerald-400">
-                                                    <BatteryCharging className="w-2.5 h-2.5" />
-                                                    Recharge
-                                                  </span>
-                                                )}
-                                                {wp.waypointAction === "Landed" && (
-                                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-amber-500/20 text-amber-400">
-                                                    <PlaneLanding className="w-2.5 h-2.5" />
-                                                    Landed
-                                                  </span>
-                                                )}
-                                              </div>
-                                              <div className="text-[8px] text-muted-foreground/60 font-mono">
-                                                {wp.latitude.toFixed(5)},{" "}
-                                                {wp.longitude.toFixed(5)}
-                                              </div>
-                                            </div>
-
-                                            {/* MSL Altitude pill */}
-                                            <div
-                                              className="px-1.5 py-px rounded text-[9px] font-bold flex-shrink-0"
+                                              className="absolute left-[7px] top-[15px] w-[10px] h-[2px] rounded-full"
                                               style={{
                                                 backgroundColor:
-                                                  route.color + "15",
-                                                color: route.color,
+                                                  route.color + "30",
                                               }}
-                                              title="MSL Altitude"
-                                            >
-                                              {Math.round(
-                                                wp.mslAltitude ??
-                                                  (wp.elevation ?? 0) +
-                                                    (wp.relAltitude ??
-                                                      wp.altitude ??
-                                                      0),
-                                              )}
-                                              m MSL
-                                            </div>
+                                            />
+                                          )}
 
-                                            {/* Delete icon */}
-                                            <button
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                deleteWaypointFromRoute(
-                                                  route.id,
-                                                  wp.id,
-                                                );
-                                              }}
-                                              className="p-1 rounded-md text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-all flex-shrink-0"
-                                              title="Delete waypoint"
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                            </button>
-
+                                          {/* ─── Child Waypoint Card ─── */}
+                                          <div className="ml-5 flex-1">
                                             <div
-                                              className={`transition-transform duration-200 ${
+                                              className={`relative rounded-lg overflow-hidden transition-all duration-200 ${
                                                 expandedWaypointId === wp.id
-                                                  ? "rotate-180"
-                                                  : ""
+                                                  ? "bg-gradient-to-br from-white/[0.06] to-white/[0.02] shadow-[0_2px_12px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.05)] border border-white/[0.08]"
+                                                  : "bg-white/[0.03] shadow-[0_1px_4px_rgba(0,0,0,0.1),inset_0_1px_0_rgba(255,255,255,0.03)] border border-white/[0.04] hover:border-white/[0.08] hover:bg-white/[0.05]"
                                               }`}
                                             >
-                                              <ChevronDown className="w-3 h-3 text-muted-foreground/40" />
-                                            </div>
-                                          </div>
-
-                                          {/* ─── Expanded Control Panel ─── */}
-                                          {expandedWaypointId === wp.id && (
-                                            <div className="border-t border-white/[0.04] bg-black/[0.06]">
-                                              <div className="max-h-72 overflow-y-auto p-2.5 space-y-2">
-                                                {/* Identity */}
-                                                <div className={SECTION_CARD}>
-                                                  <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                                                    <MapPin className="w-3 h-3" />{" "}
-                                                    Identity
-                                                  </div>
-                                                  <input
-                                                    type="text"
-                                                    value={wp.name || ""}
-                                                    onChange={(e) =>
-                                                      updateWaypointInRoute(
-                                                        route.id,
-                                                        wp.id,
-                                                        {
-                                                          name:
-                                                            e.target.value ||
-                                                            undefined,
-                                                        },
-                                                      )
-                                                    }
-                                                    placeholder={`Waypoint ${wp.waypointNumber ?? idx + 1}`}
-                                                    className={INPUT_3D}
-                                                  />
+                                              {/* Child header */}
+                                              <div
+                                                onClick={() =>
+                                                  setExpandedWaypointId(
+                                                    expandedWaypointId === wp.id
+                                                      ? null
+                                                      : wp.id,
+                                                  )
+                                                }
+                                                className="flex items-center gap-2 pl-2.5 pr-2 py-2 cursor-pointer select-none"
+                                              >
+                                                {/* Drag handle */}
+                                                <div
+                                                  draggable
+                                                  onDragStart={(e) => {
+                                                    e.stopPropagation();
+                                                    dragWpRef.current = {
+                                                      routeId: route.id,
+                                                      fromIdx: idx,
+                                                    };
+                                                    e.dataTransfer.effectAllowed =
+                                                      "move";
+                                                  }}
+                                                  onDragEnd={() => {
+                                                    dragWpRef.current = null;
+                                                    setDragOverWpIdx(null);
+                                                  }}
+                                                  className="flex-shrink-0 cursor-grab active:cursor-grabbing p-0.5 rounded text-muted-foreground/30 hover:text-muted-foreground/60 transition-colors"
+                                                  title={t("mc.dragToReorder")}
+                                                  onClick={(e) =>
+                                                    e.stopPropagation()
+                                                  }
+                                                >
+                                                  <GripVertical className="w-3.5 h-3.5" />
                                                 </div>
 
-                                                {/* Position */}
-                                                <div className={SECTION_CARD}>
-                                                  <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                                                    <Navigation className="w-3 h-3" />{" "}
-                                                    Position
-                                                  </div>
-                                                  <div className="grid grid-cols-2 gap-1.5">
-                                                    <div>
-                                                      <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
-                                                        Lat
-                                                      </label>
-                                                      <input
-                                                        type="number"
-                                                        step="any"
-                                                        value={wp.latitude}
-                                                        onChange={(e) =>
-                                                          updateWaypointInRoute(
-                                                            route.id,
-                                                            wp.id,
-                                                            {
-                                                              latitude:
-                                                                parseFloat(
-                                                                  e.target
-                                                                    .value,
-                                                                ) || 0,
-                                                            },
-                                                          )
-                                                        }
-                                                        className={INPUT_3D}
-                                                      />
-                                                    </div>
-                                                    <div>
-                                                      <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
-                                                        Lng
-                                                      </label>
-                                                      <input
-                                                        type="number"
-                                                        step="any"
-                                                        value={wp.longitude}
-                                                        onChange={(e) =>
-                                                          updateWaypointInRoute(
-                                                            route.id,
-                                                            wp.id,
-                                                            {
-                                                              longitude:
-                                                                parseFloat(
-                                                                  e.target
-                                                                    .value,
-                                                                ) || 0,
-                                                            },
-                                                          )
-                                                        }
-                                                        className={INPUT_3D}
-                                                      />
-                                                    </div>
-                                                  </div>
+                                                {/* Numbered badge */}
+                                                <div
+                                                  className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black text-white flex-shrink-0"
+                                                  style={{
+                                                    background: `linear-gradient(135deg, ${route.color}, ${route.color}bb)`,
+                                                    boxShadow: `0 1px 4px ${route.color}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                                                  }}
+                                                >
+                                                  {wp.waypointNumber ?? idx + 1}
                                                 </div>
 
-                                                {/* Altitude */}
-                                                <div className={SECTION_CARD}>
-                                                  <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                                                    <Mountain className="w-3 h-3" />{" "}
-                                                    Altitude
-                                                  </div>
-                                                  <div>
-                                                    <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
-                                                      Elevation (terrain)
-                                                    </label>
-                                                    <input
-                                                      type="number"
-                                                      value={wp.elevation ?? 0}
-                                                      readOnly
-                                                      className={
-                                                        INPUT_3D_READONLY
-                                                      }
-                                                    />
-                                                  </div>
-                                                  <div className="grid grid-cols-3 gap-1">
-                                                    <div>
-                                                      <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
-                                                        Rel
-                                                      </label>
-                                                      <input
-                                                        type="number"
-                                                        step="any"
-                                                        min={MIN_ALTITUDE}
-                                                        max={MAX_ALTITUDE}
-                                                        value={
-                                                          wp.relAltitude ??
-                                                          wp.altitude
-                                                        }
-                                                        onChange={(e) => {
-                                                          const v =
-                                                            parseFloat(
-                                                              e.target.value,
-                                                            ) || 0;
-                                                          if (v < MIN_ALTITUDE) {
-                                                            addNotification(
-                                                              `Minimum altitude is ${MIN_ALTITUDE}m. Value clamped.`,
-                                                              "warning",
-                                                            );
-                                                          } else if (v > MAX_ALTITUDE) {
-                                                            addNotification(
-                                                              `Maximum altitude is ${MAX_ALTITUDE}m. Value clamped.`,
-                                                              "warning",
-                                                            );
-                                                          }
-                                                          updateWaypointInRoute(
-                                                            route.id,
-                                                            wp.id,
-                                                            {
-                                                              relAltitude:
-                                                                Math.min(
-                                                                  Math.max(
-                                                                    v,
-                                                                    MIN_ALTITUDE,
-                                                                  ),
-                                                                  MAX_ALTITUDE,
-                                                                ),
-                                                            },
-                                                          );
-                                                        }}
-                                                        className={INPUT_3D}
-                                                      />
-                                                    </div>
-                                                    <div>
-                                                      <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
-                                                        AGL
-                                                      </label>
-                                                      <input
-                                                        type="number"
-                                                        step="any"
-                                                        min={MIN_ALTITUDE}
-                                                        max={MAX_ALTITUDE}
-                                                        value={
-                                                          wp.aglAltitude ??
-                                                          wp.altitude
-                                                        }
-                                                        onChange={(e) => {
-                                                          const v =
-                                                            parseFloat(
-                                                              e.target.value,
-                                                            ) || 0;
-                                                          if (v < MIN_ALTITUDE) {
-                                                            addNotification(
-                                                              `Minimum altitude is ${MIN_ALTITUDE}m. Value clamped.`,
-                                                              "warning",
-                                                            );
-                                                          } else if (v > MAX_ALTITUDE) {
-                                                            addNotification(
-                                                              `Maximum altitude is ${MAX_ALTITUDE}m. Value clamped.`,
-                                                              "warning",
-                                                            );
-                                                          }
-                                                          updateWaypointInRoute(
-                                                            route.id,
-                                                            wp.id,
-                                                            {
-                                                              aglAltitude:
-                                                                Math.min(
-                                                                  Math.max(
-                                                                    v,
-                                                                    MIN_ALTITUDE,
-                                                                  ),
-                                                                  MAX_ALTITUDE,
-                                                                ),
-                                                            },
-                                                          );
-                                                        }}
-                                                        className={INPUT_3D}
-                                                      />
-                                                    </div>
-                                                    <div>
-                                                      <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
-                                                        MSL
-                                                      </label>
-                                                      <input
-                                                        type="number"
-                                                        step="any"
-                                                        min={
-                                                          Math.max(
-                                                            wp.elevation ?? 0,
-                                                            wp.surfaceHeight ?? 0,
-                                                          ) + MIN_ALTITUDE
-                                                        }
-                                                        max={
-                                                          Math.max(
-                                                            wp.elevation ?? 0,
-                                                            wp.surfaceHeight ?? 0,
-                                                          ) + MAX_ALTITUDE
-                                                        }
-                                                        value={
-                                                          wp.mslAltitude ??
-                                                          (wp.elevation ?? 0) +
-                                                            (wp.relAltitude ??
-                                                              wp.altitude ??
-                                                              0)
-                                                        }
-                                                        onChange={(e) => {
-                                                          const v =
-                                                            parseFloat(
-                                                              e.target.value,
-                                                            ) || 0;
-                                                          /* surfaceHeight is already MSL (terrain + building roof) */
-                                                          const ground =
-                                                            Math.max(
-                                                              wp.elevation ?? 0,
-                                                              wp.surfaceHeight ?? 0,
-                                                            );
-                                                          const minMsl =
-                                                            ground +
-                                                            MIN_ALTITUDE;
-                                                          const maxMsl =
-                                                            ground +
-                                                            MAX_ALTITUDE;
-                                                          if (v < minMsl) {
-                                                            addNotification(
-                                                              `MSL must be at least ${MIN_ALTITUDE}m above surface (min ${minMsl.toFixed(1)}m). Value clamped.`,
-                                                              "warning",
-                                                            );
-                                                          } else if (v > maxMsl) {
-                                                            addNotification(
-                                                              `MSL exceeds ${MAX_ALTITUDE}m above surface (max ${maxMsl.toFixed(1)}m). Value clamped.`,
-                                                              "warning",
-                                                            );
-                                                          }
-                                                          updateWaypointInRoute(
-                                                            route.id,
-                                                            wp.id,
-                                                            {
-                                                              mslAltitude:
-                                                                Math.min(
-                                                                  Math.max(
-                                                                    v,
-                                                                    minMsl,
-                                                                  ),
-                                                                  maxMsl,
-                                                                ),
-                                                            },
-                                                          );
-                                                        }}
-                                                        className={INPUT_3D}
-                                                      />
-                                                    </div>
-                                                  </div>
-                                                </div>
-
-                                                {/* Controls */}
-                                                <div className={SECTION_CARD}>
-                                                  <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
-                                                    <Gauge className="w-3 h-3" />{" "}
-                                                    Controls
-                                                  </div>
-                                                  {/* Speed toggle */}
-                                                  <div className="flex items-center gap-2">
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          {
-                                                            speedEnabled: !(
-                                                              wp.speedEnabled ??
-                                                              false
-                                                            ),
-                                                          },
-                                                        )
-                                                      }
-                                                      className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
-                                                        wp.speedEnabled
-                                                          ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
-                                                          : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
-                                                      }`}
-                                                    >
-                                                      <div
-                                                        className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
-                                                          wp.speedEnabled
-                                                            ? "left-[16px]"
-                                                            : "left-[2px]"
-                                                        }`}
-                                                      />
-                                                    </button>
-                                                    <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
-                                                      Speed
-                                                    </label>
-                                                    <input
-                                                      type="number"
-                                                      step="any"
-                                                      min={MIN_SPEED}
-                                                      max={MAX_SPEED}
-                                                      value={wp.speed ?? ""}
-                                                      disabled={
-                                                        !(
-                                                          wp.speedEnabled ??
-                                                          false
-                                                        )
-                                                      }
-                                                      onChange={(e) => {
-                                                        const v =
-                                                          parseFloat(
-                                                            e.target.value,
-                                                          ) || undefined;
-                                                        if (v != null && v < MIN_SPEED) {
-                                                          addNotification(
-                                                            `Minimum speed is ${MIN_SPEED} m/s. Value clamped.`,
-                                                            "warning",
-                                                          );
-                                                        } else if (v != null && v > MAX_SPEED) {
-                                                          addNotification(
-                                                            `Maximum speed is ${MAX_SPEED} m/s. Value clamped.`,
-                                                            "warning",
-                                                          );
-                                                        }
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          {
-                                                            speed: v != null
-                                                              ? Math.min(
-                                                                  Math.max(v, MIN_SPEED),
-                                                                  MAX_SPEED,
-                                                                )
-                                                              : undefined,
-                                                          },
-                                                        );
-                                                      }}
-                                                      className={
-                                                        INPUT_3D_DISABLED
-                                                      }
-                                                    />
-                                                    <span className="text-[8px] text-muted-foreground/40 flex-shrink-0">
-                                                      m/s
+                                                {/* Info */}
+                                                <div className="flex-1 min-w-0">
+                                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="text-[10px] font-semibold text-foreground/90 truncate max-w-[80px]">
+                                                      {wp.name ||
+                                                        `Waypoint ${wp.waypointNumber ?? idx + 1}`}
                                                     </span>
+                                                    {wp.waypointAction ===
+                                                      "Takeoff" && (
+                                                      <span
+                                                        className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0"
+                                                        style={{
+                                                          backgroundColor:
+                                                            route.color + "20",
+                                                          color: route.color,
+                                                        }}
+                                                      >
+                                                        <PlaneTakeoff className="w-2.5 h-2.5" />
+                                                        {t("mc.takeoff")}
+                                                      </span>
+                                                    )}
+                                                    {wp.waypointAction ===
+                                                      "Recharge" && (
+                                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-emerald-500/20 text-emerald-400">
+                                                        <BatteryCharging className="w-2.5 h-2.5" />
+                                                        {t("mc.recharge")}
+                                                      </span>
+                                                    )}
+                                                    {wp.waypointAction ===
+                                                      "Landed" && (
+                                                      <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded text-[8px] font-bold flex-shrink-0 bg-amber-500/20 text-amber-400">
+                                                        <PlaneLanding className="w-2.5 h-2.5" />
+                                                        {t("mc.landed")}
+                                                      </span>
+                                                    )}
                                                   </div>
-                                                  {/* Camera toggle */}
-                                                  <div className="flex items-center gap-2">
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          {
-                                                            cameraEnabled: !(
-                                                              wp.cameraEnabled ??
-                                                              false
-                                                            ),
-                                                          },
-                                                        )
-                                                      }
-                                                      className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
-                                                        wp.cameraEnabled
-                                                          ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
-                                                          : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
-                                                      }`}
-                                                    >
-                                                      <div
-                                                        className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
-                                                          wp.cameraEnabled
-                                                            ? "left-[16px]"
-                                                            : "left-[2px]"
-                                                        }`}
-                                                      />
-                                                    </button>
-                                                    <Camera className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
-                                                    <select
-                                                      value={
-                                                        wp.camera || "none"
-                                                      }
-                                                      disabled={
-                                                        !(
-                                                          wp.cameraEnabled ??
-                                                          false
-                                                        )
-                                                      }
-                                                      onChange={(e) =>
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          {
-                                                            camera: e.target
-                                                              .value as CameraAction,
-                                                          },
-                                                        )
-                                                      }
-                                                      className={
-                                                        INPUT_3D_DISABLED
-                                                      }
-                                                    >
-                                                      <option value="none">
-                                                        None
-                                                      </option>
-                                                      <option value="on">
-                                                        On
-                                                      </option>
-                                                      <option value="off">
-                                                        Off
-                                                      </option>
-                                                    </select>
+                                                  <div className="text-[8px] text-muted-foreground/60 font-mono">
+                                                    {wp.latitude.toFixed(5)},{" "}
+                                                    {wp.longitude.toFixed(5)}
                                                   </div>
-                                                  {/* Hold Time */}
-                                                  <div className="flex items-center gap-2">
-                                                    <Timer className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0 ml-0.5" />
-                                                    <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
-                                                      Hold
-                                                    </label>
-                                                    <input
-                                                      type="number"
-                                                      step="any"
-                                                      value={wp.holdTime ?? ""}
-                                                      onChange={(e) =>
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          {
-                                                            holdTime:
-                                                              parseFloat(
-                                                                e.target.value,
-                                                              ) || undefined,
-                                                          },
-                                                        )
-                                                      }
-                                                      className={INPUT_3D}
-                                                    />
-                                                    <span className="text-[8px] text-muted-foreground/40 flex-shrink-0">
-                                                      sec
-                                                    </span>
-                                                  </div>
-                                                  {/* Waypoint Action dropdown */}
-                                                  <div className="flex items-center gap-2">
-                                                    <Activity className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0 ml-0.5" />
-                                                    <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
-                                                      Action
-                                                    </label>
-                                                    <select
-                                                      value={wp.waypointAction ?? ""}
-                                                      onChange={(e) => {
-                                                        const val = (e.target.value || undefined) as
-                                                          | "Takeoff"
-                                                          | "Recharge"
-                                                          | "Landed"
-                                                          | undefined;
-                                                        const wps = route.waypoints;
-                                                        const isLast = idx === wps.length - 1;
+                                                </div>
 
-                                                        // Rule 3: last waypoint cannot be Takeoff
-                                                        if (val === "Takeoff" && isLast) {
-                                                          addNotification("Last waypoint cannot be set to Takeoff.", "error");
-                                                          return;
-                                                        }
+                                                {/* MSL Altitude pill */}
+                                                <div
+                                                  className="px-1.5 py-px rounded text-[9px] font-bold flex-shrink-0"
+                                                  style={{
+                                                    backgroundColor:
+                                                      route.color + "15",
+                                                    color: route.color,
+                                                  }}
+                                                  title={t("mc.mslAltitude")}
+                                                >
+                                                  {Math.round(
+                                                    wp.mslAltitude ??
+                                                      (wp.elevation ?? 0) +
+                                                        (wp.relAltitude ??
+                                                          wp.altitude ??
+                                                          0),
+                                                  )}
+                                                  m MSL
+                                                </div>
 
-                                                        // Rule 2: no consecutive Takeoff or Landed
-                                                        if (val === "Takeoff" || val === "Landed") {
-                                                          const prevAction = idx > 0 ? wps[idx - 1].waypointAction : undefined;
-                                                          const nextAction = idx < wps.length - 1 ? wps[idx + 1].waypointAction : undefined;
-                                                          if (prevAction === val || nextAction === val) {
-                                                            addNotification(`Two consecutive waypoints cannot both be "${val}".`, "error");
-                                                            return;
-                                                          }
-                                                        }
+                                                {/* Delete icon */}
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    deleteWaypointFromRoute(
+                                                      route.id,
+                                                      wp.id,
+                                                    );
+                                                  }}
+                                                  className="p-1 rounded-md text-muted-foreground/40 hover:text-destructive hover:bg-destructive/10 transition-all flex-shrink-0"
+                                                  title={t("mc.deleteWaypoint")}
+                                                >
+                                                  <Trash2 className="w-3 h-3" />
+                                                </button>
 
-                                                        // Clear previous waypoint with same action (only one Takeoff / one Landed allowed)
-                                                        if (val === "Takeoff" || val === "Landed") {
-                                                          const prev = wps.find((w) => w.id !== wp.id && w.waypointAction === val);
-                                                          if (prev) {
-                                                            updateWaypointInRoute(route.id, prev.id, { waypointAction: undefined });
-                                                          }
-                                                        }
-
-                                                        updateWaypointInRoute(
-                                                          route.id,
-                                                          wp.id,
-                                                          { waypointAction: val },
-                                                        );
-
-                                                        // If clearing Takeoff/Landed and no other WP has it, reassign to default
-                                                        if (!val && (wp.waypointAction === "Takeoff" || wp.waypointAction === "Landed")) {
-                                                          const cleared = wp.waypointAction;
-                                                          const otherHasIt = wps.some((w) => w.id !== wp.id && w.waypointAction === cleared);
-                                                          if (!otherHasIt) {
-                                                            const defaultWp = cleared === "Takeoff" ? wps[0] : wps[wps.length - 1];
-                                                            if (defaultWp && defaultWp.id !== wp.id) {
-                                                              updateWaypointInRoute(route.id, defaultWp.id, { waypointAction: cleared });
-                                                            }
-                                                          }
-                                                        }
-                                                      }}
-                                                      className={INPUT_3D}
-                                                    >
-                                                      <option value="" className="bg-[#1a1a2e] text-foreground">None</option>
-                                                      <option value="Takeoff" className="bg-[#1a1a2e] text-foreground">Takeoff</option>
-                                                      <option value="Recharge" className="bg-[#1a1a2e] text-foreground">Recharge</option>
-                                                      <option value="Landed" className="bg-[#1a1a2e] text-foreground">Landed</option>
-                                                    </select>
-                                                  </div>
+                                                <div
+                                                  className={`transition-transform duration-200 ${
+                                                    expandedWaypointId === wp.id
+                                                      ? "rotate-180"
+                                                      : ""
+                                                  }`}
+                                                >
+                                                  <ChevronDown className="w-3 h-3 text-muted-foreground/40" />
                                                 </div>
                                               </div>
+
+                                              {/* ─── Expanded Control Panel ─── */}
+                                              {expandedWaypointId === wp.id && (
+                                                <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                                                  <div className="max-h-72 overflow-y-auto p-2.5 space-y-2">
+                                                    {/* Identity */}
+                                                    <div
+                                                      className={SECTION_CARD}
+                                                    >
+                                                      <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                        <MapPin className="w-3 h-3" />{" "}
+                                                        {t("mc.identity")}
+                                                      </div>
+                                                      <input
+                                                        type="text"
+                                                        value={wp.name || ""}
+                                                        onChange={(e) =>
+                                                          updateWaypointInRoute(
+                                                            route.id,
+                                                            wp.id,
+                                                            {
+                                                              name:
+                                                                e.target
+                                                                  .value ||
+                                                                undefined,
+                                                            },
+                                                          )
+                                                        }
+                                                        placeholder={`Waypoint ${wp.waypointNumber ?? idx + 1}`}
+                                                        className={INPUT_3D}
+                                                      />
+                                                    </div>
+
+                                                    {/* Position */}
+                                                    <div
+                                                      className={SECTION_CARD}
+                                                    >
+                                                      <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                        <Navigation className="w-3 h-3" />{" "}
+                                                        {t("mc.positionLabel")}
+                                                      </div>
+                                                      <div className="grid grid-cols-2 gap-1.5">
+                                                        <div>
+                                                          <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
+                                                            {t("mc.lat")}
+                                                          </label>
+                                                          <input
+                                                            type="number"
+                                                            step="any"
+                                                            value={wp.latitude}
+                                                            onChange={(e) =>
+                                                              updateWaypointInRoute(
+                                                                route.id,
+                                                                wp.id,
+                                                                {
+                                                                  latitude:
+                                                                    parseFloat(
+                                                                      e.target
+                                                                        .value,
+                                                                    ) || 0,
+                                                                },
+                                                              )
+                                                            }
+                                                            className={INPUT_3D}
+                                                          />
+                                                        </div>
+                                                        <div>
+                                                          <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
+                                                            {t("mc.lng")}
+                                                          </label>
+                                                          <input
+                                                            type="number"
+                                                            step="any"
+                                                            value={wp.longitude}
+                                                            onChange={(e) =>
+                                                              updateWaypointInRoute(
+                                                                route.id,
+                                                                wp.id,
+                                                                {
+                                                                  longitude:
+                                                                    parseFloat(
+                                                                      e.target
+                                                                        .value,
+                                                                    ) || 0,
+                                                                },
+                                                              )
+                                                            }
+                                                            className={INPUT_3D}
+                                                          />
+                                                        </div>
+                                                      </div>
+                                                    </div>
+
+                                                    {/* Altitude */}
+                                                    <div
+                                                      className={SECTION_CARD}
+                                                    >
+                                                      <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                        <Mountain className="w-3 h-3" />{" "}
+                                                        {t("mc.altitudeLabel")}
+                                                      </div>
+                                                      <div>
+                                                        <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
+                                                          {t(
+                                                            "mc.elevationTerrain",
+                                                          )}
+                                                        </label>
+                                                        <input
+                                                          type="number"
+                                                          value={
+                                                            wp.elevation ?? 0
+                                                          }
+                                                          readOnly
+                                                          className={
+                                                            INPUT_3D_READONLY
+                                                          }
+                                                        />
+                                                      </div>
+                                                      <div className="grid grid-cols-3 gap-1">
+                                                        <div>
+                                                          <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
+                                                            {t("mc.rel")}
+                                                          </label>
+                                                          <input
+                                                            type="number"
+                                                            step="any"
+                                                            min={MIN_ALTITUDE}
+                                                            max={MAX_ALTITUDE}
+                                                            value={
+                                                              wp.relAltitude ??
+                                                              wp.altitude
+                                                            }
+                                                            onChange={(e) => {
+                                                              const v =
+                                                                parseFloat(
+                                                                  e.target
+                                                                    .value,
+                                                                ) || 0;
+                                                              if (
+                                                                v < MIN_ALTITUDE
+                                                              ) {
+                                                                addNotification(
+                                                                  `Minimum altitude is ${MIN_ALTITUDE}m. Value clamped.`,
+                                                                  "warning",
+                                                                );
+                                                              } else if (
+                                                                v > MAX_ALTITUDE
+                                                              ) {
+                                                                addNotification(
+                                                                  `Maximum altitude is ${MAX_ALTITUDE}m. Value clamped.`,
+                                                                  "warning",
+                                                                );
+                                                              }
+                                                              updateWaypointInRoute(
+                                                                route.id,
+                                                                wp.id,
+                                                                {
+                                                                  relAltitude:
+                                                                    Math.min(
+                                                                      Math.max(
+                                                                        v,
+                                                                        MIN_ALTITUDE,
+                                                                      ),
+                                                                      MAX_ALTITUDE,
+                                                                    ),
+                                                                },
+                                                              );
+                                                            }}
+                                                            className={INPUT_3D}
+                                                          />
+                                                        </div>
+                                                        <div>
+                                                          <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
+                                                            {t("mc.agl")}
+                                                          </label>
+                                                          <input
+                                                            type="number"
+                                                            step="any"
+                                                            min={MIN_ALTITUDE}
+                                                            max={MAX_ALTITUDE}
+                                                            value={
+                                                              wp.aglAltitude ??
+                                                              wp.altitude
+                                                            }
+                                                            onChange={(e) => {
+                                                              const v =
+                                                                parseFloat(
+                                                                  e.target
+                                                                    .value,
+                                                                ) || 0;
+                                                              if (
+                                                                v < MIN_ALTITUDE
+                                                              ) {
+                                                                addNotification(
+                                                                  `Minimum altitude is ${MIN_ALTITUDE}m. Value clamped.`,
+                                                                  "warning",
+                                                                );
+                                                              } else if (
+                                                                v > MAX_ALTITUDE
+                                                              ) {
+                                                                addNotification(
+                                                                  `Maximum altitude is ${MAX_ALTITUDE}m. Value clamped.`,
+                                                                  "warning",
+                                                                );
+                                                              }
+                                                              updateWaypointInRoute(
+                                                                route.id,
+                                                                wp.id,
+                                                                {
+                                                                  aglAltitude:
+                                                                    Math.min(
+                                                                      Math.max(
+                                                                        v,
+                                                                        MIN_ALTITUDE,
+                                                                      ),
+                                                                      MAX_ALTITUDE,
+                                                                    ),
+                                                                },
+                                                              );
+                                                            }}
+                                                            className={INPUT_3D}
+                                                          />
+                                                        </div>
+                                                        <div>
+                                                          <label className="text-[8px] text-muted-foreground/60 block mb-0.5 pl-0.5">
+                                                            {t("mc.msl")}
+                                                          </label>
+                                                          <input
+                                                            type="number"
+                                                            step="any"
+                                                            min={
+                                                              Math.max(
+                                                                wp.elevation ??
+                                                                  0,
+                                                                wp.surfaceHeight ??
+                                                                  0,
+                                                              ) + MIN_ALTITUDE
+                                                            }
+                                                            max={
+                                                              Math.max(
+                                                                wp.elevation ??
+                                                                  0,
+                                                                wp.surfaceHeight ??
+                                                                  0,
+                                                              ) + MAX_ALTITUDE
+                                                            }
+                                                            value={
+                                                              wp.mslAltitude ??
+                                                              (wp.elevation ??
+                                                                0) +
+                                                                (wp.relAltitude ??
+                                                                  wp.altitude ??
+                                                                  0)
+                                                            }
+                                                            onChange={(e) => {
+                                                              const v =
+                                                                parseFloat(
+                                                                  e.target
+                                                                    .value,
+                                                                ) || 0;
+                                                              /* surfaceHeight is already MSL (terrain + building roof) */
+                                                              const ground =
+                                                                Math.max(
+                                                                  wp.elevation ??
+                                                                    0,
+                                                                  wp.surfaceHeight ??
+                                                                    0,
+                                                                );
+                                                              const minMsl =
+                                                                ground +
+                                                                MIN_ALTITUDE;
+                                                              const maxMsl =
+                                                                ground +
+                                                                MAX_ALTITUDE;
+                                                              if (v < minMsl) {
+                                                                addNotification(
+                                                                  `MSL must be at least ${MIN_ALTITUDE}m above surface (min ${minMsl.toFixed(1)}m). Value clamped.`,
+                                                                  "warning",
+                                                                );
+                                                              } else if (
+                                                                v > maxMsl
+                                                              ) {
+                                                                addNotification(
+                                                                  `MSL exceeds ${MAX_ALTITUDE}m above surface (max ${maxMsl.toFixed(1)}m). Value clamped.`,
+                                                                  "warning",
+                                                                );
+                                                              }
+                                                              updateWaypointInRoute(
+                                                                route.id,
+                                                                wp.id,
+                                                                {
+                                                                  mslAltitude:
+                                                                    Math.min(
+                                                                      Math.max(
+                                                                        v,
+                                                                        minMsl,
+                                                                      ),
+                                                                      maxMsl,
+                                                                    ),
+                                                                },
+                                                              );
+                                                            }}
+                                                            className={INPUT_3D}
+                                                          />
+                                                        </div>
+                                                      </div>
+                                                    </div>
+
+                                                    {/* Controls */}
+                                                    <div
+                                                      className={SECTION_CARD}
+                                                    >
+                                                      <div className="flex items-center gap-1.5 text-[9px] font-bold text-muted-foreground uppercase tracking-widest">
+                                                        <Gauge className="w-3 h-3" />{" "}
+                                                        {t("mc.controls")}
+                                                      </div>
+                                                      {/* Speed toggle */}
+                                                      <div className="flex items-center gap-2">
+                                                        <button
+                                                          type="button"
+                                                          onClick={() =>
+                                                            updateWaypointInRoute(
+                                                              route.id,
+                                                              wp.id,
+                                                              {
+                                                                speedEnabled: !(
+                                                                  wp.speedEnabled ??
+                                                                  false
+                                                                ),
+                                                              },
+                                                            )
+                                                          }
+                                                          className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
+                                                            wp.speedEnabled
+                                                              ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
+                                                              : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                                                          }`}
+                                                        >
+                                                          <div
+                                                            className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                              wp.speedEnabled
+                                                                ? "left-[16px]"
+                                                                : "left-[2px]"
+                                                            }`}
+                                                          />
+                                                        </button>
+                                                        <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
+                                                          {t("mc.speedLabel")}
+                                                        </label>
+                                                        <input
+                                                          type="number"
+                                                          step="any"
+                                                          min={MIN_SPEED}
+                                                          max={MAX_SPEED}
+                                                          value={wp.speed ?? ""}
+                                                          disabled={
+                                                            !(
+                                                              wp.speedEnabled ??
+                                                              false
+                                                            )
+                                                          }
+                                                          onChange={(e) => {
+                                                            const v =
+                                                              parseFloat(
+                                                                e.target.value,
+                                                              ) || undefined;
+                                                            if (
+                                                              v != null &&
+                                                              v < MIN_SPEED
+                                                            ) {
+                                                              addNotification(
+                                                                `Minimum speed is ${MIN_SPEED} m/s. Value clamped.`,
+                                                                "warning",
+                                                              );
+                                                            } else if (
+                                                              v != null &&
+                                                              v > MAX_SPEED
+                                                            ) {
+                                                              addNotification(
+                                                                `Maximum speed is ${MAX_SPEED} m/s. Value clamped.`,
+                                                                "warning",
+                                                              );
+                                                            }
+                                                            updateWaypointInRoute(
+                                                              route.id,
+                                                              wp.id,
+                                                              {
+                                                                speed:
+                                                                  v != null
+                                                                    ? Math.min(
+                                                                        Math.max(
+                                                                          v,
+                                                                          MIN_SPEED,
+                                                                        ),
+                                                                        MAX_SPEED,
+                                                                      )
+                                                                    : undefined,
+                                                              },
+                                                            );
+                                                          }}
+                                                          className={
+                                                            INPUT_3D_DISABLED
+                                                          }
+                                                        />
+                                                        <span className="text-[8px] text-muted-foreground/40 flex-shrink-0">
+                                                          m/s
+                                                        </span>
+                                                      </div>
+                                                      {/* Camera toggle */}
+                                                      <div className="flex items-center gap-2">
+                                                        <button
+                                                          type="button"
+                                                          onClick={() =>
+                                                            updateWaypointInRoute(
+                                                              route.id,
+                                                              wp.id,
+                                                              {
+                                                                cameraEnabled:
+                                                                  !(
+                                                                    wp.cameraEnabled ??
+                                                                    false
+                                                                  ),
+                                                              },
+                                                            )
+                                                          }
+                                                          className={`relative w-8 h-[18px] rounded-full transition-all duration-200 flex-shrink-0 ${
+                                                            wp.cameraEnabled
+                                                              ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.3),inset_0_1px_2px_rgba(0,0,0,0.1)]"
+                                                              : "bg-muted/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
+                                                          }`}
+                                                        >
+                                                          <div
+                                                            className={`absolute top-[2px] w-[14px] h-[14px] rounded-full bg-gradient-to-b from-white to-gray-200 shadow-[0_1px_3px_rgba(0,0,0,0.3)] transition-all duration-200 ${
+                                                              wp.cameraEnabled
+                                                                ? "left-[16px]"
+                                                                : "left-[2px]"
+                                                            }`}
+                                                          />
+                                                        </button>
+                                                        <Camera className="w-3 h-3 text-muted-foreground/40 flex-shrink-0" />
+                                                        <select
+                                                          value={
+                                                            wp.camera || "none"
+                                                          }
+                                                          disabled={
+                                                            !(
+                                                              wp.cameraEnabled ??
+                                                              false
+                                                            )
+                                                          }
+                                                          onChange={(e) =>
+                                                            updateWaypointInRoute(
+                                                              route.id,
+                                                              wp.id,
+                                                              {
+                                                                camera: e.target
+                                                                  .value as CameraAction,
+                                                              },
+                                                            )
+                                                          }
+                                                          className={
+                                                            INPUT_3D_DISABLED
+                                                          }
+                                                        >
+                                                          <option value="none">
+                                                            {t("mc.none")}
+                                                          </option>
+                                                          <option value="on">
+                                                            {t("mc.on")}
+                                                          </option>
+                                                          <option value="off">
+                                                            {t("mc.off")}
+                                                          </option>
+                                                        </select>
+                                                      </div>
+                                                      {/* Hold Time */}
+                                                      <div className="flex items-center gap-2">
+                                                        <Timer className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0 ml-0.5" />
+                                                        <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
+                                                          {t("mc.hold")}
+                                                        </label>
+                                                        <input
+                                                          type="number"
+                                                          step="any"
+                                                          value={
+                                                            wp.holdTime ?? ""
+                                                          }
+                                                          onChange={(e) =>
+                                                            updateWaypointInRoute(
+                                                              route.id,
+                                                              wp.id,
+                                                              {
+                                                                holdTime:
+                                                                  parseFloat(
+                                                                    e.target
+                                                                      .value,
+                                                                  ) ||
+                                                                  undefined,
+                                                              },
+                                                            )
+                                                          }
+                                                          className={INPUT_3D}
+                                                        />
+                                                        <span className="text-[8px] text-muted-foreground/40 flex-shrink-0">
+                                                          {t("mc.sec")}
+                                                        </span>
+                                                      </div>
+                                                      {/* Waypoint Action dropdown */}
+                                                      <div className="flex items-center gap-2">
+                                                        <Activity className="w-3.5 h-3.5 text-muted-foreground/40 flex-shrink-0 ml-0.5" />
+                                                        <label className="text-[9px] text-muted-foreground w-10 flex-shrink-0">
+                                                          {t("mc.action")}
+                                                        </label>
+                                                        <select
+                                                          value={
+                                                            wp.waypointAction ??
+                                                            ""
+                                                          }
+                                                          onChange={(e) => {
+                                                            const val = (e
+                                                              .target.value ||
+                                                              undefined) as
+                                                              | "Takeoff"
+                                                              | "Recharge"
+                                                              | "Landed"
+                                                              | undefined;
+                                                            const wps =
+                                                              route.waypoints;
+                                                            const isLast =
+                                                              idx ===
+                                                              wps.length - 1;
+
+                                                            // Rule 3: last waypoint cannot be Takeoff
+                                                            if (
+                                                              val ===
+                                                                "Takeoff" &&
+                                                              isLast
+                                                            ) {
+                                                              addNotification(
+                                                                "Last waypoint cannot be set to Takeoff.",
+                                                                "error",
+                                                              );
+                                                              return;
+                                                            }
+
+                                                            // Rule 2: no consecutive Takeoff or Landed
+                                                            if (
+                                                              val ===
+                                                                "Takeoff" ||
+                                                              val === "Landed"
+                                                            ) {
+                                                              const prevAction =
+                                                                idx > 0
+                                                                  ? wps[idx - 1]
+                                                                      .waypointAction
+                                                                  : undefined;
+                                                              const nextAction =
+                                                                idx <
+                                                                wps.length - 1
+                                                                  ? wps[idx + 1]
+                                                                      .waypointAction
+                                                                  : undefined;
+                                                              if (
+                                                                prevAction ===
+                                                                  val ||
+                                                                nextAction ===
+                                                                  val
+                                                              ) {
+                                                                addNotification(
+                                                                  `Two consecutive waypoints cannot both be "${val}".`,
+                                                                  "error",
+                                                                );
+                                                                return;
+                                                              }
+                                                            }
+
+                                                            // Clear previous waypoint with same action (only one Takeoff / one Landed allowed)
+                                                            if (
+                                                              val ===
+                                                                "Takeoff" ||
+                                                              val === "Landed"
+                                                            ) {
+                                                              const prev =
+                                                                wps.find(
+                                                                  (w) =>
+                                                                    w.id !==
+                                                                      wp.id &&
+                                                                    w.waypointAction ===
+                                                                      val,
+                                                                );
+                                                              if (prev) {
+                                                                updateWaypointInRoute(
+                                                                  route.id,
+                                                                  prev.id,
+                                                                  {
+                                                                    waypointAction:
+                                                                      undefined,
+                                                                  },
+                                                                );
+                                                              }
+                                                            }
+
+                                                            updateWaypointInRoute(
+                                                              route.id,
+                                                              wp.id,
+                                                              {
+                                                                waypointAction:
+                                                                  val,
+                                                              },
+                                                            );
+
+                                                            // If clearing Takeoff/Landed and no other WP has it, reassign to default
+                                                            if (
+                                                              !val &&
+                                                              (wp.waypointAction ===
+                                                                "Takeoff" ||
+                                                                wp.waypointAction ===
+                                                                  "Landed")
+                                                            ) {
+                                                              const cleared =
+                                                                wp.waypointAction;
+                                                              const otherHasIt =
+                                                                wps.some(
+                                                                  (w) =>
+                                                                    w.id !==
+                                                                      wp.id &&
+                                                                    w.waypointAction ===
+                                                                      cleared,
+                                                                );
+                                                              if (!otherHasIt) {
+                                                                const defaultWp =
+                                                                  cleared ===
+                                                                  "Takeoff"
+                                                                    ? wps[0]
+                                                                    : wps[
+                                                                        wps.length -
+                                                                          1
+                                                                      ];
+                                                                if (
+                                                                  defaultWp &&
+                                                                  defaultWp.id !==
+                                                                    wp.id
+                                                                ) {
+                                                                  updateWaypointInRoute(
+                                                                    route.id,
+                                                                    defaultWp.id,
+                                                                    {
+                                                                      waypointAction:
+                                                                        cleared,
+                                                                    },
+                                                                  );
+                                                                }
+                                                              }
+                                                            }
+                                                          }}
+                                                          className={INPUT_3D}
+                                                        >
+                                                          <option
+                                                            value=""
+                                                            className="bg-[#1a1a2e] text-foreground"
+                                                          >
+                                                            {t("mc.none")}
+                                                          </option>
+                                                          <option
+                                                            value="Takeoff"
+                                                            className="bg-[#1a1a2e] text-foreground"
+                                                          >
+                                                            {t("mc.takeoff")}
+                                                          </option>
+                                                          <option
+                                                            value="Recharge"
+                                                            className="bg-[#1a1a2e] text-foreground"
+                                                          >
+                                                            {t("mc.recharge")}
+                                                          </option>
+                                                          <option
+                                                            value="Landed"
+                                                            className="bg-[#1a1a2e] text-foreground"
+                                                          >
+                                                            {t("mc.landed")}
+                                                          </option>
+                                                        </select>
+                                                      </div>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                              )}
                                             </div>
-                                          )}
+                                          </div>
+                                          {/* ─── Climb / Descent rate warning ─── */}
+                                          {idx < route.waypoints.length - 1 &&
+                                            (() => {
+                                              const rate = getClimbRate(
+                                                wp,
+                                                route.waypoints[idx + 1],
+                                              );
+                                              if (rate === null) return null;
+                                              const isClimbViolation =
+                                                rate > MAX_CLIMB_RATE;
+                                              const isDescentViolation =
+                                                rate < -MAX_DESCENT_RATE;
+                                              if (
+                                                !isClimbViolation &&
+                                                !isDescentViolation
+                                              )
+                                                return null;
+                                              return (
+                                                <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-orange-500/10 text-orange-400 border border-orange-500/20">
+                                                  <ArrowUpDown className="w-3 h-3 flex-shrink-0" />
+                                                  {isClimbViolation
+                                                    ? `Climb rate ${rate.toFixed(1)} m/s exceeds max ${MAX_CLIMB_RATE} m/s`
+                                                    : `Descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds max ${MAX_DESCENT_RATE} m/s`}
+                                                </div>
+                                              );
+                                            })()}
+                                          {/* ─── Turn angle warning ─── */}
+                                          {idx > 0 &&
+                                            idx < route.waypoints.length - 1 &&
+                                            (() => {
+                                              const angle = getTurnAngle(
+                                                route.waypoints[idx - 1],
+                                                wp,
+                                                route.waypoints[idx + 1],
+                                              );
+                                              if (
+                                                angle === null ||
+                                                angle <= MAX_TURN_ANGLE
+                                              )
+                                                return null;
+                                              return (
+                                                <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                                  <Navigation className="w-3 h-3 flex-shrink-0" />
+                                                  {`Turn ${angle.toFixed(0)}° at WP${wp.waypointNumber ?? idx + 1} exceeds max ${MAX_TURN_ANGLE}°`}
+                                                </div>
+                                              );
+                                            })()}
                                         </div>
-                                      </div>
-                                      {/* ─── Climb / Descent rate warning ─── */}
-                                      {idx < route.waypoints.length - 1 &&
-                                        (() => {
-                                          const rate = getClimbRate(
-                                            wp,
-                                            route.waypoints[idx + 1],
-                                          );
-                                          if (rate === null) return null;
-                                          const isClimbViolation =
-                                            rate > MAX_CLIMB_RATE;
-                                          const isDescentViolation =
-                                            rate < -MAX_DESCENT_RATE;
-                                          if (
-                                            !isClimbViolation &&
-                                            !isDescentViolation
-                                          )
-                                            return null;
-                                          return (
-                                            <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-orange-500/10 text-orange-400 border border-orange-500/20">
-                                              <ArrowUpDown className="w-3 h-3 flex-shrink-0" />
-                                              {isClimbViolation
-                                                ? `Climb rate ${rate.toFixed(1)} m/s exceeds max ${MAX_CLIMB_RATE} m/s`
-                                                : `Descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds max ${MAX_DESCENT_RATE} m/s`}
-                                            </div>
-                                          );
-                                        })()}
-                                      {/* ─── Turn angle warning ─── */}
-                                      {idx > 0 &&
-                                        idx < route.waypoints.length - 1 &&
-                                        (() => {
-                                          const angle = getTurnAngle(
-                                            route.waypoints[idx - 1],
-                                            wp,
-                                            route.waypoints[idx + 1],
-                                          );
-                                          if (
-                                            angle === null ||
-                                            angle <= MAX_TURN_ANGLE
-                                          )
-                                            return null;
-                                          return (
-                                            <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                                              <Navigation className="w-3 h-3 flex-shrink-0" />
-                                              {`Turn ${angle.toFixed(0)}° at WP${wp.waypointNumber ?? idx + 1} exceeds max ${MAX_TURN_ANGLE}°`}
-                                            </div>
-                                          );
-                                        })()}
-                                    </div>
-                                  ))}
+                                      ))}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          )}
+                            )}
                         </div>
                       </div>
                     );
                   })
                 )}
-
               </div>
             </>
           )}
@@ -4582,7 +4924,8 @@ export default function MissionsPage() {
               <div className="flex-shrink-0 px-4 py-3 border-b border-border">
                 <div className="flex items-center justify-between mb-2.5">
                   <p className="text-xs text-muted-foreground">
-                    {zones.length} restricted area{zones.length !== 1 ? "s" : ""}
+                    {zones.length} restricted area
+                    {zones.length !== 1 ? "s" : ""}
                   </p>
                   {zoneDrawMode && (
                     <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/15 text-[10px] font-semibold text-red-400 animate-pulse">
@@ -4633,7 +4976,9 @@ export default function MissionsPage() {
                 {zones.length === 0 ? (
                   <div className="text-center py-10">
                     <ShieldOff className="w-10 h-10 text-muted-foreground/30 mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">No restricted areas</p>
+                    <p className="text-sm text-muted-foreground">
+                      {t("mc.noRestrictedAreas")}
+                    </p>
                     <p className="text-xs text-muted-foreground/60 mt-1">
                       Draw a polygon or circle zone above
                     </p>
@@ -4642,7 +4987,11 @@ export default function MissionsPage() {
                   zones.map((zone) => (
                     <div
                       key={zone.id}
-                      onClick={() => setSelectedZoneId(selectedZoneId === zone.id ? null : zone.id)}
+                      onClick={() =>
+                        setSelectedZoneId(
+                          selectedZoneId === zone.id ? null : zone.id,
+                        )
+                      }
                       className={`relative rounded-xl overflow-hidden bg-gradient-to-br from-red-500/[0.07] to-transparent border shadow-[0_2px_8px_rgba(0,0,0,0.12)] cursor-pointer transition-all ${
                         selectedZoneId === zone.id
                           ? "border-red-500 ring-1 ring-red-500/40 shadow-[0_0_12px_rgba(239,68,68,0.25)]"
@@ -4655,9 +5004,11 @@ export default function MissionsPage() {
                       <div className="flex items-center gap-2.5 pl-4 pr-2.5 py-3">
                         {/* Icon orb */}
                         <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-red-500/30 to-red-600/20 shadow-[0_2px_8px_rgba(239,68,68,0.2)]">
-                          {zone.shapeType === "circle"
-                            ? <CircleIcon className="w-3.5 h-3.5 text-red-400" />
-                            : <Pentagon className="w-3.5 h-3.5 text-red-400" />}
+                          {zone.shapeType === "circle" ? (
+                            <CircleIcon className="w-3.5 h-3.5 text-red-400" />
+                          ) : (
+                            <Pentagon className="w-3.5 h-3.5 text-red-400" />
+                          )}
                         </div>
 
                         {/* Info */}
@@ -4679,7 +5030,7 @@ export default function MissionsPage() {
                         <button
                           onClick={() => deleteZoneFromStore(zone.id)}
                           className="p-1.5 rounded-lg hover:bg-red-500/20 text-muted-foreground/40 hover:text-red-400 transition-colors flex-shrink-0"
-                          title="Delete zone"
+                          title={t("mc.deleteZone")}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -4755,7 +5106,7 @@ export default function MissionsPage() {
           <div className="bg-card rounded-xl border border-border shadow-2xl">
             <div className="p-4 border-b border-border flex items-center justify-between">
               <h2 className="text-base font-bold text-foreground">
-                Add Station
+                {t("mc.addStation")}
               </h2>
               <button
                 onClick={() => setModalMode(null)}
@@ -4767,21 +5118,21 @@ export default function MissionsPage() {
             <div className="p-4 space-y-3">
               <div>
                 <label className="text-xs font-medium text-foreground block mb-1">
-                  Name
+                  {t("common.name")}
                 </label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  placeholder="Station name"
+                  placeholder={t("mc.stationName")}
                   autoFocus
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-foreground block mb-1">
-                    Latitude
+                    {t("common.latitude")}
                   </label>
                   <input
                     type="number"
@@ -4795,7 +5146,7 @@ export default function MissionsPage() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-foreground block mb-1">
-                    Longitude
+                    {t("common.longitude")}
                   </label>
                   <input
                     type="number"
@@ -4810,7 +5161,7 @@ export default function MissionsPage() {
               </div>
               <div>
                 <label className="text-xs font-medium text-foreground block mb-1">
-                  Height (m)
+                  {t("mc.heightM")}
                 </label>
                 <input
                   type="number"
@@ -4826,7 +5177,7 @@ export default function MissionsPage() {
                   onClick={() => setModalMode(null)}
                   className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2 rounded-lg text-sm transition-all"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   onClick={() => {
@@ -4834,7 +5185,7 @@ export default function MissionsPage() {
                     const lon = parseFloat(form.longitude);
                     const h = parseFloat(form.height) || 0;
                     if (!form.name.trim() || isNaN(lat) || isNaN(lon)) return;
-                    setActionLoading("Creating station…");
+                    setActionLoading(t("mc.creatingStation"));
                     setTimeout(() => {
                       addStation({
                         name: form.name.trim(),
@@ -4848,8 +5199,10 @@ export default function MissionsPage() {
                   disabled={!!actionLoading}
                   className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2 rounded-lg text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                  Create
+                  {actionLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : null}
+                  {t("common.create")}
                 </button>
               </div>
             </div>
@@ -4862,7 +5215,9 @@ export default function MissionsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
             <div className="p-6 border-b border-border flex items-center justify-between">
-              <h2 className="text-xl font-bold text-foreground">Add Drone</h2>
+              <h2 className="text-xl font-bold text-foreground">
+                {t("mc.addDrone")}
+              </h2>
               <button
                 onClick={() => setModalMode(null)}
                 className="p-1 rounded hover:bg-accent text-muted-foreground"
@@ -4873,7 +5228,7 @@ export default function MissionsPage() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Name
+                  {t("common.name")}
                 </label>
                 <input
                   type="text"
@@ -4888,7 +5243,7 @@ export default function MissionsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium text-foreground block mb-1">
-                    Model
+                    {t("mc.model")}
                   </label>
                   <input
                     type="text"
@@ -4902,7 +5257,7 @@ export default function MissionsPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium text-foreground block mb-1">
-                    Serial Number
+                    {t("mc.serialNumber")}
                   </label>
                   <input
                     type="text"
@@ -4914,14 +5269,14 @@ export default function MissionsPage() {
                       })
                     }
                     className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                    placeholder="Optional"
+                    placeholder={t("mc.optional")}
                   />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-sm font-medium text-foreground block mb-1">
-                    Latitude
+                    {t("common.latitude")}
                   </label>
                   <input
                     type="number"
@@ -4935,7 +5290,7 @@ export default function MissionsPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium text-foreground block mb-1">
-                    Longitude
+                    {t("common.longitude")}
                   </label>
                   <input
                     type="number"
@@ -4949,7 +5304,7 @@ export default function MissionsPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium text-foreground block mb-1">
-                    Alt (m)
+                    {t("mc.altM")}
                   </label>
                   <input
                     type="number"
@@ -4968,14 +5323,20 @@ export default function MissionsPage() {
                   onClick={() => setModalMode(null)}
                   className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   onClick={() => {
                     const lat = parseFloat(droneForm.latitude);
                     const lng = parseFloat(droneForm.longitude);
-                    if (!droneForm.name.trim() || !droneForm.model.trim() || isNaN(lat) || isNaN(lng)) return;
-                    setActionLoading("Adding drone…");
+                    if (
+                      !droneForm.name.trim() ||
+                      !droneForm.model.trim() ||
+                      isNaN(lat) ||
+                      isNaN(lng)
+                    )
+                      return;
+                    setActionLoading(t("mc.addingDrone"));
                     setTimeout(() => {
                       handleAddDrone();
                       setActionLoading(null);
@@ -4984,8 +5345,10 @@ export default function MissionsPage() {
                   disabled={!!actionLoading}
                   className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {actionLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                  Add Drone
+                  {actionLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : null}
+                  {t("mc.addDrone")}
                 </button>
               </div>
             </div>
@@ -4998,7 +5361,9 @@ export default function MissionsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
             <div className="p-6 border-b border-border flex items-center justify-between">
-              <h2 className="text-xl font-bold text-foreground">Save Route</h2>
+              <h2 className="text-xl font-bold text-foreground">
+                {t("mc.saveRoute")}
+              </h2>
               <button
                 onClick={() => {
                   setModalMode(null);
@@ -5011,7 +5376,7 @@ export default function MissionsPage() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Name
+                  {t("common.name")}
                 </label>
                 <input
                   type="text"
@@ -5020,13 +5385,13 @@ export default function MissionsPage() {
                     setRouteForm({ ...routeForm, name: e.target.value })
                   }
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  placeholder="Route name"
+                  placeholder={t("mc.routeName")}
                   autoFocus
                 />
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Description (optional)
+                  {t("mc.descriptionOptional")}
                 </label>
                 <input
                   type="text"
@@ -5035,12 +5400,12 @@ export default function MissionsPage() {
                     setRouteForm({ ...routeForm, description: e.target.value })
                   }
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  placeholder="Brief description"
+                  placeholder={t("mc.briefDescription")}
                 />
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Color
+                  {t("mc.color")}
                 </label>
                 <div className="flex gap-2 flex-wrap">
                   {ROUTE_COLORS.map((c) => (
@@ -5066,7 +5431,7 @@ export default function MissionsPage() {
                   onClick={() => setModalMode(null)}
                   className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   onClick={handleSaveRoute}
@@ -5074,7 +5439,7 @@ export default function MissionsPage() {
                   className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {savingRoute && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {savingRoute ? "Saving…" : "Save Route"}
+                  {savingRoute ? t("mc.savingRoute") : t("mc.saveRoute")}
                 </button>
               </div>
             </div>
@@ -5089,7 +5454,9 @@ export default function MissionsPage() {
             <div className="p-5 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldOff className="w-4 h-4 text-red-400" />
-                <h2 className="text-base font-bold text-foreground">Save Restricted Area</h2>
+                <h2 className="text-base font-bold text-foreground">
+                  {t("mc.saveRestrictedArea")}
+                </h2>
               </div>
               <button
                 onClick={handleCancelZone}
@@ -5101,7 +5468,7 @@ export default function MissionsPage() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Name
+                  {t("common.name")}
                 </label>
                 <input
                   type="text"
@@ -5110,24 +5477,28 @@ export default function MissionsPage() {
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-red-500/50"
                   placeholder={`Restricted Area ${zones.length + 1}`}
                   autoFocus
-                  onKeyDown={(e) => { if (e.key === "Enter") handleSaveZone(); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleSaveZone();
+                  }}
                 />
               </div>
               <div className="text-xs text-muted-foreground">
-                {zoneShape === "circle" ? "Circle zone" : `Polygon · ${activeZonePoints.length} boundary points`}
+                {zoneShape === "circle"
+                  ? "Circle zone"
+                  : `Polygon · ${activeZonePoints.length} boundary points`}
               </div>
               <div className="flex gap-3 pt-1">
                 <button
                   onClick={handleCancelZone}
                   className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2 rounded-lg transition-all text-sm"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   onClick={handleSaveZone}
                   className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-2 rounded-lg transition-all text-sm"
                 >
-                  Save Zone
+                  {t("mc.saveZone")}
                 </button>
               </div>
             </div>
@@ -5141,7 +5512,7 @@ export default function MissionsPage() {
           <div className="bg-card rounded-xl border border-border w-full max-w-md mx-4 shadow-2xl">
             <div className="p-6 border-b border-border flex items-center justify-between">
               <h2 className="text-xl font-bold text-foreground">
-                Simulate Flight
+                {t("mc.simulateFlight")}
               </h2>
               <button
                 onClick={() => setModalMode(null)}
@@ -5153,14 +5524,14 @@ export default function MissionsPage() {
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Source Station
+                  {t("mc.sourceStation")}
                 </label>
                 <select
                   value={sourceStationId}
                   onChange={(e) => setSourceStationId(e.target.value)}
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 >
-                  <option value="">Select source</option>
+                  <option value="">{t("mc.selectSource")}</option>
                   {stations.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -5170,14 +5541,14 @@ export default function MissionsPage() {
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Destination Station
+                  {t("mc.destinationStation")}
                 </label>
                 <select
                   value={destStationId}
                   onChange={(e) => setDestStationId(e.target.value)}
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 >
-                  <option value="">Select destination</option>
+                  <option value="">{t("mc.selectDestination")}</option>
                   {stations
                     .filter((s) => String(s.id) !== sourceStationId)
                     .map((s) => (
@@ -5189,14 +5560,14 @@ export default function MissionsPage() {
               </div>
               <div>
                 <label className="text-sm font-medium text-foreground block mb-1">
-                  Drone
+                  {t("mc.drone")}
                 </label>
                 <select
                   value={simDroneId}
                   onChange={(e) => setSimDroneId(e.target.value)}
                   className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                 >
-                  <option value="">Select drone</option>
+                  <option value="">{t("mc.selectDrone")}</option>
                   {availableDrones.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name} ({d.status})
@@ -5205,7 +5576,7 @@ export default function MissionsPage() {
                 </select>
                 {availableDrones.length === 0 && (
                   <p className="text-xs text-destructive mt-1">
-                    No idle or hovering drones available
+                    {t("mc.noIdleDrones")}
                   </p>
                 )}
               </div>
@@ -5214,14 +5585,14 @@ export default function MissionsPage() {
                   onClick={() => setModalMode(null)}
                   className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   onClick={handleStartSimulation}
                   disabled={!sourceStationId || !destStationId || !simDroneId}
                   className="flex-1 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-lg transition-all"
                 >
-                  Start Flight
+                  {t("mc.startFlight")}
                 </button>
               </div>
             </div>
@@ -5234,24 +5605,23 @@ export default function MissionsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-sm mx-4 shadow-2xl p-6">
             <h3 className="text-lg font-bold text-foreground mb-2">
-              Delete Station
+              {t("mc.deleteStation")}
             </h3>
             <p className="text-sm text-muted-foreground mb-6">
-              Are you sure you want to delete this station? This action cannot
-              be undone.
+              {t("mc.deleteStationConfirm")}
             </p>
             <div className="flex gap-3">
               <button
                 onClick={() => setDeleteConfirmId(null)}
                 className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 onClick={() => handleDelete(deleteConfirmId)}
                 className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
-                Delete
+                {t("common.delete")}
               </button>
             </div>
           </div>
@@ -5263,24 +5633,23 @@ export default function MissionsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-sm mx-4 shadow-2xl p-6">
             <h3 className="text-lg font-bold text-foreground mb-2">
-              Delete Drone
+              {t("mc.deleteDrone")}
             </h3>
             <p className="text-sm text-muted-foreground mb-6">
-              Are you sure you want to delete this drone? This action cannot be
-              undone.
+              {t("mc.deleteDroneConfirm")}
             </p>
             <div className="flex gap-3">
               <button
                 onClick={() => setDeleteDroneConfirmId(null)}
                 className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 onClick={() => handleDeleteDrone(deleteDroneConfirmId)}
                 className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
-                Delete
+                {t("common.delete")}
               </button>
             </div>
           </div>
@@ -5292,24 +5661,23 @@ export default function MissionsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
           <div className="bg-card rounded-xl border border-border w-full max-w-sm mx-4 shadow-2xl p-6">
             <h3 className="text-lg font-bold text-foreground mb-2">
-              Delete Route
+              {t("mc.deleteRoute")}
             </h3>
             <p className="text-sm text-muted-foreground mb-6">
-              Are you sure you want to delete this route? This action cannot be
-              undone.
+              {t("mc.deleteRouteConfirm")}
             </p>
             <div className="flex gap-3">
               <button
                 onClick={() => setDeleteRouteConfirmId(null)}
                 className="flex-1 bg-muted hover:bg-muted/80 text-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 onClick={() => handleDeleteRoute(deleteRouteConfirmId)}
                 className="flex-1 bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold py-2.5 rounded-lg transition-all"
               >
-                Delete
+                {t("common.delete")}
               </button>
             </div>
           </div>
@@ -5318,7 +5686,10 @@ export default function MissionsPage() {
 
       {/* Elevation Profile Chart */}
       {elevationChartRouteId && (
-        <ElevationProfileChart routeId={elevationChartRouteId} onLoaded={() => setChartLoading(false)} />
+        <ElevationProfileChart
+          routeId={elevationChartRouteId}
+          onLoaded={() => setChartLoading(false)}
+        />
       )}
 
       {/* Notification toasts */}
@@ -5338,7 +5709,13 @@ export default function MissionsPage() {
               }`}
             >
               <span className="mt-0.5 shrink-0">
-                {n.type === "success" ? "\u2714" : n.type === "error" ? "\u2718" : n.type === "info" ? "\u2139" : "\u26A0"}
+                {n.type === "success"
+                  ? "\u2714"
+                  : n.type === "error"
+                    ? "\u2718"
+                    : n.type === "info"
+                      ? "\u2139"
+                      : "\u26A0"}
               </span>
               <span className="flex-1">{n.message}</span>
               <button
@@ -5352,7 +5729,10 @@ export default function MissionsPage() {
         </div>
       )}
       {/* Full-screen loading overlay */}
-      {(savingRoute || terrainRouteLoadingId || chartLoading || actionLoading) && (
+      {(savingRoute ||
+        terrainRouteLoadingId ||
+        chartLoading ||
+        actionLoading) && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100]">
           <div className="bg-card rounded-xl border border-border px-8 py-6 flex flex-col items-center gap-3 shadow-2xl">
             <Loader2 className="w-10 h-10 animate-spin text-primary" />
@@ -5360,14 +5740,16 @@ export default function MissionsPage() {
               {actionLoading
                 ? actionLoading
                 : savingRoute
-                  ? "Saving route…"
+                  ? t("mc.savingRoute")
                   : chartLoading
-                    ? "Loading elevation profile…"
-                    : terrainRouteLoadingId && streamingProgressMap[terrainRouteLoadingId]
-                  ? streamingProgressMap[terrainRouteLoadingId].totalSegments > 1
-                    ? `Optimizing route — Segment ${streamingProgressMap[terrainRouteLoadingId].segment + 1}/${streamingProgressMap[terrainRouteLoadingId].totalSegments} · ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes`
-                    : `Optimizing route — ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes explored`
-                  : "Optimizing route…"}
+                    ? t("mc.loadingElevation")
+                    : terrainRouteLoadingId &&
+                        streamingProgressMap[terrainRouteLoadingId]
+                      ? streamingProgressMap[terrainRouteLoadingId]
+                          .totalSegments > 1
+                        ? `Optimizing route — Segment ${streamingProgressMap[terrainRouteLoadingId].segment + 1}/${streamingProgressMap[terrainRouteLoadingId].totalSegments} · ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes`
+                        : `Optimizing route — ${(streamingProgressMap[terrainRouteLoadingId].explored / 1000).toFixed(1)}k nodes explored`
+                      : "Optimizing route…"}
             </p>
           </div>
         </div>

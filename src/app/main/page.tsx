@@ -20,6 +20,7 @@ import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
+import { useTranslation } from "@/context/LocaleContext";
 import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
 import {
   GridLayout,
@@ -106,6 +107,7 @@ function SystemStatus() {
   ).length;
 
   const { temperature, windSpeed, description, loading } = useWeather();
+  const { t } = useTranslation();
 
   return (
     <div className="flex items-center gap-2 text-xs whitespace-nowrap">
@@ -117,7 +119,7 @@ function SystemStatus() {
         <span
           className={anyTracking ? "text-green-400" : "text-muted-foreground"}
         >
-          {anyTracking ? "LIVE" : "OFF"}
+          {anyTracking ? t("flightView.live") : t("flightView.off")}
         </span>
       </div>
 
@@ -149,6 +151,7 @@ function SystemStatus() {
 // Collision status indicator
 function CollisionIndicator() {
   const [pairs, setPairs] = useState<CollisionPair[]>([]);
+  const { t } = useTranslation();
 
   useEffect(() => {
     return subscribeCollisionPairs(setPairs);
@@ -179,13 +182,20 @@ function CollisionIndicator() {
             : "text-yellow-400 font-semibold"
         }
       >
-        {pairs.length} {pairs.length === 1 ? "collision" : "collisions"}
+        {pairs.length}{" "}
+        {pairs.length === 1
+          ? t("flightView.collision")
+          : t("flightView.collisions")}
       </span>
       {criticalCount > 0 && (
-        <span className="text-red-500 font-bold">{criticalCount} CRIT</span>
+        <span className="text-red-500 font-bold">
+          {criticalCount} {t("flightView.crit")}
+        </span>
       )}
       {warningCount > 0 && (
-        <span className="text-yellow-500">{warningCount} WARN</span>
+        <span className="text-yellow-500">
+          {warningCount} {t("flightView.warn")}
+        </span>
       )}
     </div>
   );
@@ -221,6 +231,7 @@ function DroneMonitorContent() {
   const cctvDroneIds = useDroneStore((s) => s.cctvDroneIds);
   const toggleCctvDrone = useDroneStore((s) => s.toggleCctvDrone);
   const clearCctvDrones = useDroneStore((s) => s.clearCctvDrones);
+  const { t } = useTranslation();
 
   const count = cctvDroneIds.length;
 
@@ -255,8 +266,7 @@ function DroneMonitorContent() {
     const existingMap = new Map(layoutRef.current.map((l) => [l.i, l]));
     const newIds = cctvDroneIds.filter((id) => !existingMap.has(id));
     const kept = layoutRef.current.filter((l) => cctvDroneIds.includes(l.i));
-    const maxY =
-      kept.length > 0 ? Math.max(...kept.map((l) => l.y + l.h)) : 0;
+    const maxY = kept.length > 0 ? Math.max(...kept.map((l) => l.y + l.h)) : 0;
     newIds.forEach((id, i) => {
       kept.push({
         i: id,
@@ -289,11 +299,13 @@ function DroneMonitorContent() {
       <div className="flex items-center justify-between px-4 py-2 border-b border-border bg-card/80 backdrop-blur-sm flex-shrink-0">
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground font-mono">
-            {count} {count === 1 ? "FEED" : "FEEDS"} ACTIVE
+            {count === 1
+              ? t("flightView.feedActive", { count })
+              : t("flightView.feedsActive", { count })}
           </span>
           {count >= 16 && (
             <span className="text-[10px] text-yellow-500 font-mono">
-              MAX REACHED
+              {t("flightView.maxReached")}
             </span>
           )}
         </div>
@@ -303,7 +315,7 @@ function DroneMonitorContent() {
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/30 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Clear All
+            {t("flightView.clearAll")}
           </button>
         )}
       </div>
@@ -314,16 +326,18 @@ function DroneMonitorContent() {
           <div className="text-center">
             <MonitorOff className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
             <h2 className="text-lg font-bold text-foreground mb-2">
-              No Feeds Selected
+              {t("flightView.noFeedsSelected")}
             </h2>
             <p className="text-sm text-muted-foreground max-w-sm">
-              Select drones from the Fleet sidebar to add them to the drone
-              monitor.
+              {t("flightView.selectDronesForMonitor")}
             </p>
           </div>
         </div>
       ) : (
-        <div ref={gridContainerRef} className="flex-1 min-h-0 overflow-auto p-1">
+        <div
+          ref={gridContainerRef}
+          className="flex-1 min-h-0 overflow-auto p-1"
+        >
           <GridLayout
             className="layout"
             layout={layoutRef.current}
@@ -378,6 +392,7 @@ function HomeContent() {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGridView, setIsGridView] = useState(false);
+  const { t } = useTranslation();
 
   // Initialize telemetry: local simulation + MAVLink if configured
   useTelemetrySimulation();
@@ -412,12 +427,12 @@ function HomeContent() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     {
       id: "flight-control",
-      label: "Flight Control",
+      label: t("flightView.flightControl"),
       icon: <Joystick className="w-4 h-4" />,
     },
     {
       id: "drone-monitor",
-      label: "Drone Monitor",
+      label: t("flightView.droneMonitor"),
       icon: <Video className="w-4 h-4" />,
     },
   ];
@@ -427,78 +442,86 @@ function HomeContent() {
       {/* Top Header Bar - Full Width */}
       <div className="h-14 flex-shrink-0 bg-card/95 backdrop-blur-md border-b border-border z-30">
         <div className="h-full flex items-center justify-between px-4 gap-2">
-            {/* Left: Tabs */}
-            <div className="flex items-center gap-1 flex-shrink-0">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                    activeTab === tab.id
-                      ? "bg-primary/20 text-primary border border-primary/30"
-                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
-                  }`}
-                >
-                  {tab.icon}
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Center: Time, Status and Map Controls */}
-            <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
-              <LiveClock />
-              <div className="h-5 w-px bg-border flex-shrink-0" />
-              <SystemStatus />
-              <CollisionIndicator />
-              {activeTab === "flight-control" && (
-                <>
-                  <div className="h-5 w-px bg-border flex-shrink-0" />
-                  <MapEngineSwitcher
-                    currentEngine={mapEngine}
-                    onSwitch={setMapEngine}
-                  />
-                  <button
-                    onClick={() => setIsGridView(!isGridView)}
-                    className={`p-2 rounded-lg transition-colors ${isGridView ? "bg-primary/20 text-primary" : "hover:bg-accent"}`}
-                    title={isGridView ? "Single view" : "Grid view"}
-                  >
-                    {isGridView ? (
-                      <Square className="w-4 h-4" />
-                    ) : (
-                      <Grid3X3 className="w-4 h-4 text-muted-foreground" />
-                    )}
-                  </button>
-                </>
-              )}
+          {/* Left: Tabs */}
+          <div className="flex items-center gap-1 flex-shrink-0">
+            {tabs.map((tab) => (
               <button
-                onClick={toggleFullscreen}
-                className="p-2 rounded-lg hover:bg-accent transition-colors"
-                title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  activeTab === tab.id
+                    ? "bg-primary/20 text-primary border border-primary/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                }`}
               >
-                {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4 text-muted-foreground" />
-                ) : (
-                  <Maximize2 className="w-4 h-4 text-muted-foreground" />
-                )}
+                {tab.icon}
+                {tab.label}
               </button>
-            </div>
+            ))}
+          </div>
 
-            {/* Right: Alerts Badge and Settings */}
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <AlertsDropdown />
-              {activeTab === "flight-control" && (
+          {/* Center: Time, Status and Map Controls */}
+          <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
+            <LiveClock />
+            <div className="h-5 w-px bg-border flex-shrink-0" />
+            <SystemStatus />
+            <CollisionIndicator />
+            {activeTab === "flight-control" && (
+              <>
+                <div className="h-5 w-px bg-border flex-shrink-0" />
+                <MapEngineSwitcher
+                  currentEngine={mapEngine}
+                  onSwitch={setMapEngine}
+                />
                 <button
-                  onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
-                  className="p-2 rounded-lg hover:bg-accent transition-colors"
-                  title="Toggle right panel"
+                  onClick={() => setIsGridView(!isGridView)}
+                  className={`p-2 rounded-lg transition-colors ${isGridView ? "bg-primary/20 text-primary" : "hover:bg-accent"}`}
+                  title={
+                    isGridView
+                      ? t("flightView.singleView")
+                      : t("flightView.gridView")
+                  }
                 >
-                  <Settings className="w-4 h-4 text-muted-foreground" />
+                  {isGridView ? (
+                    <Square className="w-4 h-4" />
+                  ) : (
+                    <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+                  )}
                 </button>
+              </>
+            )}
+            <button
+              onClick={toggleFullscreen}
+              className="p-2 rounded-lg hover:bg-accent transition-colors"
+              title={
+                isFullscreen
+                  ? t("flightView.exitFullscreen")
+                  : t("flightView.fullscreen")
+              }
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-4 h-4 text-muted-foreground" />
+              ) : (
+                <Maximize2 className="w-4 h-4 text-muted-foreground" />
               )}
-            </div>
+            </button>
+          </div>
+
+          {/* Right: Alerts Badge and Settings */}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <AlertsDropdown />
+            {activeTab === "flight-control" && (
+              <button
+                onClick={() => setRightPanelCollapsed(!rightPanelCollapsed)}
+                className="p-2 rounded-lg hover:bg-accent transition-colors"
+                title={t("flightView.toggleRightPanel")}
+              >
+                <Settings className="w-4 h-4 text-muted-foreground" />
+              </button>
+            )}
           </div>
         </div>
+      </div>
 
       {/* Body below header - sidebars + content */}
       <div className="relative flex-1 min-h-0">
@@ -544,7 +567,7 @@ function HomeContent() {
                 <div className="w-full h-full grid grid-cols-2 gap-1 p-1 bg-background">
                   <div className="relative rounded-lg overflow-hidden border border-border">
                     <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
-                      Cesium 3D
+                      {t("flightView.cesium3D")}
                     </div>
                     <CesiumProvider>
                       <div className="w-full h-full">
@@ -554,7 +577,7 @@ function HomeContent() {
                   </div>
                   <div className="relative rounded-lg overflow-hidden border border-border">
                     <div className="absolute top-2 left-2 z-10 px-2 py-1 bg-card/90 backdrop-blur-sm rounded text-xs font-semibold text-primary">
-                      MapLibre 2D
+                      {t("flightView.mapLibre2D")}
                     </div>
                     <MapLibreProvider>
                       <div className="w-full h-full">
@@ -581,16 +604,16 @@ function HomeContent() {
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20">
                 <div className="flex items-center gap-2 px-4 py-2 bg-card/95 backdrop-blur-md border border-border rounded-full shadow-lg">
                   <span className="text-xs text-muted-foreground px-2">
-                    Quick Actions:
+                    {t("flightView.quickActions")}
                   </span>
                   <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-primary/20 text-primary hover:bg-primary/30 transition-colors">
-                    New Mission
+                    {t("flightView.newMission")}
                   </button>
                   <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-                    RTH All
+                    {t("flightView.rthAll")}
                   </button>
                   <button className="px-3 py-1.5 text-xs font-medium rounded-full bg-secondary text-muted-foreground hover:text-foreground transition-colors">
-                    Emergency Stop
+                    {t("flight.emergencyStop")}
                   </button>
                 </div>
               </div>

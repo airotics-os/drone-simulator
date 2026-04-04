@@ -1,6 +1,7 @@
 "use client";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "@/context/LocaleContext";
 import { useDroneStore, type DroneStatus } from "@/context/droneStore";
 import { useRouteStore } from "@/context/routeStore";
 import { useMapStore } from "@/context/mapStore";
@@ -209,6 +210,22 @@ export function MissionControlPanel() {
   const updateMission = useDroneStore((state) => state.updateMission);
   const startMission = useDroneStore((state) => state.startMission);
   const mavCmd = useMavLinkCommands();
+  const { t } = useTranslation();
+
+  const shapeLabels: Record<string, string> = {
+    point: t("drawing.point"),
+    line: t("drawing.line"),
+    circle: t("drawing.circle"),
+    polygon: t("drawing.polygon"),
+    curve: t("drawing.curve"),
+  };
+  const typeLabels: Record<string, string> = {
+    delivery: t("mission.delivery"),
+    survey: t("mission.survey"),
+    inspection: t("mission.inspection"),
+    patrol: t("mission.patrol"),
+    custom: t("mission.custom"),
+  };
 
   const flightRoutes = useRouteStore((state) => state.routes);
   const stations = useMapStore((state) => state.station);
@@ -372,11 +389,11 @@ export function MissionControlPanel() {
     if (!route || route.waypoints.length === 0) return;
 
     if (hasRouteCollision(selectedRouteId)) {
-      const msg = `Cannot assign "${route.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page.`;
+      const msg = t("mcp.assignCollisionMsg", { name: route.name });
       addAlert({
         droneId: selectedDroneId,
         severity: "critical",
-        title: "Route Collision Detected",
+        title: t("mcp.routeCollisionDetected"),
         message: msg,
       });
       showToast(msg);
@@ -385,11 +402,11 @@ export function MissionControlPanel() {
 
     const zones = useZoneStore.getState().zones;
     if (routeViolatesZones(route.waypoints, zones)) {
-      const msg = `Cannot assign "${route.name}". The route passes through a restricted zone. Adjust the route in the Missions page to avoid restricted areas.`;
+      const msg = t("mcp.zoneViolationMsg", { name: route.name });
       addAlert({
         droneId: selectedDroneId,
         severity: "critical",
-        title: "Restricted Zone Violation",
+        title: t("mcp.zoneViolation"),
         message: msg,
       });
       showToast(msg);
@@ -408,9 +425,9 @@ export function MissionControlPanel() {
     });
 
     // Move drone to takeoff waypoint position (without starting flight)
-    const takeoffIdx = converted.waypoints?.findIndex(
-      (wp) => wp.waypointAction === "Takeoff",
-    ) ?? -1;
+    const takeoffIdx =
+      converted.waypoints?.findIndex((wp) => wp.waypointAction === "Takeoff") ??
+      -1;
     const startWp = converted.waypoints?.[takeoffIdx >= 0 ? takeoffIdx : 0];
     if (startWp) {
       const drone = drones.find((d) => d.id === selectedDroneId);
@@ -540,868 +557,913 @@ export function MissionControlPanel() {
 
   return (
     <>
-    <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
-      {/* Header */}
-      <div
-        className="px-3 py-2.5 border-b border-border flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors"
-        onClick={() => setIsExpanded(!isExpanded)}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 bg-primary/10 rounded flex items-center justify-center flex-shrink-0">
-            <Target className="w-4 h-4 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-sm font-bold text-foreground tracking-wide block">
-              MISSION CONTROL
-            </span>
-            <span className="text-[10px] text-muted-foreground truncate block">
-              {selectedDrone
-                ? `${selectedDrone.name} — ${activeMissions.length} mission${activeMissions.length !== 1 ? "s" : ""} / ${completedCount} done`
-                : "No drone selected"}
-            </span>
-          </div>
-        </div>
-        {isExpanded ? (
-          <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-        )}
-      </div>
-
-      {isExpanded && (
-        <>
-          {/* Add Route Section — only when a drone is selected */}
-          {selectedDroneId && (
-            <div className="px-2 pt-2">
-              <button
-                ref={assignButtonRef}
-                aria-expanded={showAddRoute}
-                aria-controls="mission-assign-panel"
-                onClick={() => {
-                  if (showAddRoute) {
-                    closeAssignPanel();
-                    return;
-                  }
-                  setShowAddRoute(true);
-                }}
-                className={`w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg border transition-all duration-200 ${
-                  showAddRoute
-                    ? "bg-primary/20 text-primary border-primary/50 shadow-sm shadow-primary/10"
-                    : "bg-primary/10 text-primary hover:bg-primary/20 border-primary/30 hover:border-primary/50 hover:shadow-sm hover:shadow-primary/10"
-                }`}
-              >
-                <Plus
-                  className={`w-4 h-4 transition-transform duration-200 ${showAddRoute ? "rotate-45" : ""}`}
-                />
-                {showAddRoute ? "Close" : "Assign Route"}
-              </button>
+      <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
+        {/* Header */}
+        <div
+          className="px-3 py-2.5 border-b border-border flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors"
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 bg-primary/10 rounded flex items-center justify-center flex-shrink-0">
+              <Target className="w-4 h-4 text-primary" />
             </div>
+            <div className="min-w-0">
+              <span className="text-sm font-bold text-foreground tracking-wide block">
+                {t("mcp.missionControl")}
+              </span>
+              <span className="text-[10px] text-muted-foreground truncate block">
+                {selectedDrone
+                  ? `${selectedDrone.name} — ${activeMissions.length} mission${activeMissions.length !== 1 ? "s" : ""} / ${completedCount} done`
+                  : t("mcp.noDroneSelected")}
+              </span>
+            </div>
+          </div>
+          {isExpanded ? (
+            <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
           )}
+        </div>
 
-          {/* Active Missions List */}
-          <div className="max-h-[400px] overflow-y-auto p-2 space-y-1.5">
-            {!selectedDroneId ? (
-              <div className="text-center py-6 text-muted-foreground">
-                <Navigation className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-xs font-medium">No drone selected</p>
-                <p className="text-[10px] mt-0.5 opacity-70">
-                  Select a drone from Fleet sidebar to view its mission
-                </p>
+        {isExpanded && (
+          <>
+            {/* Add Route Section — only when a drone is selected */}
+            {selectedDroneId && (
+              <div className="px-2 pt-2">
+                <button
+                  ref={assignButtonRef}
+                  aria-expanded={showAddRoute}
+                  aria-controls="mission-assign-panel"
+                  onClick={() => {
+                    if (showAddRoute) {
+                      closeAssignPanel();
+                      return;
+                    }
+                    setShowAddRoute(true);
+                  }}
+                  className={`w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg border transition-all duration-200 ${
+                    showAddRoute
+                      ? "bg-primary/20 text-primary border-primary/50 shadow-sm shadow-primary/10"
+                      : "bg-primary/10 text-primary hover:bg-primary/20 border-primary/30 hover:border-primary/50 hover:shadow-sm hover:shadow-primary/10"
+                  }`}
+                >
+                  <Plus
+                    className={`w-4 h-4 transition-transform duration-200 ${showAddRoute ? "rotate-45" : ""}`}
+                  />
+                  {showAddRoute ? t("common.close") : t("mcp.assignRoute")}
+                </button>
               </div>
-            ) : activeMissions.length === 0 ? (
-              <div className="text-center py-6 text-muted-foreground">
-                <Target className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-xs font-medium">
-                  No missions for {selectedDrone?.name}
-                </p>
-                <p className="text-[10px] mt-0.5 opacity-70">
-                  Click &quot;Assign Route&quot; to assign one
-                </p>
-              </div>
-            ) : (
-              activeMissions.map((mission) => {
-                const drone = drones.find((d) => d.id === mission.droneId);
-                const wpCurrent = (mission.currentWaypointIndex ?? 0) + 1;
-                const wpTotal = mission.waypoints.length;
-                const isPaused = mission.status === "paused";
-                const isCompleted = mission.status === "completed";
-                const isFlying = drone?.isTracking && !isPaused;
-                const isCurrentMission = drone?.currentMissionId === mission.id;
-                const isPlanned = ["planned", "queued"].includes(
-                  mission.status,
-                );
-                const isMissionExpanded = isCurrentMission;
+            )}
 
-                // Route details
-                const shapeLabel =
-                  SHAPE_LABELS[mission.shapeType ?? ""] ?? "Route";
-                const typeLabel = TYPE_LABELS[mission.type] ?? mission.type;
-                const altitudes = mission.waypoints.map((wp) => wp.altitude);
-                const minAlt = Math.min(...altitudes);
-                const maxAlt = Math.max(...altitudes);
-                const distance =
-                  mission.estimatedDistance ||
-                  calcRouteDistance(mission.waypoints);
-                const targetWp =
-                  mission.waypoints[mission.currentWaypointIndex ?? 0];
-                const targetAction =
-                  targetWp?.action && targetWp.action !== "none"
-                    ? targetWp.action.replace("_", " ")
-                    : null;
+            {/* Active Missions List */}
+            <div className="max-h-[400px] overflow-y-auto p-2 space-y-1.5">
+              {!selectedDroneId ? (
+                <div className="text-center py-6 text-muted-foreground">
+                  <Navigation className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                  <p className="text-xs font-medium">
+                    {t("mcp.noDroneSelected")}
+                  </p>
+                  <p className="text-[10px] mt-0.5 opacity-70">
+                    {t("mcp.selectDroneForMission")}
+                  </p>
+                </div>
+              ) : activeMissions.length === 0 ? (
+                <div className="text-center py-6 text-muted-foreground">
+                  <Target className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                  <p className="text-xs font-medium">
+                    {t("mcp.noMissionsFor", {
+                      name: selectedDrone?.name ?? "",
+                    })}
+                  </p>
+                  <p className="text-[10px] mt-0.5 opacity-70">
+                    {t("mcp.clickAssign")}
+                  </p>
+                </div>
+              ) : (
+                activeMissions.map((mission) => {
+                  const drone = drones.find((d) => d.id === mission.droneId);
+                  const wpCurrent = (mission.currentWaypointIndex ?? 0) + 1;
+                  const wpTotal = mission.waypoints.length;
+                  const isPaused = mission.status === "paused";
+                  const isCompleted = mission.status === "completed";
+                  const isFlying = drone?.isTracking && !isPaused;
+                  const isCurrentMission =
+                    drone?.currentMissionId === mission.id;
+                  const isPlanned = ["planned", "queued"].includes(
+                    mission.status,
+                  );
+                  const isMissionExpanded = isCurrentMission;
 
-                const statusLabel = isCompleted
-                  ? "Completed"
-                  : isPaused
-                    ? "Paused"
-                    : isFlying
-                      ? "In Flight"
-                      : isPlanned
-                        ? "Ready"
-                        : "Idle";
+                  // Route details
+                  const shapeLabel =
+                    shapeLabels[mission.shapeType ?? ""] ?? "Route";
+                  const typeLabel = typeLabels[mission.type] ?? mission.type;
+                  const altitudes = mission.waypoints.map((wp) => wp.altitude);
+                  const minAlt = Math.min(...altitudes);
+                  const maxAlt = Math.max(...altitudes);
+                  const distance =
+                    mission.estimatedDistance ||
+                    calcRouteDistance(mission.waypoints);
+                  const targetWp =
+                    mission.waypoints[mission.currentWaypointIndex ?? 0];
+                  const targetAction =
+                    targetWp?.action && targetWp.action !== "none"
+                      ? targetWp.action.replace("_", " ")
+                      : null;
 
-                // Status accent color for the left bar
-                const accentColor = isCompleted
-                  ? "#34d399"
-                  : isPaused
-                    ? "#facc15"
-                    : isFlying
-                      ? "#4ade80"
-                      : isCurrentMission
-                        ? "hsl(var(--primary))"
-                        : "#6b7280";
+                  const statusLabel = isCompleted
+                    ? t("mcp.completed")
+                    : isPaused
+                      ? t("mcp.paused")
+                      : isFlying
+                        ? t("mcp.inFlight")
+                        : isPlanned
+                          ? t("mcp.ready")
+                          : t("mcp.idle");
 
-                return (
-                  <div key={mission.id}>
-                    {/* ═══ ACCORDION ROUTE CARD ═══ */}
-                    <div
-                      className={`relative rounded-xl overflow-hidden transition-all duration-300 ${
-                        isMissionExpanded
-                          ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-white/[0.08]"
-                          : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
-                      }`}
-                    >
-                      {/* Left accent bar */}
+                  // Status accent color for the left bar
+                  const accentColor = isCompleted
+                    ? "#34d399"
+                    : isPaused
+                      ? "#facc15"
+                      : isFlying
+                        ? "#4ade80"
+                        : isCurrentMission
+                          ? "hsl(var(--primary))"
+                          : "#6b7280";
+
+                  return (
+                    <div key={mission.id}>
+                      {/* ═══ ACCORDION ROUTE CARD ═══ */}
                       <div
-                        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
-                        style={{ backgroundColor: accentColor }}
-                      />
-
-                      {/* ── Accordion Header ── */}
-                      <div
-                        onClick={() => {
-                          if (!drone || drone.isTracking) return;
-                          updateDrone(drone.id, {
-                            currentMissionId: isCurrentMission
-                              ? undefined
-                              : mission.id,
-                          });
-                        }}
-                        className={`flex items-center gap-2.5 pl-3 pr-3 py-2.5 select-none ${
-                          drone?.isTracking && !isCurrentMission
-                            ? "cursor-default"
-                            : "cursor-pointer"
+                        className={`relative rounded-xl overflow-hidden transition-all duration-300 ${
+                          isMissionExpanded
+                            ? "bg-gradient-to-br from-card to-card/90 shadow-[0_4px_24px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.06)] border border-white/[0.08]"
+                            : "bg-gradient-to-br from-card/60 to-card/40 shadow-[0_2px_10px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.04)] border border-border/30 hover:shadow-[0_4px_16px_rgba(0,0,0,0.2)] hover:border-border/50"
                         }`}
                       >
-                        {/* Radio button — select active route */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!drone || isCurrentMission || drone.isTracking)
-                              return;
+                        {/* Left accent bar */}
+                        <div
+                          className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
+                          style={{ backgroundColor: accentColor }}
+                        />
+
+                        {/* ── Accordion Header ── */}
+                        <div
+                          onClick={() => {
+                            if (!drone || drone.isTracking) return;
                             updateDrone(drone.id, {
-                              currentMissionId: mission.id,
+                              currentMissionId: isCurrentMission
+                                ? undefined
+                                : mission.id,
                             });
                           }}
-                          disabled={!!drone?.isTracking && !isCurrentMission}
-                          className="flex-shrink-0 group/radio disabled:opacity-40 disabled:cursor-not-allowed"
-                          title={
-                            isCurrentMission
-                              ? "Active route"
-                              : drone?.isTracking
-                                ? "Cannot change while flying"
-                                : "Select this route"
-                          }
-                        >
-                          <div
-                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
-                              isCurrentMission
-                                ? "border-emerald-400 bg-emerald-400/10"
-                                : drone?.isTracking
-                                  ? "border-muted-foreground/20 bg-transparent"
-                                  : "border-muted-foreground/30 hover:border-primary/60 bg-transparent"
-                            }`}
-                          >
-                            {isCurrentMission && (
-                              <div
-                                className="w-2.5 h-2.5 rounded-full bg-emerald-400"
-                                style={{ boxShadow: "0 0 6px #34d399" }}
-                              />
-                            )}
-                          </div>
-                        </button>
-
-                        {/* Mission info */}
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[13px] font-bold text-foreground truncate">
-                            {mission.name}
-                          </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                            <span
-                              className="px-1.5 py-px rounded text-[9px] font-semibold"
-                              style={{
-                                backgroundColor: accentColor + "18",
-                                color: accentColor,
-                              }}
-                            >
-                              {wpTotal} wp{wpTotal !== 1 ? "s" : ""}
-                            </span>
-                            <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
-                              {typeLabel}
-                            </span>
-                            {mission.shapeType &&
-                              mission.shapeType !== "line" && (
-                                <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
-                                  {shapeLabel}
-                                </span>
-                              )}
-                          </div>
-                        </div>
-
-                        {/* Status indicator */}
-                        <div className="flex items-center gap-1.5 flex-shrink-0 mr-1">
-                          <div
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isFlying ? "animate-pulse" : ""
-                            }`}
-                            style={{
-                              backgroundColor: accentColor,
-                              boxShadow:
-                                isFlying || isCompleted || isPaused
-                                  ? `0 0 6px ${accentColor}`
-                                  : "none",
-                            }}
-                          />
-                          <span
-                            className="text-[9px] font-bold uppercase tracking-wider"
-                            style={{ color: accentColor }}
-                          >
-                            {statusLabel}
-                          </span>
-                        </div>
-
-                        {/* Animated chevron */}
-                        <div
-                          className={`transition-transform duration-300 flex-shrink-0 ${
-                            isMissionExpanded ? "rotate-180" : ""
+                          className={`flex items-center gap-2.5 pl-3 pr-3 py-2.5 select-none ${
+                            drone?.isTracking && !isCurrentMission
+                              ? "cursor-default"
+                              : "cursor-pointer"
                           }`}
                         >
-                          <ChevronDown className="w-4 h-4 text-muted-foreground/40" />
-                        </div>
-                      </div>
-
-                      {/* ── Expanded Content ── */}
-                      {isMissionExpanded && (
-                        <div className="border-t border-white/[0.04] bg-black/[0.06]">
-                          <div className="px-3 py-2.5 space-y-2.5">
-                            {/* Drone assignment */}
-                            {drone && (
-                              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                                <Navigation className="w-3 h-3" />
-                                <span>Assigned to</span>
-                                <span className="font-semibold text-foreground">
-                                  {drone.name}
-                                </span>
-                              </div>
-                            )}
-
-                            {/* Stats grid */}
-                            <div className="grid grid-cols-3 gap-1.5">
-                              <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
-                                <Waypoints className="w-3 h-3 text-muted-foreground mb-0.5" />
-                                <span className="font-mono text-[11px] font-bold text-foreground">
-                                  {wpCurrent}/{wpTotal}
-                                </span>
-                                <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
-                                  Waypoint
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
-                                <Ruler className="w-3 h-3 text-muted-foreground mb-0.5" />
-                                <span className="font-mono text-[11px] font-bold text-foreground">
-                                  {formatDistance(distance)}
-                                </span>
-                                <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
-                                  Distance
-                                </span>
-                              </div>
-                              <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
-                                <ArrowUp className="w-3 h-3 text-muted-foreground mb-0.5" />
-                                <span className="font-mono text-[11px] font-bold text-foreground">
-                                  {minAlt}–{maxAlt}m
-                                </span>
-                                <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
-                                  Altitude
-                                </span>
-                              </div>
+                          {/* Radio button — select active route */}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (
+                                !drone ||
+                                isCurrentMission ||
+                                drone.isTracking
+                              )
+                                return;
+                              updateDrone(drone.id, {
+                                currentMissionId: mission.id,
+                              });
+                            }}
+                            disabled={!!drone?.isTracking && !isCurrentMission}
+                            className="flex-shrink-0 group/radio disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={
+                              isCurrentMission
+                                ? t("mcp.activeRoute")
+                                : drone?.isTracking
+                                  ? t("mcp.cannotChangeWhileFlying")
+                                  : t("mcp.selectThisRoute")
+                            }
+                          >
+                            <div
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+                                isCurrentMission
+                                  ? "border-emerald-400 bg-emerald-400/10"
+                                  : drone?.isTracking
+                                    ? "border-muted-foreground/20 bg-transparent"
+                                    : "border-muted-foreground/30 hover:border-primary/60 bg-transparent"
+                              }`}
+                            >
+                              {isCurrentMission && (
+                                <div
+                                  className="w-2.5 h-2.5 rounded-full bg-emerald-400"
+                                  style={{ boxShadow: "0 0 6px #34d399" }}
+                                />
+                              )}
                             </div>
+                          </button>
 
-                            {/* Target action */}
-                            {targetAction && (
-                              <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/10 border border-primary/20">
-                                <Target className="w-3 h-3 text-primary" />
-                                <span className="text-[10px] text-primary font-semibold capitalize">
-                                  WP {wpCurrent}: {targetAction}
-                                </span>
+                          {/* Mission info */}
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[13px] font-bold text-foreground truncate">
+                              {mission.name}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              <span
+                                className="px-1.5 py-px rounded text-[9px] font-semibold"
+                                style={{
+                                  backgroundColor: accentColor + "18",
+                                  color: accentColor,
+                                }}
+                              >
+                                {wpTotal} wp{wpTotal !== 1 ? "s" : ""}
+                              </span>
+                              <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
+                                {typeLabel}
+                              </span>
+                              {mission.shapeType &&
+                                mission.shapeType !== "line" && (
+                                  <span className="px-1.5 py-px rounded bg-white/[0.06] text-[9px] font-semibold text-muted-foreground uppercase">
+                                    {shapeLabel}
+                                  </span>
+                                )}
+                            </div>
+                          </div>
+
+                          {/* Status indicator */}
+                          <div className="flex items-center gap-1.5 flex-shrink-0 mr-1">
+                            <div
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isFlying ? "animate-pulse" : ""
+                              }`}
+                              style={{
+                                backgroundColor: accentColor,
+                                boxShadow:
+                                  isFlying || isCompleted || isPaused
+                                    ? `0 0 6px ${accentColor}`
+                                    : "none",
+                              }}
+                            />
+                            <span
+                              className="text-[9px] font-bold uppercase tracking-wider"
+                              style={{ color: accentColor }}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+
+                          {/* Animated chevron */}
+                          <div
+                            className={`transition-transform duration-300 flex-shrink-0 ${
+                              isMissionExpanded ? "rotate-180" : ""
+                            }`}
+                          >
+                            <ChevronDown className="w-4 h-4 text-muted-foreground/40" />
+                          </div>
+                        </div>
+
+                        {/* ── Expanded Content ── */}
+                        {isMissionExpanded && (
+                          <div className="border-t border-white/[0.04] bg-black/[0.06]">
+                            <div className="px-3 py-2.5 space-y-2.5">
+                              {/* Drone assignment */}
+                              {drone && (
+                                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                  <Navigation className="w-3 h-3" />
+                                  <span>{t("mcp.assignedTo")}</span>
+                                  <span className="font-semibold text-foreground">
+                                    {drone.name}
+                                  </span>
+                                </div>
+                              )}
+
+                              {/* Stats grid */}
+                              <div className="grid grid-cols-3 gap-1.5">
+                                <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
+                                  <Waypoints className="w-3 h-3 text-muted-foreground mb-0.5" />
+                                  <span className="font-mono text-[11px] font-bold text-foreground">
+                                    {wpCurrent}/{wpTotal}
+                                  </span>
+                                  <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
+                                    {t("mcp.waypoint")}
+                                  </span>
+                                </div>
+                                <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
+                                  <Ruler className="w-3 h-3 text-muted-foreground mb-0.5" />
+                                  <span className="font-mono text-[11px] font-bold text-foreground">
+                                    {formatDistance(distance)}
+                                  </span>
+                                  <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
+                                    {t("mcp.distance")}
+                                  </span>
+                                </div>
+                                <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
+                                  <ArrowUp className="w-3 h-3 text-muted-foreground mb-0.5" />
+                                  <span className="font-mono text-[11px] font-bold text-foreground">
+                                    {minAlt}–{maxAlt}m
+                                  </span>
+                                  <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
+                                    {t("mcp.altitude")}
+                                  </span>
+                                </div>
                               </div>
-                            )}
 
-                            {/* Fly / Re-fly button — for planned/queued or completed missions with idle drone */}
-                            {(isPlanned || isCompleted) &&
-                              drone &&
-                              !drone.isTracking && (
+                              {/* Target action */}
+                              {targetAction && (
+                                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/10 border border-primary/20">
+                                  <Target className="w-3 h-3 text-primary" />
+                                  <span className="text-[10px] text-primary font-semibold capitalize">
+                                    WP {wpCurrent}: {targetAction}
+                                  </span>
+                                </div>
+                              )}
+
+                              {/* Fly / Re-fly button — for planned/queued or completed missions with idle drone */}
+                              {(isPlanned || isCompleted) &&
+                                drone &&
+                                !drone.isTracking && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (drone.telemetry.batteryPercent < 20) {
+                                        addAlert({
+                                          droneId: drone.id,
+                                          severity: "critical",
+                                          title: t("mcp.lowBattery"),
+                                          message: t("mcp.lowBatteryMsg", {
+                                            name: mission.name,
+                                            percent:
+                                              drone.telemetry.batteryPercent.toFixed(
+                                                1,
+                                              ),
+                                          }),
+                                        });
+                                        return;
+                                      }
+                                      if (
+                                        hasMissionRouteCollision(
+                                          mission.waypoints,
+                                        )
+                                      ) {
+                                        addAlert({
+                                          droneId: drone.id,
+                                          severity: "critical",
+                                          title: t(
+                                            "mcp.routeCollisionDetected",
+                                          ),
+                                          message: t("mcp.routeCollisionMsg", {
+                                            name: mission.name,
+                                          }),
+                                        });
+                                        return;
+                                      }
+                                      if (isCompleted) {
+                                        updateMission(mission.id, {
+                                          status: "planned",
+                                          currentWaypointIndex: 0,
+                                          completedAt: undefined,
+                                        });
+                                      }
+                                      clearAllPathCaches();
+                                      if (mavCmd.isMavLinkEnabled) {
+                                        mavCmd.uploadAndStartMission(
+                                          mission.waypoints,
+                                        );
+                                      }
+                                      startMission(mission.id, drone.id);
+                                    }}
+                                    className={`w-full flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-lg transition-all duration-200 border ${
+                                      isCompleted
+                                        ? "bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-blue-400 hover:from-blue-500/30 hover:to-cyan-500/30 border-blue-500/30 hover:border-blue-500/50 hover:shadow-[0_0_16px_rgba(59,130,246,0.15)]"
+                                        : "bg-gradient-to-r from-emerald-500/20 to-green-500/20 text-emerald-400 hover:from-emerald-500/30 hover:to-green-500/30 border-emerald-500/30 hover:border-emerald-500/50 hover:shadow-[0_0_16px_rgba(52,211,153,0.15)]"
+                                    }`}
+                                  >
+                                    <Rocket className="w-3.5 h-3.5" />
+                                    {isCompleted
+                                      ? t("mcp.reFly")
+                                      : t("mcp.fly")}{" "}
+                                    {selectedDrone?.name || t("mcp.drone")}
+                                  </button>
+                                )}
+
+                              {/* Schedule section — for planned/queued/completed missions with idle drone */}
+                              {(isPlanned || isCompleted) &&
+                                drone &&
+                                !drone.isTracking && (
+                                  <div className="space-y-1.5">
+                                    {mission.scheduledAt ? (
+                                      /* ── Scheduled — show time + countdown + cancel ── */
+                                      <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/25">
+                                        <Clock className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" />
+                                        <div className="flex-1 min-w-0">
+                                          <span className="text-[10px] font-semibold text-violet-300">
+                                            {t("mcp.scheduled")}{" "}
+                                            {formatScheduleTime(
+                                              mission.scheduledAt,
+                                            )}
+                                          </span>
+                                          <span className="text-[10px] text-violet-400/70 ml-1">
+                                            (
+                                            {formatCountdown(
+                                              mission.scheduledAt - now,
+                                            )}
+                                            )
+                                          </span>
+                                        </div>
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            updateMission(mission.id, {
+                                              scheduledAt: undefined,
+                                            });
+                                          }}
+                                          className="p-0.5 rounded hover:bg-violet-500/20 text-violet-400 transition-colors flex-shrink-0"
+                                          title={t("mcp.cancelSchedule")}
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      /* ── Not scheduled — preset buttons + custom input ── */
+                                      <div className="flex items-center gap-1">
+                                        <Clock className="w-3 h-3 text-muted-foreground flex-shrink-0" />
+                                        {SCHEDULE_PRESETS.map((p) => (
+                                          <button
+                                            key={p.label}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              updateMission(mission.id, {
+                                                scheduledAt: Date.now() + p.ms,
+                                              });
+                                            }}
+                                            className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-violet-500/10 text-violet-400 hover:bg-violet-500/20 border border-violet-500/20 hover:border-violet-500/40 transition-all"
+                                          >
+                                            {p.label}
+                                          </button>
+                                        ))}
+                                        <input
+                                          type="datetime-local"
+                                          defaultValue={toLocalInput(
+                                            new Date(),
+                                          )}
+                                          min={toLocalInput(new Date())}
+                                          onClick={(e) => e.stopPropagation()}
+                                          onChange={(e) => {
+                                            e.stopPropagation();
+                                            const ts = new Date(
+                                              e.target.value,
+                                            ).getTime();
+                                            if (!isNaN(ts) && ts > Date.now()) {
+                                              updateMission(mission.id, {
+                                                scheduledAt: ts,
+                                              });
+                                            }
+                                          }}
+                                          className="flex-1 min-w-0 px-1 py-0.5 text-[10px] rounded bg-secondary border border-border text-foreground focus:border-violet-500/50 focus:outline-none"
+                                          title="Custom schedule time"
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                              {/* Action buttons */}
+                              <div className="flex items-center gap-1 pt-0.5">
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    if (drone.telemetry.batteryPercent < 20) {
-                                      addAlert({
-                                        droneId: drone.id,
-                                        severity: "critical",
-                                        title: "Low Battery",
-                                        message: `Cannot start "${mission.name}". Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required for flight.`,
-                                      });
-                                      return;
-                                    }
                                     if (
                                       hasMissionRouteCollision(
                                         mission.waypoints,
                                       )
                                     ) {
                                       addAlert({
-                                        droneId: drone.id,
+                                        droneId: drone?.id,
                                         severity: "critical",
-                                        title: "Route Collision Detected",
-                                        message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
+                                        title: t("mcp.routeCollisionDetected"),
+                                        message: t("mcp.routeCollisionMsg", {
+                                          name: mission.name,
+                                        }),
                                       });
                                       return;
                                     }
-                                    if (isCompleted) {
-                                      updateMission(mission.id, {
-                                        status: "planned",
-                                        currentWaypointIndex: 0,
-                                        completedAt: undefined,
+                                    if (isPaused) {
+                                      if (mavCmd.isMavLinkEnabled) {
+                                        mavCmd.resume();
+                                      }
+                                      resumeMission(mission.id);
+                                    } else if (drone && !drone.isTracking) {
+                                      toggleDroneTracking(drone.id);
+                                    }
+                                  }}
+                                  disabled={
+                                    isCompleted ||
+                                    (!isPaused && drone?.isTracking)
+                                  }
+                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
+                                  title={t("mcp.play")}
+                                >
+                                  <Play className="w-3 h-3 fill-current" />
+                                  {t("mcp.play")}
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (mavCmd.isMavLinkEnabled) {
+                                      mavCmd.pause();
+                                    }
+                                    pauseMission(mission.id);
+                                  }}
+                                  disabled={isCompleted || isPaused}
+                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
+                                  title={t("mcp.pause")}
+                                >
+                                  <Pause className="w-3 h-3" />
+                                  {t("mcp.pause")}
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (drone) {
+                                      if (mavCmd.isMavLinkEnabled) {
+                                        mavCmd.abort();
+                                      }
+                                      clearAllPathCaches();
+                                      updateDrone(drone.id, {
+                                        isTracking: false,
+                                        status: "idle" as DroneStatus,
+                                      });
+                                    }
+                                  }}
+                                  disabled={isCompleted}
+                                  className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 hover:border-rose-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
+                                  title={t("mcp.stop")}
+                                >
+                                  <Square className="w-3 h-3 fill-current" />
+                                  {t("mcp.stop")}
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (
+                                      drone &&
+                                      drone.currentMissionId === mission.id
+                                    ) {
+                                      updateDrone(drone.id, {
+                                        isTracking: false,
+                                        status: "idle" as DroneStatus,
+                                        currentMissionId: undefined,
                                       });
                                     }
                                     clearAllPathCaches();
-                                    if (mavCmd.isMavLinkEnabled) {
-                                      mavCmd.uploadAndStartMission(
-                                        mission.waypoints,
-                                      );
-                                    }
-                                    startMission(mission.id, drone.id);
+                                    removeMission(mission.id);
                                   }}
-                                  className={`w-full flex items-center justify-center gap-2 py-2 text-xs font-bold rounded-lg transition-all duration-200 border ${
-                                    isCompleted
-                                      ? "bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-blue-400 hover:from-blue-500/30 hover:to-cyan-500/30 border-blue-500/30 hover:border-blue-500/50 hover:shadow-[0_0_16px_rgba(59,130,246,0.15)]"
-                                      : "bg-gradient-to-r from-emerald-500/20 to-green-500/20 text-emerald-400 hover:from-emerald-500/30 hover:to-green-500/30 border-emerald-500/30 hover:border-emerald-500/50 hover:shadow-[0_0_16px_rgba(52,211,153,0.15)]"
-                                  }`}
+                                  className="flex items-center justify-center p-1.5 rounded-lg transition-all text-muted-foreground/50 hover:bg-destructive/15 hover:text-destructive border border-transparent hover:border-destructive/25"
+                                  title={t("mcp.removeMission")}
                                 >
-                                  <Rocket className="w-3.5 h-3.5" />
-                                  {isCompleted ? "Re-fly" : "Fly"}{" "}
-                                  {selectedDrone?.name || "Drone"}
+                                  <Trash2 className="w-3 h-3" />
                                 </button>
-                              )}
+                              </div>
 
-                            {/* Schedule section — for planned/queued/completed missions with idle drone */}
-                            {(isPlanned || isCompleted) &&
-                              drone &&
-                              !drone.isTracking && (
-                                <div className="space-y-1.5">
-                                  {mission.scheduledAt ? (
-                                    /* ── Scheduled — show time + countdown + cancel ── */
-                                    <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-violet-500/10 border border-violet-500/25">
-                                      <Clock className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" />
-                                      <div className="flex-1 min-w-0">
-                                        <span className="text-[10px] font-semibold text-violet-300">
-                                          Scheduled:{" "}
-                                          {formatScheduleTime(
-                                            mission.scheduledAt,
-                                          )}
-                                        </span>
-                                        <span className="text-[10px] text-violet-400/70 ml-1">
-                                          (
-                                          {formatCountdown(
-                                            mission.scheduledAt - now,
-                                          )}
-                                          )
-                                        </span>
-                                      </div>
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          updateMission(mission.id, {
-                                            scheduledAt: undefined,
-                                          });
-                                        }}
-                                        className="p-0.5 rounded hover:bg-violet-500/20 text-violet-400 transition-colors flex-shrink-0"
-                                        title="Cancel schedule"
-                                      >
-                                        <X className="w-3 h-3" />
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    /* ── Not scheduled — preset buttons + custom input ── */
-                                    <div className="flex items-center gap-1">
-                                      <Clock className="w-3 h-3 text-muted-foreground flex-shrink-0" />
-                                      {SCHEDULE_PRESETS.map((p) => (
-                                        <button
-                                          key={p.label}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            updateMission(mission.id, {
-                                              scheduledAt: Date.now() + p.ms,
-                                            });
-                                          }}
-                                          className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-violet-500/10 text-violet-400 hover:bg-violet-500/20 border border-violet-500/20 hover:border-violet-500/40 transition-all"
-                                        >
-                                          {p.label}
-                                        </button>
-                                      ))}
-                                      <input
-                                        type="datetime-local"
-                                        defaultValue={toLocalInput(new Date())}
-                                        min={toLocalInput(new Date())}
-                                        onClick={(e) => e.stopPropagation()}
-                                        onChange={(e) => {
-                                          e.stopPropagation();
-                                          const ts = new Date(
-                                            e.target.value,
-                                          ).getTime();
-                                          if (!isNaN(ts) && ts > Date.now()) {
-                                            updateMission(mission.id, {
-                                              scheduledAt: ts,
-                                            });
-                                          }
-                                        }}
-                                        className="flex-1 min-w-0 px-1 py-0.5 text-[10px] rounded bg-secondary border border-border text-foreground focus:border-violet-500/50 focus:outline-none"
-                                        title="Custom schedule time"
-                                      />
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-
-                            {/* Action buttons */}
-                            <div className="flex items-center gap-1 pt-0.5">
+                              {/* Zoom to route link */}
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (
-                                    hasMissionRouteCollision(mission.waypoints)
-                                  ) {
-                                    addAlert({
-                                      droneId: drone?.id,
-                                      severity: "critical",
-                                      title: "Route Collision Detected",
-                                      message: `Cannot start "${mission.name}". The route has terrain or building collisions. Adjust waypoint altitudes in the Missions page to resolve.`,
-                                    });
-                                    return;
-                                  }
-                                  if (isPaused) {
-                                    if (mavCmd.isMavLinkEnabled) {
-                                      mavCmd.resume();
-                                    }
-                                    resumeMission(mission.id);
-                                  } else if (drone && !drone.isTracking) {
-                                    toggleDroneTracking(drone.id);
-                                  }
+                                  handleMissionClick(mission.id);
                                 }}
-                                disabled={
-                                  isCompleted ||
-                                  (!isPaused && drone?.isTracking)
-                                }
-                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
-                                title="Play"
+                                className="w-full flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-primary/70 hover:text-primary rounded-lg hover:bg-primary/5 transition-all"
                               >
-                                <Play className="w-3 h-3 fill-current" />
-                                Play
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (mavCmd.isMavLinkEnabled) {
-                                    mavCmd.pause();
-                                  }
-                                  pauseMission(mission.id);
-                                }}
-                                disabled={isCompleted || isPaused}
-                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
-                                title="Pause"
-                              >
-                                <Pause className="w-3 h-3" />
-                                Pause
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (drone) {
-                                    if (mavCmd.isMavLinkEnabled) {
-                                      mavCmd.abort();
-                                    }
-                                    clearAllPathCaches();
-                                    updateDrone(drone.id, {
-                                      isTracking: false,
-                                      status: "idle" as DroneStatus,
-                                    });
-                                  }
-                                }}
-                                disabled={isCompleted}
-                                className="flex-1 flex items-center justify-center gap-1 py-1.5 text-[10px] font-bold rounded-lg transition-all bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 hover:border-rose-500/40 disabled:opacity-20 disabled:cursor-not-allowed"
-                                title="Stop"
-                              >
-                                <Square className="w-3 h-3 fill-current" />
-                                Stop
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (
-                                    drone &&
-                                    drone.currentMissionId === mission.id
-                                  ) {
-                                    updateDrone(drone.id, {
-                                      isTracking: false,
-                                      status: "idle" as DroneStatus,
-                                      currentMissionId: undefined,
-                                    });
-                                  }
-                                  clearAllPathCaches();
-                                  removeMission(mission.id);
-                                }}
-                                className="flex items-center justify-center p-1.5 rounded-lg transition-all text-muted-foreground/50 hover:bg-destructive/15 hover:text-destructive border border-transparent hover:border-destructive/25"
-                                title="Remove mission"
-                              >
-                                <Trash2 className="w-3 h-3" />
+                                <Navigation className="w-3 h-3" />
+                                {t("mcp.zoomToRoute")}
                               </button>
                             </div>
-
-                            {/* Zoom to route link */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMissionClick(mission.id);
-                              }}
-                              className="w-full flex items-center justify-center gap-1 py-1.5 text-[10px] font-semibold text-primary/70 hover:text-primary rounded-lg hover:bg-primary/5 transition-all"
-                            >
-                              <Navigation className="w-3 h-3" />
-                              Zoom to Route
-                            </button>
                           </div>
-                        </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {showAddRoute &&
+              selectedDroneId &&
+              typeof document !== "undefined" &&
+              createPortal(
+                <div
+                  id="mission-assign-panel"
+                  role="dialog"
+                  aria-label="Assign mission panel"
+                  className="fixed z-[70]"
+                  style={{
+                    left: assignPanelPosition.left,
+                    top: assignPanelPosition.top,
+                    width: 340,
+                    maxWidth: "calc(100vw - 16px)",
+                  }}
+                >
+                  <div
+                    className="overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+                    style={{ maxHeight: "calc(100vh - 16px)" }}
+                  >
+                    <div className="flex items-start justify-between gap-3 border-b border-border px-3 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-primary/80">
+                          {t("mcp.assignMission")}
+                        </p>
+                        <p className="mt-1 truncate text-xs font-semibold text-foreground">
+                          {selectedDrone?.name || t("mcp.selectedDrone")}
+                        </p>
+                      </div>
+                      <button
+                        onClick={closeAssignPanel}
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-secondary/60 text-muted-foreground transition-colors hover:text-foreground"
+                        aria-label={t("mcp.closeAssignPanel")}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-3 p-3">
+                      <div className="flex gap-1 rounded-lg bg-secondary/50 p-1">
+                        <button
+                          onClick={() => setAddMode("station")}
+                          aria-pressed={addMode === "station"}
+                          className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded-md transition-all ${
+                            addMode === "station"
+                              ? "bg-primary text-primary-foreground shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Building2 className="h-3 w-3" />
+                          {t("mcp.station")}
+                        </button>
+                        <button
+                          onClick={() => setAddMode("route")}
+                          aria-pressed={addMode === "route"}
+                          className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded-md transition-all ${
+                            addMode === "route"
+                              ? "bg-primary text-primary-foreground shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Route className="h-3 w-3" />
+                          {t("mcp.route")}
+                        </button>
+                      </div>
+
+                      {addMode === "station" ? (
+                        <>
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                              ref={stationSearchRef}
+                              value={stationSearch}
+                              onChange={(e) => setStationSearch(e.target.value)}
+                              placeholder={t("mcp.searchStations")}
+                              aria-label="Search stations"
+                              className="w-full rounded-lg border border-border bg-secondary py-2 pl-8 pr-3 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <select
+                              value={startId}
+                              onChange={(e) =>
+                                setStartId(
+                                  e.target.value ? Number(e.target.value) : "",
+                                )
+                              }
+                              aria-label="Start station"
+                              className="flex-1 min-w-0 rounded-lg border border-border bg-secondary px-2 py-2 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
+                            >
+                              <option value="">{t("mcp.startStation")}</option>
+                              {filteredStations.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </select>
+                            <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+                            <select
+                              value={endId}
+                              onChange={(e) =>
+                                setEndId(
+                                  e.target.value ? Number(e.target.value) : "",
+                                )
+                              }
+                              aria-label="End station"
+                              className="flex-1 min-w-0 rounded-lg border border-border bg-secondary px-2 py-2 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
+                            >
+                              <option value="">{t("mcp.endStation")}</option>
+                              {filteredStations.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <p className="text-[10px] text-muted-foreground">
+                            {filteredStations.length !== 1
+                              ? t("mcp.stationsShownPlural", {
+                                  count: filteredStations.length,
+                                })
+                              : t("mcp.stationsShown", {
+                                  count: filteredStations.length,
+                                })}
+                          </p>
+
+                          <button
+                            disabled={!canAssignStation}
+                            onClick={handleAssignStation}
+                            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 py-2 text-xs font-bold text-emerald-400 transition-all duration-200 hover:bg-emerald-500/35 hover:shadow-lg hover:shadow-emerald-500/10 disabled:cursor-not-allowed disabled:opacity-30"
+                          >
+                            <Navigation className="h-3.5 w-3.5" />
+                            {t("mcp.assignTo", {
+                              name: selectedDrone?.name || t("mcp.drone"),
+                            })}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                              ref={routeSearchRef}
+                              value={routeSearch}
+                              onChange={(e) => setRouteSearch(e.target.value)}
+                              placeholder={t("mcp.searchRoutes")}
+                              aria-label="Search routes"
+                              className="w-full rounded-lg border border-border bg-secondary py-2 pl-8 pr-3 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                            {filteredRoutes.length === 0 ? (
+                              <div className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
+                                {t("mcp.noRoutesFound")}
+                              </div>
+                            ) : (
+                              filteredRoutes.map((route) => {
+                                const isSelected = selectedRouteId === route.id;
+                                const hasCollision = route.hasCollision;
+
+                                return (
+                                  <button
+                                    key={route.id}
+                                    onClick={() => setSelectedRouteId(route.id)}
+                                    className={`w-full rounded-lg border px-3 py-2 text-left transition-all ${
+                                      isSelected
+                                        ? "border-primary bg-primary/10 shadow-sm"
+                                        : "border-border bg-secondary/35 hover:border-primary/40 hover:bg-secondary/60"
+                                    }`}
+                                  >
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="min-w-0">
+                                        <p className="truncate text-xs font-semibold text-foreground">
+                                          {route.name}
+                                        </p>
+                                        <p className="mt-1 text-[10px] text-muted-foreground">
+                                          {route.waypoints.length}{" "}
+                                          {t("mcp.pts")}
+                                        </p>
+                                      </div>
+                                      <span
+                                        className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${
+                                          hasCollision
+                                            ? "bg-rose-500/15 text-rose-400"
+                                            : "bg-emerald-500/15 text-emerald-400"
+                                        }`}
+                                      >
+                                        {hasCollision
+                                          ? t("mcp.collisionLabel")
+                                          : t("mcp.safe")}
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          {selectedRouteId && (
+                            <div className="rounded-lg border border-border bg-secondary/35 px-3 py-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                {t("mcp.selectedRoute")}
+                              </p>
+                              <p className="mt-1 text-xs font-semibold text-foreground">
+                                {flightRoutes.find(
+                                  (route) => route.id === selectedRouteId,
+                                )?.name || t("mcp.unknownRoute")}
+                              </p>
+                            </div>
+                          )}
+
+                          {selectedRouteCollision && (
+                            <div className="flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1.5">
+                              <AlertTriangle className="h-3 w-3 shrink-0 text-rose-400" />
+                              <span className="text-[10px] font-medium leading-tight text-rose-400">
+                                {t("mcp.routeCollisionWarning")}
+                              </span>
+                            </div>
+                          )}
+
+                          <button
+                            disabled={
+                              !selectedRouteId || selectedRouteCollision
+                            }
+                            onClick={handleAssignRoute}
+                            className={`w-full flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30 ${
+                              selectedRouteCollision
+                                ? "border border-rose-500/40 bg-rose-500/20 text-rose-400"
+                                : "border border-emerald-500/40 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/35 hover:shadow-lg hover:shadow-emerald-500/10"
+                            }`}
+                          >
+                            {selectedRouteCollision ? (
+                              <>
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                {t("mcp.collisionCannotAssign")}
+                              </>
+                            ) : (
+                              <>
+                                <Navigation className="h-3.5 w-3.5" />
+                                {t("mcp.assignTo", {
+                                  name: selectedDrone?.name || t("mcp.drone"),
+                                })}
+                              </>
+                            )}
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
-                );
-              })
-            )}
-          </div>
+                </div>,
+                document.body,
+              )}
 
-          {showAddRoute &&
-            selectedDroneId &&
-            typeof document !== "undefined" &&
-            createPortal(
-              <div
-                id="mission-assign-panel"
-                role="dialog"
-                aria-label="Assign mission panel"
-                className="fixed z-[70]"
-                style={{
-                  left: assignPanelPosition.left,
-                  top: assignPanelPosition.top,
-                  width: 340,
-                  maxWidth: "calc(100vw - 16px)",
-                }}
-              >
-                <div
-                  className="overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
-                  style={{ maxHeight: "calc(100vh - 16px)" }}
-                >
-                  <div className="flex items-start justify-between gap-3 border-b border-border px-3 py-3">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-primary/80">
-                        Assign Mission
-                      </p>
-                      <p className="mt-1 truncate text-xs font-semibold text-foreground">
-                        {selectedDrone?.name || "Selected Drone"}
-                      </p>
-                    </div>
-                    <button
-                      onClick={closeAssignPanel}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-secondary/60 text-muted-foreground transition-colors hover:text-foreground"
-                      aria-label="Close assign mission panel"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-3 p-3">
-                    <div className="flex gap-1 rounded-lg bg-secondary/50 p-1">
-                      <button
-                        onClick={() => setAddMode("station")}
-                        aria-pressed={addMode === "station"}
-                        className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded-md transition-all ${
-                          addMode === "station"
-                            ? "bg-primary text-primary-foreground shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        <Building2 className="h-3 w-3" />
-                        Station
-                      </button>
-                      <button
-                        onClick={() => setAddMode("route")}
-                        aria-pressed={addMode === "route"}
-                        className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider rounded-md transition-all ${
-                          addMode === "route"
-                            ? "bg-primary text-primary-foreground shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        <Route className="h-3 w-3" />
-                        Route
-                      </button>
-                    </div>
-
-                    {addMode === "station" ? (
-                      <>
-                        <div className="relative">
-                          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                          <input
-                            ref={stationSearchRef}
-                            value={stationSearch}
-                            onChange={(e) => setStationSearch(e.target.value)}
-                            placeholder="Search stations..."
-                            aria-label="Search stations"
-                            className="w-full rounded-lg border border-border bg-secondary py-2 pl-8 pr-3 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <select
-                            value={startId}
-                            onChange={(e) =>
-                              setStartId(
-                                e.target.value ? Number(e.target.value) : "",
-                              )
-                            }
-                            aria-label="Start station"
-                            className="flex-1 min-w-0 rounded-lg border border-border bg-secondary px-2 py-2 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
-                          >
-                            <option value="">Start Station</option>
-                            {filteredStations.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                          </select>
-                          <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-                          <select
-                            value={endId}
-                            onChange={(e) =>
-                              setEndId(
-                                e.target.value ? Number(e.target.value) : "",
-                              )
-                            }
-                            aria-label="End station"
-                            className="flex-1 min-w-0 rounded-lg border border-border bg-secondary px-2 py-2 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
-                          >
-                            <option value="">End Station</option>
-                            {filteredStations.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <p className="text-[10px] text-muted-foreground">
-                          {filteredStations.length} station
-                          {filteredStations.length !== 1 ? "s" : ""} shown
-                        </p>
-
-                        <button
-                          disabled={!canAssignStation}
-                          onClick={handleAssignStation}
-                          className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 py-2 text-xs font-bold text-emerald-400 transition-all duration-200 hover:bg-emerald-500/35 hover:shadow-lg hover:shadow-emerald-500/10 disabled:cursor-not-allowed disabled:opacity-30"
-                        >
-                          <Navigation className="h-3.5 w-3.5" />
-                          Assign to {selectedDrone?.name || "Drone"}
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <div className="relative">
-                          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                          <input
-                            ref={routeSearchRef}
-                            value={routeSearch}
-                            onChange={(e) => setRouteSearch(e.target.value)}
-                            placeholder="Search routes..."
-                            aria-label="Search routes"
-                            className="w-full rounded-lg border border-border bg-secondary py-2 pl-8 pr-3 text-xs text-foreground transition-all focus:border-primary/50 focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                          {filteredRoutes.length === 0 ? (
-                            <div className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-                              No routes found
-                            </div>
-                          ) : (
-                            filteredRoutes.map((route) => {
-                              const isSelected = selectedRouteId === route.id;
-                              const hasCollision = route.hasCollision;
-
-                              return (
-                                <button
-                                  key={route.id}
-                                  onClick={() => setSelectedRouteId(route.id)}
-                                  className={`w-full rounded-lg border px-3 py-2 text-left transition-all ${
-                                    isSelected
-                                      ? "border-primary bg-primary/10 shadow-sm"
-                                      : "border-border bg-secondary/35 hover:border-primary/40 hover:bg-secondary/60"
-                                  }`}
-                                >
-                                  <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                      <p className="truncate text-xs font-semibold text-foreground">
-                                        {route.name}
-                                      </p>
-                                      <p className="mt-1 text-[10px] text-muted-foreground">
-                                        {route.waypoints.length} pts
-                                      </p>
-                                    </div>
-                                    <span
-                                      className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${
-                                        hasCollision
-                                          ? "bg-rose-500/15 text-rose-400"
-                                          : "bg-emerald-500/15 text-emerald-400"
-                                      }`}
-                                    >
-                                      {hasCollision ? "Collision" : "Safe"}
-                                    </span>
-                                  </div>
-                                </button>
-                              );
-                            })
-                          )}
-                        </div>
-
-                        {selectedRouteId && (
-                          <div className="rounded-lg border border-border bg-secondary/35 px-3 py-2">
-                            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                              Selected Route
-                            </p>
-                            <p className="mt-1 text-xs font-semibold text-foreground">
-                              {flightRoutes.find((route) => route.id === selectedRouteId)
-                                ?.name || "Unknown Route"}
-                            </p>
-                          </div>
-                        )}
-
-                        {selectedRouteCollision && (
-                          <div className="flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1.5">
-                            <AlertTriangle className="h-3 w-3 shrink-0 text-rose-400" />
-                            <span className="text-[10px] font-medium leading-tight text-rose-400">
-                              Route has terrain/building collision. Adjust
-                              altitudes in Missions page.
-                            </span>
-                          </div>
-                        )}
-
-                        <button
-                          disabled={!selectedRouteId || selectedRouteCollision}
-                          onClick={handleAssignRoute}
-                          className={`w-full flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30 ${
-                            selectedRouteCollision
-                              ? "border border-rose-500/40 bg-rose-500/20 text-rose-400"
-                              : "border border-emerald-500/40 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/35 hover:shadow-lg hover:shadow-emerald-500/10"
-                          }`}
-                        >
-                          {selectedRouteCollision ? (
-                            <>
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              Collision - Cannot Assign
-                            </>
-                          ) : (
-                            <>
-                              <Navigation className="h-3.5 w-3.5" />
-                              Assign to {selectedDrone?.name || "Drone"}
-                            </>
-                          )}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>,
-              document.body,
-            )}
-
-          {/* Footer Stats */}
-          <div className="px-3 py-2 border-t border-border bg-secondary/30">
-            {selectedDrone ? (
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <div className="flex items-center gap-1.5">
-                  <div
-                    className={`w-2 h-2 rounded-full ${
-                      selectedDrone.isTracking
-                        ? "bg-green-400 animate-pulse"
-                        : "bg-gray-400"
-                    }`}
-                  />
-                  <span className="text-foreground font-semibold truncate">
-                    {selectedDrone.name}
-                  </span>
-                  <span className="capitalize">{selectedDrone.status}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full bg-primary" />
-                  <span>
-                    Done:{" "}
-                    <span className="text-foreground font-semibold">
-                      {completedCount}
+            {/* Footer Stats */}
+            <div className="px-3 py-2 border-t border-border bg-secondary/30">
+              {selectedDrone ? (
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    <div
+                      className={`w-2 h-2 rounded-full ${
+                        selectedDrone.isTracking
+                          ? "bg-green-400 animate-pulse"
+                          : "bg-gray-400"
+                      }`}
+                    />
+                    <span className="text-foreground font-semibold truncate">
+                      {selectedDrone.name}
                     </span>
-                  </span>
+                    <span className="capitalize">{selectedDrone.status}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2 h-2 rounded-full bg-primary" />
+                    <span>
+                      Done:{" "}
+                      <span className="text-foreground font-semibold">
+                        {completedCount}
+                      </span>
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="text-xs text-muted-foreground text-center">
-                Select a drone to view details
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+              ) : (
+                <div className="text-xs text-muted-foreground text-center">
+                  Select a drone to view details
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
 
-    {/* Toast notification */}
-    {toastMsg &&
-      typeof document !== "undefined" &&
-      createPortal(
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] max-w-md w-full pointer-events-auto animate-in slide-in-from-top-2 fade-in duration-300">
-          <div className="bg-red-950/95 backdrop-blur-md border border-red-500/40 rounded-lg px-4 py-3 shadow-lg shadow-red-500/10 flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-red-200 flex-1">{toastMsg}</p>
-            <button
-              onClick={() => { setToastMsg(null); if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }}
-              className="text-red-400/60 hover:text-red-300 transition-colors flex-shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>,
-        document.body,
-      )}
+      {/* Toast notification */}
+      {toastMsg &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] max-w-md w-full pointer-events-auto animate-in slide-in-from-top-2 fade-in duration-300">
+            <div className="bg-red-950/95 backdrop-blur-md border border-red-500/40 rounded-lg px-4 py-3 shadow-lg shadow-red-500/10 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-red-200 flex-1">{toastMsg}</p>
+              <button
+                onClick={() => {
+                  setToastMsg(null);
+                  if (toastTimerRef.current)
+                    clearTimeout(toastTimerRef.current);
+                }}
+                className="text-red-400/60 hover:text-red-300 transition-colors flex-shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

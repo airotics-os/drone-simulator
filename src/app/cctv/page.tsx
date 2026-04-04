@@ -15,6 +15,7 @@ import { useDroneStore, useCctvDrones } from "@/context/droneStore";
 import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
 import { Video, Trash2, MonitorOff } from "lucide-react";
 import Link from "next/link";
+import { useTranslation } from "@/context/LocaleContext";
 
 const COLS = 3;
 
@@ -31,6 +32,7 @@ function buildInitialLayout(ids: string[]): LayoutItem[] {
 }
 
 function CCTVContent() {
+  const { t } = useTranslation();
   useTelemetrySimulation();
   useMavLinkTelemetry();
   useScheduledMissions();
@@ -107,16 +109,18 @@ function CCTVContent() {
           <div className="flex items-center gap-2">
             <Video className="w-5 h-5 text-primary" />
             <h1 className="text-sm font-bold tracking-widest uppercase font-mono text-foreground">
-              Drone Flight <span className="text-primary">Monitor</span>
+              {t("cctv.droneFlightMonitor")}
             </h1>
           </div>
           <div className="h-5 w-px bg-border" />
           <span className="text-xs text-muted-foreground font-mono">
-            {count} {count === 1 ? "FEED" : "FEEDS"} ACTIVE
+            {count === 1
+              ? t("cctv.feedActive", { count })
+              : t("cctv.feedsActive", { count })}
           </span>
           {count >= 16 && (
             <span className="text-[10px] text-yellow-500 font-mono">
-              MAX REACHED
+              {t("cctv.maxReached")}
             </span>
           )}
         </div>
@@ -126,7 +130,7 @@ function CCTVContent() {
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/30 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Clear All
+            {t("cctv.clearAll")}
           </button>
         )}
       </div>
@@ -137,18 +141,17 @@ function CCTVContent() {
           <div className="text-center">
             <MonitorOff className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
             <h2 className="text-lg font-bold text-foreground mb-2">
-              No Feeds Selected
+              {t("cctv.noFeedsSelected")}
             </h2>
             <p className="text-sm text-muted-foreground mb-4 max-w-sm">
-              Select drones from the Fleet sidebar in Flight Control to add them
-              to the CCTV monitor.
+              {t("cctv.selectDronesForCctv")}
             </p>
             <Link
               href="/main"
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded bg-primary/10 text-primary hover:bg-primary/20 border border-primary/30 transition-colors"
             >
               <Video className="w-4 h-4" />
-              Go to Flight Control
+              {t("cctv.goToFlightControl")}
             </Link>
           </div>
         </div>

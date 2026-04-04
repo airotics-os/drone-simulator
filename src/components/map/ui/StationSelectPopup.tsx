@@ -14,6 +14,7 @@ import {
   Play,
   X,
 } from "lucide-react";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface StationSelectPopupProps {
   droneId: string;
@@ -34,6 +35,7 @@ function findStationByCoord(
 }
 
 export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
+  const { t } = useTranslation();
   const stations = useMapStore((state) => state.station);
   const droneRoutes = useDroneStore((state) => state.droneRoutes);
   const setDroneRoute = useDroneStore((state) => state.setDroneRoute);
@@ -287,7 +289,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
           }`}
         >
           <Building2 className="w-2.5 h-2.5" />
-          Station
+          {t("stationPopup.station")}
         </button>
         <button
           onClick={() => setMode("route")}
@@ -298,7 +300,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
           }`}
         >
           <Route className="w-2.5 h-2.5" />
-          Flight Route
+          {t("stationPopup.flightRoute")}
         </button>
       </div>
 
@@ -312,7 +314,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
               }
               className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
             >
-              <option value="">Start Station</option>
+              <option value="">{t("stationPopup.startStation")}</option>
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -327,7 +329,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
               }
               className="flex-1 min-w-0 px-1.5 py-1 text-[10px] rounded-md bg-secondary border border-border text-foreground transition-all focus:border-primary/50 focus:outline-none"
             >
-              <option value="">End Station</option>
+              <option value="">{t("stationPopup.endStation")}</option>
               {stations.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -342,7 +344,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
               className="flex-1 flex items-center justify-center gap-0.5 py-1 text-[10px] font-semibold rounded-md bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/30 border border-emerald-500/30 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
             >
               <Play className="w-2.5 h-2.5 fill-current" />
-              Assign
+              {t("stationPopup.assign")}
             </button>
             {existing && (
               <button
@@ -350,7 +352,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
                 className="flex items-center justify-center gap-0.5 px-3 py-1 text-[10px] font-semibold rounded-md bg-rose-500/15 text-rose-400 hover:bg-rose-500/30 border border-rose-500/30 transition-all"
               >
                 <X className="w-2.5 h-2.5" />
-                Clear
+                {t("stationPopup.clear")}
               </button>
             )}
           </div>
@@ -366,7 +368,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
                 : "border-border focus:border-primary/50"
             }`}
           >
-            <option value="">Select a flight route...</option>
+            <option value="">{t("stationPopup.selectRoute")}</option>
             {flightRoutes.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.hasCollision ? "\u26A0 " : ""}
@@ -378,8 +380,7 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
             <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-rose-500/10 border border-rose-500/30">
               <AlertTriangle className="w-3 h-3 text-rose-400 flex-shrink-0" />
               <span className="text-[10px] text-rose-400 font-medium leading-tight">
-                Route has terrain/building collision. Adjust altitudes in
-                Missions page.
+                {t("stationPopup.routeCollision")}
               </span>
             </div>
           )}
@@ -395,12 +396,12 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
             {selectedRouteCollision ? (
               <>
                 <AlertTriangle className="w-2.5 h-2.5" />
-                Collision — Cannot Assign
+                {t("stationPopup.collisionCannotAssign")}
               </>
             ) : (
               <>
                 <Play className="w-2.5 h-2.5 fill-current" />
-                Assign Route
+                {t("stationPopup.assignRoute")}
               </>
             )}
           </button>

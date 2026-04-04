@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore } from "@/context/droneStore";
 import type { Waypoint } from "@/context/droneStore";
+import { useTranslation } from "@/context/LocaleContext";
 
 const ACTIVE_STATUSES = new Set([
   "flying",
@@ -73,7 +74,9 @@ function updateRouteOnMap(
         : [],
   };
 
-  const src = map.getSource("fpv-route") as maplibregl.GeoJSONSource | undefined;
+  const src = map.getSource("fpv-route") as
+    | maplibregl.GeoJSONSource
+    | undefined;
   if (src) {
     src.setData(geojson);
   } else {
@@ -116,8 +119,15 @@ function updateRouteOnMap(
     const isFirst = i === 0;
     const isLast = i === waypoints.length - 1;
     const size = isFirst || isLast ? 8 : 5;
-    const color = isFirst ? "#3b82f6" : isLast ? "#ef4444" : "rgba(34,197,94,0.7)";
-    const border = isFirst || isLast ? "1.5px solid rgba(255,255,255,0.6)" : "1px solid rgba(255,255,255,0.3)";
+    const color = isFirst
+      ? "#3b82f6"
+      : isLast
+        ? "#ef4444"
+        : "rgba(34,197,94,0.7)";
+    const border =
+      isFirst || isLast
+        ? "1.5px solid rgba(255,255,255,0.6)"
+        : "1px solid rgba(255,255,255,0.3)";
 
     el.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${color};border:${border};pointer-events:none;`;
 
@@ -129,6 +139,7 @@ function updateRouteOnMap(
 }
 
 export function DroneFPVMinimap() {
+  const { t } = useTranslation();
   const selectedDroneId = useDroneStore((s) => s.selectedDroneId);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isClosed, setIsClosed] = useState(false);
@@ -249,7 +260,10 @@ export function DroneFPVMinimap() {
     const trailEl = document.createElement("div");
     trailEl.style.cssText =
       "width:6px;height:6px;border-radius:50%;background:rgba(34,197,94,0.4);pointer-events:none;";
-    const trailMarker = new maplibregl.Marker({ element: trailEl, anchor: "center" })
+    const trailMarker = new maplibregl.Marker({
+      element: trailEl,
+      anchor: "center",
+    })
       .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
       .addTo(map);
     trailMarkerRef.current = trailMarker;
@@ -412,7 +426,7 @@ export function DroneFPVMinimap() {
       <button
         onClick={() => setIsClosed(false)}
         className="absolute bottom-20 left-2 z-10 p-2 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl hover:bg-accent transition-colors"
-        title="Open FPV View"
+        title={t("fpv.openFpv")}
       >
         <Video className="w-4 h-4 text-muted-foreground" />
       </button>
@@ -446,7 +460,9 @@ export function DroneFPVMinimap() {
       <div className="flex items-center justify-between px-2 py-1.5 bg-secondary/50 border-b border-border">
         <div className="flex items-center gap-1.5">
           <Video className="w-3.5 h-3.5 text-green-500" />
-          <span className="text-[10px] font-semibold text-foreground">FPV</span>
+          <span className="text-[10px] font-semibold text-foreground">
+            {t("fpv.fpv")}
+          </span>
           <span className="text-[9px] text-muted-foreground truncate max-w-[120px]">
             {droneName}
           </span>
@@ -455,7 +471,7 @@ export function DroneFPVMinimap() {
           <button
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title={isExpanded ? "Shrink" : "Expand"}
+            title={isExpanded ? t("miniMap.shrink") : t("miniMap.expand")}
           >
             {isExpanded ? (
               <Minimize2 className="w-3 h-3 text-muted-foreground" />
@@ -466,7 +482,7 @@ export function DroneFPVMinimap() {
           <button
             onClick={() => setIsClosed(true)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title="Close FPV"
+            title={t("fpv.closeFpv")}
           >
             <X className="w-3 h-3 text-muted-foreground" />
           </button>
@@ -575,7 +591,7 @@ export function DroneFPVMinimap() {
           }}
         >
           <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-            ALT
+            {t("cctvFeed.alt")}
           </span>
           <span ref={altitudeRef}>--m</span>
           <span ref={vSpeedRef} style={{ fontSize: "8px", marginLeft: "2px" }}>
@@ -596,7 +612,7 @@ export function DroneFPVMinimap() {
           }}
         >
           <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-            GS
+            {t("cctvFeed.gs")}
           </span>
           <span ref={speedRef}>-- m/s</span>
         </div>
@@ -670,13 +686,13 @@ export function DroneFPVMinimap() {
             <span
               style={{ color: "#f87171", fontWeight: 700, fontSize: "8px" }}
             >
-              LIVE
+              {t("cctvFeed.live")}
             </span>
           </div>
           {/* GPS */}
           <div style={{ ...hudPillStyle, ...hudTextStyle }}>
             <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-              GPS
+              {t("cctvFeed.gps")}
             </span>
             <span ref={gpsRef}>-- SAT</span>
           </div>
@@ -704,7 +720,7 @@ export function DroneFPVMinimap() {
           }}
         >
           <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-            BAT
+            {t("cctvFeed.bat")}
           </span>
           <span ref={batteryRef} style={{ fontWeight: 700 }}>
             --%

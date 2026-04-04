@@ -2,12 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface SplashScreenProps {
   onComplete: () => void;
 }
 
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const logoRef = useRef<HTMLDivElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
@@ -143,7 +145,7 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
           className="mt-6 text-cyan-500 font-mono text-xs tracking-[0.3em] uppercase"
           style={{ opacity: 0 }}
         >
-          DRONE DELIVERY SYSTEM
+          {t("splash.title")}
         </p>
       </div>
     </div>

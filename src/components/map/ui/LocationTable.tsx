@@ -2,6 +2,7 @@
 import { useMapStore } from "@/context/mapStore";
 import { useUIContext } from "@/context/UIContext";
 import { useSelectionStore } from "@/context/mapStore";
+import { useTranslation } from "@/context/LocaleContext";
 import { TrashIcon } from "@heroicons/react/24/outline";
 
 const PURPOSE_OPTIONS = [
@@ -177,6 +178,7 @@ async function handleUploadCSV(setStations: (stations: Station[]) => void) {
 }
 
 export default function LocationTable() {
+  const { t } = useTranslation();
   const { locationTableVisible } = useUIContext();
   const stations = useMapStore((state) => state.station);
   const updateStation = useMapStore((state) => state.updateStation);
@@ -205,12 +207,12 @@ export default function LocationTable() {
     <div className="absolute top-2 left-2 z-10 bg-gray-900 h-[60vh] w-[400px] overflow-auto p-2 border border-gray-800 rounded shadow-md text-[11px] flex flex-col">
       <h3 className="text-[12px] font-semibold mb-2">
         <div className="flex items-center justify-between">
-          <span>Stations & Waypoints</span>
+          <span>{t("locTable.stationsAndWaypoints")}</span>
           <button
             className="ml-auto p-0.5 rounded hover:border hover:border-white"
             onClick={() => exportToCSV(stations)}
           >
-            <div className="text-white">Export as CSV</div>
+            <div className="text-white">{t("locTable.exportCsv")}</div>
           </button>
           <button
             className="ml-auto p-0.5 rounded hover:border hover:border-white"
@@ -218,14 +220,16 @@ export default function LocationTable() {
               handleUploadCSV(setStations);
             }}
           >
-            <div className="text-white">Upload CSV</div>
+            <div className="text-white">{t("locTable.uploadCsv")}</div>
           </button>
         </div>
       </h3>
       <div className="flex flex-col gap-2">
         {/* Station selection dropdown */}
         <div className="mb-2 flex items-center gap-2">
-          <label className="text-xs text-gray-300">Select Station:</label>
+          <label className="text-xs text-gray-300">
+            {t("locTable.selectStation")}
+          </label>
           <select
             className="bg-gray-800 text-gray-100 border border-gray-700 rounded px-2 py-1 text-xs"
             value={selectedStationId ?? ""}
@@ -235,7 +239,7 @@ export default function LocationTable() {
               )
             }
           >
-            <option value="">-- None --</option>
+            <option value="">{t("locTable.noneSelected")}</option>
             {stations.map((station) => (
               <option key={station.id} value={station.id}>
                 {station.name}
@@ -245,7 +249,7 @@ export default function LocationTable() {
           {selectedStationId && (
             <>
               <label className="text-xs text-gray-300 ml-2">
-                Waypoint Group:
+                {t("locTable.waypointGroup")}
               </label>
               <select
                 className="bg-gray-800 text-gray-100 border border-gray-700 rounded px-2 py-1 text-xs"
@@ -256,7 +260,7 @@ export default function LocationTable() {
                   )
                 }
               >
-                <option value="">-- None --</option>
+                <option value="">{t("locTable.noneSelected")}</option>
                 {(
                   stations.find((s) => s.id === selectedStationId)
                     ?.waypointsGroup || []
@@ -270,7 +274,9 @@ export default function LocationTable() {
           )}
         </div>
         {stations.length === 0 && (
-          <div className="text-gray-400 text-xs">No stations yet.</div>
+          <div className="text-gray-400 text-xs">
+            {t("locTable.noStationsYet")}
+          </div>
         )}
         {stations.map((station) => (
           <div
@@ -288,7 +294,7 @@ export default function LocationTable() {
                   onChange={(e) =>
                     updateStation(station.id, { name: e.target.value })
                   }
-                  title="Edit station name"
+                  title={t("locTable.editStationName")}
                 />
               </span>
               <span className="text-gray-400 text-xs mr-2">(</span>
@@ -352,7 +358,7 @@ export default function LocationTable() {
             {/* Waypoints Groups */}
             {(station.waypointsGroup || []).length === 0 && (
               <div className="text-gray-500 text-xs pl-2">
-                No waypoint groups
+                {t("locTable.noWaypointGroups")}
               </div>
             )}
             {(station.waypointsGroup || []).map((group) => (
@@ -394,12 +400,14 @@ export default function LocationTable() {
                   <div className="w-16">Lng</div>
                   <div className="w-16">Lat</div>
                   <div className="w-10">H</div>
-                  <div className="w-16">Purpose</div>
-                  <div className="w-16">Elevation</div>
-                  <div className="w-10">Actions</div>
+                  <div className="w-16">{t("locTable.purpose")}</div>
+                  <div className="w-16">{t("locTable.elevation")}</div>
+                  <div className="w-10">{t("locTable.actions")}</div>
                 </div>
                 {(group.waypoint || []).length === 0 && (
-                  <div className="text-gray-500 text-xs pl-2">No waypoints</div>
+                  <div className="text-gray-500 text-xs pl-2">
+                    {t("locTable.noWaypoints")}
+                  </div>
                 )}
                 {(group.waypoint || []).map((wp, wIdx) => (
                   <div

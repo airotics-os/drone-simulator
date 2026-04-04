@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "@/context/LocaleContext";
 
 export interface StationSelectorPortalProps {
   stations: { id: number; name: string }[];
@@ -11,6 +12,7 @@ const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({
   onSelect,
   onCancel,
 }) => {
+  const { t } = useTranslation();
   return (
     <div
       style={{
@@ -27,7 +29,9 @@ const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({
         fontSize: 16,
       }}
     >
-      <label htmlFor="station-select">Select station to add waypoints:</label>
+      <label htmlFor="station-select">
+        {t("stationSelector.selectStation")}
+      </label>
       <select
         id="station-select"
         style={{ margin: "0 10px", fontSize: 16, padding: "2px 8px" }}
@@ -49,10 +53,10 @@ const StationSelectorPortal: React.FC<StationSelectorPortalProps> = ({
           if (select) onSelect(Number(select.value));
         }}
       >
-        OK
+        {t("stationSelector.ok")}
       </button>
       <button style={{ marginLeft: 10, fontSize: 16 }} onClick={onCancel}>
-        Cancel
+        {t("common.cancel")}
       </button>
     </div>
   );
