@@ -147,7 +147,7 @@ function DroneCard({
               ? "bg-primary/15 border-primary/40 shadow-sm shadow-primary/10"
               : "bg-secondary/50 border-border hover:border-primary/30 hover:bg-secondary"
           }`}
-          title="PIPE"
+          title={t("fleetSidebar.pipe")}
           onClick={(e) => e.stopPropagation()}
         >
           <span
@@ -155,7 +155,7 @@ function DroneCard({
               isCctvSelected ? "text-primary" : "text-muted-foreground"
             }`}
           >
-            PIPE
+            {t("fleetSidebar.pipe")}
           </span>
           <div className="relative flex items-center">
             <input
@@ -240,7 +240,9 @@ function DroneCard({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <Target className="w-3 h-3 text-primary" />
-                <span className="text-xs text-muted-foreground">Mission:</span>
+                <span className="text-xs text-muted-foreground">
+                  {t("fleetSidebar.mission")}
+                </span>
                 <span className="text-xs font-semibold text-primary truncate max-w-[100px]">
                   {mission.name}
                 </span>
@@ -253,7 +255,9 @@ function DroneCard({
             {sourceRoute && (
               <div className="flex items-center gap-1.5">
                 <Route className="w-3 h-3 text-cyan-400" />
-                <span className="text-xs text-muted-foreground">Route:</span>
+                <span className="text-xs text-muted-foreground">
+                  {t("fleetSidebar.route")}
+                </span>
                 <span className="text-xs font-semibold text-cyan-400 truncate max-w-[120px]">
                   {sourceRoute.name}
                 </span>
@@ -267,7 +271,7 @@ function DroneCard({
           <div className="flex items-center gap-1.5">
             <Route className="w-3 h-3 text-muted-foreground/50" />
             <span className="text-xs text-muted-foreground/60">
-              No route assigned
+              {t("fleetSidebar.noRouteAssigned")}
             </span>
           </div>
         )}

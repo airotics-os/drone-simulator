@@ -9,6 +9,7 @@ import { cumulativeDistances } from "@/lib/geo";
 import { getElevationBatch } from "@/lib/elevation";
 import { getSurfaceHeightBatch } from "@/lib/buildingHeight";
 import { useElevationStore, type SurfacePoint } from "@/context/elevationStore";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface ElevationProfileChartProps {
   routeId: string;
@@ -80,7 +81,11 @@ const MARGIN = { top: 38, right: 16, bottom: 12, left: 42 };
 const DOT_R = 14;
 const MIN_Y_MAX = 200;
 
-export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileChartProps) {
+export function ElevationProfileChart({
+  routeId,
+  onLoaded,
+}: ElevationProfileChartProps) {
+  const { t } = useTranslation();
   const route = useRouteStore((s) => s.routes.find((r) => r.id === routeId));
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -208,7 +213,7 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
       elevation: takeoffWp.elevation,
       mslAltitude: takeoffWp.elevation,
       wpId: "__start__",
-      name: "Start",
+      name: t("elevChart.start"),
       isStartPoint: true,
     };
     const endPt: DataPoint = {
@@ -217,7 +222,7 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
       elevation: landedWp.elevation,
       mslAltitude: landedWp.elevation,
       wpId: "__land__",
-      name: "Land",
+      name: t("elevChart.land"),
       isEndPoint: true,
     };
 
@@ -638,7 +643,10 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
 
       // MSL values for flight waypoints only (excluding start/end)
       const flightMslValues = data
-        .map((d, i) => ({ skip: d.isStartPoint || d.isEndPoint, msl: mslValues[i] }))
+        .map((d, i) => ({
+          skip: d.isStartPoint || d.isEndPoint,
+          msl: mslValues[i],
+        }))
         .filter((d) => !d.skip)
         .map((d) => d.msl);
 
@@ -653,7 +661,11 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
       }> = [];
 
       for (const pt of terrainPts) {
-        const mslAtDist = interpolateMsl(pt.distance, flightData, flightMslValues);
+        const mslAtDist = interpolateMsl(
+          pt.distance,
+          flightData,
+          flightMslValues,
+        );
         if (mslAtDist < pt.elevation) {
           currentTerrainZone.push({
             distance: pt.distance,
@@ -687,7 +699,11 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
             i < surfacePts.length
               ? Math.max(surfacePts[i].surfaceHeight, pt.elevation)
               : pt.elevation;
-          const mslAtDist = interpolateMsl(pt.distance, flightData, flightMslValues);
+          const mslAtDist = interpolateMsl(
+            pt.distance,
+            flightData,
+            flightMslValues,
+          );
 
           // Building collision: drone below surface but above terrain
           if (mslAtDist > pt.elevation && mslAtDist < surfaceH) {
@@ -864,7 +880,9 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
         ...d,
         mslAltitude: mslValues[i],
       }));
-      const updatedFlight = updated.filter((d) => !d.isStartPoint && !d.isEndPoint);
+      const updatedFlight = updated.filter(
+        (d) => !d.isStartPoint && !d.isEndPoint,
+      );
       const updatedUserDraw = updatedFlight.filter((d) => !d.isTerrainPoint);
       mslPath.datum(updatedFlight).attr("d", mslLineGen);
       chartG
@@ -877,7 +895,10 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
     };
 
     /* ── MSL dot groups (circle + altitude text) — user draw points only ── */
-    const dotData = [...data.filter((d) => d.isStartPoint || d.isEndPoint), ...userDrawData];
+    const dotData = [
+      ...data.filter((d) => d.isStartPoint || d.isEndPoint),
+      ...userDrawData,
+    ];
     const dotGroups = chartG
       .selectAll<SVGGElement, DataPoint>(".msl-group")
       .data(dotData)
@@ -931,7 +952,13 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
       .attr("font-weight", "700")
       .attr("pointer-events", "none")
       .text((d) =>
-        d.isStartPoint ? "▲" : d.isEndPoint ? "▼" : d.isRechargePoint ? "⚡" : Math.round(d.mslAltitude),
+        d.isStartPoint
+          ? "▲"
+          : d.isEndPoint
+            ? "▼"
+            : d.isRechargePoint
+              ? "⚡"
+              : Math.round(d.mslAltitude),
       );
 
     dotGroups
@@ -955,7 +982,8 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
 
     /* ── Takeoff line: dashed line from Start (ground) up to takeoff WP ── */
     const startIdx = data.findIndex((d) => d.isStartPoint);
-    const takeoffWpPt = startIdx >= 0 && startIdx + 1 < data.length ? data[startIdx + 1] : null;
+    const takeoffWpPt =
+      startIdx >= 0 && startIdx + 1 < data.length ? data[startIdx + 1] : null;
     if (startIdx >= 0 && takeoffWpPt) {
       const sPt = data[startIdx];
       chartG
@@ -970,8 +998,7 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
 
       const midY =
         (yScale(sPt.mslAltitude) + yScale(takeoffWpPt.mslAltitude)) / 2;
-      const midX =
-        (xScale(sPt.distance) + xScale(takeoffWpPt.distance)) / 2;
+      const midX = (xScale(sPt.distance) + xScale(takeoffWpPt.distance)) / 2;
       chartG
         .append("text")
         .attr("x", midX + 6)
@@ -999,8 +1026,7 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
 
       const landMidY =
         (yScale(landedWpPt.mslAltitude) + yScale(ePt.mslAltitude)) / 2;
-      const landMidX =
-        (xScale(landedWpPt.distance) + xScale(ePt.distance)) / 2;
+      const landMidX = (xScale(landedWpPt.distance) + xScale(ePt.distance)) / 2;
       chartG
         .append("text")
         .attr("x", landMidX + 6)
@@ -1083,7 +1109,9 @@ export function ElevationProfileChart({ routeId, onLoaded }: ElevationProfileCha
     // Only apply drag to flight waypoints (start/end are fixed at ground)
     dotGroups.filter((d) => !d.isStartPoint && !d.isEndPoint).call(drag);
     // Remove drag cursor from start/end points
-    dotGroups.filter((d) => !!d.isStartPoint || !!d.isEndPoint).style("cursor", "default");
+    dotGroups
+      .filter((d) => !!d.isStartPoint || !!d.isEndPoint)
+      .style("cursor", "default");
 
     /* Initial collision check */
     buildCollisionZones(dragStateRef.current);

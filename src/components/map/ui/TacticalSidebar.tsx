@@ -1,5 +1,6 @@
 "use client";
 import { useMapStore, useSelectionStore } from "@/context/mapStore";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface TacticalSidebarProps {
   isCollapsed: boolean;
@@ -10,6 +11,7 @@ export function TacticalSidebar({
   isCollapsed,
   setIsCollapsed,
 }: TacticalSidebarProps) {
+  const { t } = useTranslation();
   const stations = useMapStore((state) => state.station);
   const { selectedStationId, setSelectedStationId } = useSelectionStore();
 
@@ -40,7 +42,7 @@ export function TacticalSidebar({
               </svg>
             </div>
             <h2 className="text-xl font-bold text-foreground tracking-wide">
-              FLEET STATUS
+              {t("tacticalSidebar.fleetStatus")}
             </h2>
           </div>
         </div>
@@ -84,7 +86,9 @@ export function TacticalSidebar({
                       : "bg-orange-500/10 text-orange-500 border-orange-500/20"
                   }`}
                 >
-                  {station.location ? "active" : "standby"}
+                  {station.location
+                    ? t("tacticalSidebar.active")
+                    : t("tacticalSidebar.standby")}
                 </span>
               </div>
 
@@ -92,7 +96,7 @@ export function TacticalSidebar({
               <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm mb-3">
                 <div>
                   <span className="text-muted-foreground font-medium">
-                    BAT:
+                    {t("tacticalSidebar.bat")}
                   </span>{" "}
                   <span className="text-foreground font-semibold">
                     {Math.floor(Math.random() * 100)}%
@@ -100,7 +104,7 @@ export function TacticalSidebar({
                 </div>
                 <div>
                   <span className="text-muted-foreground font-medium">
-                    ALT:
+                    {t("tacticalSidebar.alt")}
                   </span>{" "}
                   <span className="text-foreground font-semibold">
                     {station.location?.height || 0}m
@@ -108,7 +112,7 @@ export function TacticalSidebar({
                 </div>
                 <div>
                   <span className="text-muted-foreground font-medium">
-                    SPD:
+                    {t("tacticalSidebar.spd")}
                   </span>{" "}
                   <span className="text-foreground font-semibold">
                     {(Math.random() * 20).toFixed(1)}m/s
@@ -116,7 +120,7 @@ export function TacticalSidebar({
                 </div>
                 <div>
                   <span className="text-muted-foreground font-medium">
-                    TIME:
+                    {t("tacticalSidebar.time")}
                   </span>{" "}
                   <span className="text-foreground font-semibold">
                     {Math.floor(Math.random() * 200)}m
@@ -127,7 +131,7 @@ export function TacticalSidebar({
               {/* Mission */}
               <div className="pt-2.5 border-t border-border">
                 <span className="text-muted-foreground text-xs font-medium">
-                  MISSION:
+                  {t("tacticalSidebar.mission")}
                 </span>{" "}
                 <span className="text-primary font-semibold text-sm">
                   {station.waypointsGroup?.[0]?.name || "PATROL"}

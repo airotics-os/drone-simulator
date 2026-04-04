@@ -14,9 +14,13 @@ import {
   PolylineGlowMaterialProperty,
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
-import { getRouteAltitudeAtPosition, getRouteCachedData } from "@/components/map/cesium/logic/routeAltitudeCache";
+import {
+  getRouteAltitudeAtPosition,
+  getRouteCachedData,
+} from "@/components/map/cesium/logic/routeAltitudeCache";
 import { Eye, Minimize2, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useCesiumContext } from "@/context/CesiumContext";
+import { useTranslation } from "@/context/LocaleContext";
 import type { MutableRefObject } from "react";
 
 const ACTIVE_STATUSES = new Set([
@@ -38,6 +42,7 @@ export function ThirdPersonView({
 }: {
   viewerRef: MutableRefObject<import("cesium").Viewer | null>;
 }) {
+  const { t } = useTranslation();
   const selectedDroneId = useDroneStore((s) => s.selectedDroneId);
   const { thirdPersonActiveRef } = useCesiumContext();
 
@@ -167,7 +172,8 @@ export function ThirdPersonView({
             drone.id,
             drone.telemetry.latitude,
             drone.telemetry.longitude,
-          ) ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
+          ) ??
+          (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
 
         const pos = Cartesian3.fromDegrees(
           drone.telemetry.longitude,
@@ -288,7 +294,11 @@ export function ThirdPersonView({
       try {
         viewer.camera.lookAt(
           dronePos,
-          new HeadingPitchRange(camHeading + Math.PI, PITCH, distanceRef.current),
+          new HeadingPitchRange(
+            camHeading + Math.PI,
+            PITCH,
+            distanceRef.current,
+          ),
         );
       } catch {}
 
@@ -297,7 +307,12 @@ export function ThirdPersonView({
         lastMissionId = drone.currentMissionId;
         routeRedrawCounter = 0;
         drawRoute(viewer, drone.currentMissionId);
-      } else if (drone.currentMissionId && routeRedrawCounter > 0 && routeRedrawCounter % 30 === 0 && routeRedrawCounter <= 90) {
+      } else if (
+        drone.currentMissionId &&
+        routeRedrawCounter > 0 &&
+        routeRedrawCounter % 30 === 0 &&
+        routeRedrawCounter <= 90
+      ) {
         // Re-draw route at ~3s, 6s, 9s to pick up Phase 2 altitude updates
         drawRoute(viewer, drone.currentMissionId);
       }
@@ -390,9 +405,7 @@ export function ThirdPersonView({
       <div className="flex items-center justify-between px-2 py-1.5 bg-secondary/50 border-b border-border">
         <div className="flex items-center gap-1.5">
           <Eye className="w-3.5 h-3.5 text-primary" />
-          <span className="text-[10px] font-semibold text-foreground">
-            3PV
-          </span>
+          <span className="text-[10px] font-semibold text-foreground">3PV</span>
           <span className="text-[9px] text-muted-foreground truncate max-w-[100px]">
             {droneName}
           </span>
@@ -420,7 +433,9 @@ export function ThirdPersonView({
           <button
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title={isExpanded ? "Shrink" : "Expand"}
+            title={
+              isExpanded ? t("thirdPerson.shrink") : t("thirdPerson.expand")
+            }
           >
             {isExpanded ? (
               <Minimize2 className="w-3 h-3 text-muted-foreground" />
@@ -431,7 +446,7 @@ export function ThirdPersonView({
           <button
             onClick={() => setIsClosed(true)}
             className="p-1 hover:bg-accent rounded transition-colors"
-            title="Close"
+            title={t("thirdPerson.close")}
           >
             <X className="w-3 h-3 text-muted-foreground" />
           </button>
@@ -439,7 +454,13 @@ export function ThirdPersonView({
       </div>
 
       {/* 3D Viewer + HUD */}
-      <div style={{ position: "relative", width: "100%", height: "calc(100% - 32px)" }}>
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "calc(100% - 32px)",
+        }}
+      >
         {/* Cesium container */}
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
 
@@ -641,7 +662,9 @@ function drawRoute(viewer: Viewer, missionId: string | undefined) {
   mission.waypoints.forEach((wp, i) => {
     // Use cached altitude if available for consistent positioning
     const alt = cachedRoute
-      ? (getRouteAltitudeAtPosition(drone!.id, wp.latitude, wp.longitude) ?? (wp.mslAltitude ?? wp.altitude))
+      ? (getRouteAltitudeAtPosition(drone!.id, wp.latitude, wp.longitude) ??
+        wp.mslAltitude ??
+        wp.altitude)
       : (wp.mslAltitude ?? wp.altitude) + 5;
     const isFirst = i === 0;
     const isLast = i === mission.waypoints.length - 1;
@@ -650,11 +673,7 @@ function drawRoute(viewer: Viewer, missionId: string | undefined) {
       position: Cartesian3.fromDegrees(wp.longitude, wp.latitude, alt),
       point: {
         pixelSize: isFirst || isLast ? 10 : 7,
-        color: isFirst
-          ? Color.DODGERBLUE
-          : isLast
-            ? Color.RED
-            : Color.CYAN,
+        color: isFirst ? Color.DODGERBLUE : isLast ? Color.RED : Color.CYAN,
         outlineColor: Color.WHITE.withAlpha(0.8),
         outlineWidth: 2,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
@@ -690,8 +709,12 @@ function createDroneBillboardForTPV(): HTMLCanvasElement {
   const rotorR = 17;
 
   // Cyan/teal color scheme for 3PV
-  const r = 0, g = 220, b = 255;
-  const br = 120, bg = 255, bb = 255;
+  const r = 0,
+    g = 220,
+    b = 255;
+  const br = 120,
+    bg = 255,
+    bb = 255;
 
   // Outer glow halo
   const halo = ctx.createRadialGradient(cx, cy, 10, cx, cy, 62);
@@ -704,7 +727,12 @@ function createDroneBillboardForTPV(): HTMLCanvasElement {
   ctx.fill();
 
   // 4 arms at 45-degree angles
-  const angles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+  const angles = [
+    Math.PI / 4,
+    (3 * Math.PI) / 4,
+    (5 * Math.PI) / 4,
+    (7 * Math.PI) / 4,
+  ];
 
   for (const a of angles) {
     const ex = cx + Math.cos(a) * armLen;
@@ -764,7 +792,10 @@ function createDroneBillboardForTPV(): HTMLCanvasElement {
   const bodyGrad = ctx.createRadialGradient(cx, cy - 3, 0, cx, cy, 14);
   bodyGrad.addColorStop(0, `rgba(${br},${bg},${bb},1)`);
   bodyGrad.addColorStop(0.4, `rgba(${r},${g},${b},1)`);
-  bodyGrad.addColorStop(1, `rgba(0,${Math.floor(g * 0.5)},${Math.floor(b * 0.5)},0.9)`);
+  bodyGrad.addColorStop(
+    1,
+    `rgba(0,${Math.floor(g * 0.5)},${Math.floor(b * 0.5)},0.9)`,
+  );
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, 13, 0, Math.PI * 2);

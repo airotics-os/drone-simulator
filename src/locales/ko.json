@@ -633,5 +633,34 @@
   "dashboard.timeRange.live": "실시간",
   "dashboard.timeRange.1h": "1시간",
   "dashboard.timeRange.12h": "12시간",
-  "dashboard.timeRange.24h": "24시간"
+  "dashboard.timeRange.24h": "24시간",
+
+  "stationMap.clickToPlace": "지도를 클릭하여 스테이션 배치",
+  "stationMap.clickWaypoints": "클릭하여 웨이포인트 배치 · 더블클릭으로 완료",
+  "stationMap.zoneClickCenter": "제한 구역: 중심점을 클릭하세요",
+  "stationMap.zoneClickEdge": "반경 설정을 위해 가장자리를 클릭하세요",
+  "stationMap.zoneClickBoundary": "제한 구역: 경계를 클릭하세요 · 더블클릭으로 완료",
+  "stationMap.clickAddWaypoint": "클릭하여 웨이포인트 추가 · 드래그하여 이동",
+
+  "thirdPerson.shrink": "축소",
+  "thirdPerson.expand": "확장",
+  "thirdPerson.close": "닫기",
+
+  "elevChart.start": "출발",
+  "elevChart.land": "착륙",
+
+  "missionQueue.critical": "긴급",
+  "missionQueue.pending": "대기",
+  "missionQueue.low": "낮음",
+  "missionQueue.delivery": "배송",
+
+  "missionQueueSidebar.missionQueue": "임무 대기열",
+  "missionQueueSidebar.progress": "진행률",
+  "missionQueueSidebar.eta": "도착예정:",
+  "missionQueueSidebar.wp": "웨이포인트:",
+
+  "fleetSidebar.mission": "임무:",
+  "fleetSidebar.route": "경로:",
+  "fleetSidebar.noRouteAssigned": "할당된 경로 없음",
+  "fleetSidebar.pipe": "파이프"
 }

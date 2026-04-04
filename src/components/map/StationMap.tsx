@@ -11,6 +11,7 @@ import { mapLibreStyles } from "@/config/basemaps";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { RouteDrawingLayer } from "@/components/map/ui/RouteDrawingLayer";
 import { MapInfoBar } from "@/components/map/ui/MapInfoBar";
+import { useTranslation } from "@/context/LocaleContext";
 
 interface StationMapProps {
   stations: Station[];
@@ -315,6 +316,7 @@ export default function StationMap({
   onZoneMapClick,
   onFinishZoneDrawing,
 }: StationMapProps) {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
@@ -540,7 +542,9 @@ export default function StationMap({
 
   const streamingLayerIdsRef = useRef<string[]>([]);
   const streamingSourceIdsRef = useRef<string[]>([]);
-  const streamingAnimTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const streamingAnimTimerRef = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
   // Track routes that have had their frontier layer created (so we can call setData() instead)
   const activeFrontierRoutesRef = useRef<Set<string>>(new Set());
 
@@ -551,10 +555,14 @@ export default function StationMap({
 
     const cleanup = () => {
       for (const lid of streamingLayerIdsRef.current) {
-        try { if (map.getLayer(lid)) map.removeLayer(lid); } catch {}
+        try {
+          if (map.getLayer(lid)) map.removeLayer(lid);
+        } catch {}
       }
       for (const sid of streamingSourceIdsRef.current) {
-        try { if (map.getSource(sid)) map.removeSource(sid); } catch {}
+        try {
+          if (map.getSource(sid)) map.removeSource(sid);
+        } catch {}
       }
       streamingLayerIdsRef.current = [];
       streamingSourceIdsRef.current = [];
@@ -571,16 +579,24 @@ export default function StationMap({
 
       for (const [routeId, waypoints] of Object.entries(streamingPreviewMap)) {
         if (waypoints.length < 2) continue;
-        const routeColor = routes.find((r) => r.id === routeId)?.color ?? "#00d4ff";
-        const coords: [number, number][] = waypoints.map((wp) => [wp.longitude, wp.latitude]);
+        const routeColor =
+          routes.find((r) => r.id === routeId)?.color ?? "#00d4ff";
+        const coords: [number, number][] = waypoints.map((wp) => [
+          wp.longitude,
+          wp.latitude,
+        ]);
 
         const lineSrcId = `stream-line-src-${routeId}`;
-        const glowId    = `stream-line-glow-${routeId}`;
-        const lineId    = `stream-line-${routeId}`;
+        const glowId = `stream-line-glow-${routeId}`;
+        const lineId = `stream-line-${routeId}`;
 
         map.addSource(lineSrcId, {
           type: "geojson",
-          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } },
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: coords },
+          },
         });
         sourceIds.push(lineSrcId);
 
@@ -590,7 +606,12 @@ export default function StationMap({
           type: "line",
           source: lineSrcId,
           layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": routeColor, "line-width": 14, "line-opacity": 0.2, "line-blur": 6 },
+          paint: {
+            "line-color": routeColor,
+            "line-width": 14,
+            "line-opacity": 0.2,
+            "line-blur": 6,
+          },
         });
         layerIds.push(glowId);
 
@@ -600,7 +621,12 @@ export default function StationMap({
           type: "line",
           source: lineSrcId,
           layout: { "line-cap": "butt", "line-join": "round" },
-          paint: { "line-color": routeColor, "line-width": 3, "line-opacity": 0.9, "line-dasharray": [8, 5] },
+          paint: {
+            "line-color": routeColor,
+            "line-width": 3,
+            "line-opacity": 0.9,
+            "line-dasharray": [8, 5],
+          },
         });
         layerIds.push(lineId);
       }
@@ -610,15 +636,29 @@ export default function StationMap({
 
       // Marching-ants: cycle dasharray to simulate movement
       if (layerIds.length > 0) {
-        const patterns: [number, number][] = [[8, 5], [6, 7], [4, 9], [2, 11], [0, 13],
-                                               [11, 2], [9, 4], [7, 6], [5, 8], [3, 10]];
+        const patterns: [number, number][] = [
+          [8, 5],
+          [6, 7],
+          [4, 9],
+          [2, 11],
+          [0, 13],
+          [11, 2],
+          [9, 4],
+          [7, 6],
+          [5, 8],
+          [3, 10],
+        ];
         let frame = 0;
         streamingAnimTimerRef.current = setInterval(() => {
           const m = mapRef.current;
           if (!m) return;
           frame = (frame + 1) % patterns.length;
           for (const lid of streamingLayerIdsRef.current) {
-            if (lid.startsWith("stream-line-") && !lid.includes("glow") && m.getLayer(lid)) {
+            if (
+              lid.startsWith("stream-line-") &&
+              !lid.includes("glow") &&
+              m.getLayer(lid)
+            ) {
               m.setPaintProperty(lid, "line-dasharray", patterns[frame]);
             }
           }
@@ -642,10 +682,10 @@ export default function StationMap({
     // Always clean up finished routes — regardless of style load state
     for (const routeId of [...activeFrontierRoutesRef.current]) {
       if (!currentRouteIds.has(routeId)) {
-        const dotsSrcId   = `stream-dots-src-${routeId}`;
+        const dotsSrcId = `stream-dots-src-${routeId}`;
         const dotsLayerId = `stream-dots-${routeId}`;
         const cursorSrcId = `stream-cursor-src-${routeId}`;
-        const cursorId    = `stream-cursor-${routeId}`;
+        const cursorId = `stream-cursor-${routeId}`;
 
         // Fade out dots before removing
         const fadeAndRemove = () => {
@@ -654,25 +694,47 @@ export default function StationMap({
             opacity -= 0.07;
             try {
               if (opacity > 0 && map.getLayer(dotsLayerId)) {
-                map.setPaintProperty(dotsLayerId, "circle-opacity", Math.max(0, opacity));
+                map.setPaintProperty(
+                  dotsLayerId,
+                  "circle-opacity",
+                  Math.max(0, opacity),
+                );
               } else {
                 clearInterval(fade);
-                try { if (map.getLayer(cursorId))     map.removeLayer(cursorId); }     catch {}
-                try { if (map.getLayer(dotsLayerId))  map.removeLayer(dotsLayerId); }  catch {}
-                try { if (map.getSource(cursorSrcId)) map.removeSource(cursorSrcId); } catch {}
-                try { if (map.getSource(dotsSrcId))   map.removeSource(dotsSrcId); }   catch {}
+                try {
+                  if (map.getLayer(cursorId)) map.removeLayer(cursorId);
+                } catch {}
+                try {
+                  if (map.getLayer(dotsLayerId)) map.removeLayer(dotsLayerId);
+                } catch {}
+                try {
+                  if (map.getSource(cursorSrcId)) map.removeSource(cursorSrcId);
+                } catch {}
+                try {
+                  if (map.getSource(dotsSrcId)) map.removeSource(dotsSrcId);
+                } catch {}
               }
-            } catch { clearInterval(fade); }
+            } catch {
+              clearInterval(fade);
+            }
           }, 40);
         };
 
         if (map.isStyleLoaded() && map.getLayer(dotsLayerId)) {
           fadeAndRemove();
         } else {
-          try { if (map.getLayer(cursorId))     map.removeLayer(cursorId); }     catch {}
-          try { if (map.getLayer(dotsLayerId))  map.removeLayer(dotsLayerId); }  catch {}
-          try { if (map.getSource(cursorSrcId)) map.removeSource(cursorSrcId); } catch {}
-          try { if (map.getSource(dotsSrcId))   map.removeSource(dotsSrcId); }   catch {}
+          try {
+            if (map.getLayer(cursorId)) map.removeLayer(cursorId);
+          } catch {}
+          try {
+            if (map.getLayer(dotsLayerId)) map.removeLayer(dotsLayerId);
+          } catch {}
+          try {
+            if (map.getSource(cursorSrcId)) map.removeSource(cursorSrcId);
+          } catch {}
+          try {
+            if (map.getSource(dotsSrcId)) map.removeSource(dotsSrcId);
+          } catch {}
         }
 
         activeFrontierRoutesRef.current.delete(routeId);
@@ -684,11 +746,12 @@ export default function StationMap({
     // Create or update frontier layers
     for (const [routeId, coords] of Object.entries(streamingFrontierMap)) {
       if (coords.length === 0) continue;
-      const routeColor  = routes.find((r) => r.id === routeId)?.color ?? "#00d4ff";
-      const dotsSrcId   = `stream-dots-src-${routeId}`;
+      const routeColor =
+        routes.find((r) => r.id === routeId)?.color ?? "#00d4ff";
+      const dotsSrcId = `stream-dots-src-${routeId}`;
       const dotsLayerId = `stream-dots-${routeId}`;
       const cursorSrcId = `stream-cursor-src-${routeId}`;
-      const cursorId    = `stream-cursor-${routeId}`;
+      const cursorId = `stream-cursor-${routeId}`;
 
       // GeoJSON data for all accumulated dots
       const dotsData: GeoJSON.FeatureCollection = {
@@ -710,9 +773,13 @@ export default function StationMap({
 
       if (activeFrontierRoutesRef.current.has(routeId)) {
         // Just update data — no layer recreation
-        const dotsSrc = map.getSource(dotsSrcId) as maplibregl.GeoJSONSource | undefined;
+        const dotsSrc = map.getSource(dotsSrcId) as
+          | maplibregl.GeoJSONSource
+          | undefined;
         if (dotsSrc) dotsSrc.setData(dotsData);
-        const cursorSrc = map.getSource(cursorSrcId) as maplibregl.GeoJSONSource | undefined;
+        const cursorSrc = map.getSource(cursorSrcId) as
+          | maplibregl.GeoJSONSource
+          | undefined;
         if (cursorSrc) cursorSrc.setData(cursorData);
       } else {
         // First time: create source + layers
@@ -763,7 +830,9 @@ export default function StationMap({
     const dLng = toRad(edge.lng - center.lng);
     const a =
       Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(center.lat)) * Math.cos(toRad(edge.lat)) * Math.sin(dLng / 2) ** 2;
+      Math.cos(toRad(center.lat)) *
+        Math.cos(toRad(edge.lat)) *
+        Math.sin(dLng / 2) ** 2;
     const radiusM = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     const ring: [number, number][] = [];
     for (let i = 0; i <= n; i++) {
@@ -772,7 +841,8 @@ export default function StationMap({
       const lngRad = toRad(center.lng);
       const d = radiusM / R;
       const newLat = Math.asin(
-        Math.sin(latRad) * Math.cos(d) + Math.cos(latRad) * Math.sin(d) * Math.cos(angle),
+        Math.sin(latRad) * Math.cos(d) +
+          Math.cos(latRad) * Math.sin(d) * Math.cos(angle),
       );
       const newLng =
         lngRad +
@@ -795,10 +865,14 @@ export default function StationMap({
 
     const cleanup = () => {
       for (const lid of zoneLayerIdsRef.current) {
-        try { if (map.getLayer(lid)) map.removeLayer(lid); } catch {}
+        try {
+          if (map.getLayer(lid)) map.removeLayer(lid);
+        } catch {}
       }
       for (const sid of zoneSourceIdsRef.current) {
-        try { if (map.getSource(sid)) map.removeSource(sid); } catch {}
+        try {
+          if (map.getSource(sid)) map.removeSource(sid);
+        } catch {}
       }
       zoneLayerIdsRef.current = [];
       zoneSourceIdsRef.current = [];
@@ -812,10 +886,13 @@ export default function StationMap({
       // Render saved restricted zones
       for (const zone of restrictedZones) {
         if (zone.coordinates.length < 3) continue;
-        const coords: [number, number][] = zone.coordinates.map((c) => [c.lng, c.lat]);
+        const coords: [number, number][] = zone.coordinates.map((c) => [
+          c.lng,
+          c.lat,
+        ]);
         const ring: [number, number][] = [...coords, coords[0]];
 
-        const srcId  = `zone-src-${zone.id}`;
+        const srcId = `zone-src-${zone.id}`;
         const fillId = `zone-fill-${zone.id}`;
         const lineId = `zone-line-${zone.id}`;
 
@@ -835,7 +912,10 @@ export default function StationMap({
           id: fillId,
           type: "fill",
           source: srcId,
-          paint: { "fill-color": "#ef4444", "fill-opacity": isSelected ? 0.3 : 0.15 },
+          paint: {
+            "fill-color": "#ef4444",
+            "fill-opacity": isSelected ? 0.3 : 0.15,
+          },
         });
         layerIds.push(fillId);
 
@@ -855,7 +935,10 @@ export default function StationMap({
 
       // Active zone drawing preview — shown from the very first point
       if (zoneDrawMode && activeZonePoints.length >= 1) {
-        const pts: [number, number][] = activeZonePoints.map((p) => [p.lng, p.lat]);
+        const pts: [number, number][] = activeZonePoints.map((p) => [
+          p.lng,
+          p.lat,
+        ]);
 
         if (zoneShape === "circle") {
           // ── Circle mode ─────────────────────────────────────────────────────
@@ -964,7 +1047,10 @@ export default function StationMap({
               features: activeZonePoints.map((p, i) => ({
                 type: "Feature" as const,
                 properties: { isFirst: i === 0 },
-                geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] },
+                geometry: {
+                  type: "Point" as const,
+                  coordinates: [p.lng, p.lat],
+                },
               })),
             },
           });
@@ -974,7 +1060,12 @@ export default function StationMap({
             type: "circle",
             source: dotSrcId,
             paint: {
-              "circle-radius": ["case", ["==", ["get", "isFirst"], true], 7, 5] as unknown as number,
+              "circle-radius": [
+                "case",
+                ["==", ["get", "isFirst"], true],
+                7,
+                5,
+              ] as unknown as number,
               "circle-color": "#ef4444",
               "circle-stroke-color": "#ffffff",
               "circle-stroke-width": 2,
@@ -986,7 +1077,11 @@ export default function StationMap({
         // ── Rubber-band source (updated by mousemove handler) ────────────────
         map.addSource("zone-rubber-src", {
           type: "geojson",
-          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } },
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: [] },
+          },
         });
         sourceIds.push("zone-rubber-src");
         map.addLayer({
@@ -1012,7 +1107,14 @@ export default function StationMap({
     else map.once("styledata", render);
 
     return cleanup;
-  }, [restrictedZones, selectedZoneId, zoneDrawMode, zoneShape, activeZonePoints, activeBasemap]);
+  }, [
+    restrictedZones,
+    selectedZoneId,
+    zoneDrawMode,
+    zoneShape,
+    activeZonePoints,
+    activeBasemap,
+  ]);
 
   // ── Rubber-band: updates on every mousemove while zone drawing ───────────────
   useEffect(() => {
@@ -1020,7 +1122,9 @@ export default function StationMap({
     if (!map || !zoneDrawMode || activeZonePoints.length < 1) return () => {};
 
     const handler = (e: maplibregl.MapMouseEvent) => {
-      const src = map.getSource("zone-rubber-src") as maplibregl.GeoJSONSource | undefined;
+      const src = map.getSource("zone-rubber-src") as
+        | maplibregl.GeoJSONSource
+        | undefined;
       if (!src) return;
 
       const cursorLng = e.lngLat.lng;
@@ -1151,26 +1255,26 @@ export default function StationMap({
       />
       {drawMode && (
         <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
-          Click on the map to place a station
+          {t("stationMap.clickToPlace")}
         </div>
       )}
       {routeDrawMode && (
         <div className="absolute top-11 left-3 bg-orange-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
-          Click to place waypoints · Double-click to finish
+          {t("stationMap.clickWaypoints")}
         </div>
       )}
       {zoneDrawMode && (
         <div className="absolute top-11 left-3 bg-red-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
           {zoneShape === "circle"
             ? activeZonePoints.length === 0
-              ? "Restricted area: click to place center point"
-              : "Click edge point to set radius"
-            : "Restricted area: click to place boundary · Double-click to finish"}
+              ? t("stationMap.zoneClickCenter")
+              : t("stationMap.zoneClickEdge")
+            : t("stationMap.zoneClickBoundary")}
         </div>
       )}
       {routeEditMode && !routeDrawMode && (
         <div className="absolute top-11 left-3 bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
-          Click to add waypoint · Drag to move
+          {t("stationMap.clickAddWaypoint")}
         </div>
       )}
     </div>

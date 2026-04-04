@@ -633,5 +633,34 @@
   "dashboard.timeRange.live": "LIVE",
   "dashboard.timeRange.1h": "1H",
   "dashboard.timeRange.12h": "12H",
-  "dashboard.timeRange.24h": "24H"
+  "dashboard.timeRange.24h": "24H",
+
+  "stationMap.clickToPlace": "Click on the map to place a station",
+  "stationMap.clickWaypoints": "Click to place waypoints · Double-click to finish",
+  "stationMap.zoneClickCenter": "Restricted area: click to place center point",
+  "stationMap.zoneClickEdge": "Click edge point to set radius",
+  "stationMap.zoneClickBoundary": "Restricted area: click to place boundary · Double-click to finish",
+  "stationMap.clickAddWaypoint": "Click to add waypoint · Drag to move",
+
+  "thirdPerson.shrink": "Shrink",
+  "thirdPerson.expand": "Expand",
+  "thirdPerson.close": "Close",
+
+  "elevChart.start": "Start",
+  "elevChart.land": "Land",
+
+  "missionQueue.critical": "critical",
+  "missionQueue.pending": "pending",
+  "missionQueue.low": "low",
+  "missionQueue.delivery": "DELIVERY",
+
+  "missionQueueSidebar.missionQueue": "MISSION QUEUE",
+  "missionQueueSidebar.progress": "PROGRESS",
+  "missionQueueSidebar.eta": "ETA:",
+  "missionQueueSidebar.wp": "WP:",
+
+  "fleetSidebar.mission": "Mission:",
+  "fleetSidebar.route": "Route:",
+  "fleetSidebar.noRouteAssigned": "No route assigned",
+  "fleetSidebar.pipe": "PIPE"
 }

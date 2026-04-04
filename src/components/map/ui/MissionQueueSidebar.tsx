@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
+import { useTranslation } from "@/context/LocaleContext";
 
 export function MissionQueueSidebar() {
+  const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   // Mock mission data
@@ -81,7 +83,7 @@ export function MissionQueueSidebar() {
               </svg>
             </div>
             <h2 className="text-xl font-bold text-foreground tracking-wide">
-              MISSION QUEUE
+              {t("missionQueueSidebar.missionQueue")}
             </h2>
           </div>
         </div>
@@ -128,7 +130,9 @@ export function MissionQueueSidebar() {
               {/* Progress Bar */}
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-500 font-medium">PROGRESS</span>
+                  <span className="text-slate-500 font-medium">
+                    {t("missionQueueSidebar.progress")}
+                  </span>
                   <span className="text-amber-400 font-semibold">
                     {mission.progress}%
                   </span>
@@ -144,13 +148,17 @@ export function MissionQueueSidebar() {
               {/* Mission Details */}
               <div className="mt-3 pt-3 border-t border-slate-800 grid grid-cols-2 gap-2 text-xs">
                 <div>
-                  <span className="text-slate-500 font-medium">ETA:</span>{" "}
+                  <span className="text-slate-500 font-medium">
+                    {t("missionQueueSidebar.eta")}
+                  </span>{" "}
                   <span className="text-amber-400 font-semibold">
                     {Math.floor(Math.random() * 30)}m
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-medium">WP:</span>{" "}
+                  <span className="text-slate-500 font-medium">
+                    {t("missionQueueSidebar.wp")}
+                  </span>{" "}
                   <span className="text-amber-400 font-semibold">
                     {Math.floor(Math.random() * 10)}/
                     {Math.floor(Math.random() * 10) + 10}
