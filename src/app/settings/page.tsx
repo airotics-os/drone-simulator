@@ -151,11 +151,11 @@ export default function SettingsPage() {
                         }}
                         className="w-full bg-background border border-border rounded-lg px-4 py-3 text-foreground focus:outline-none focus:border-primary"
                       >
-                        <option value="en">{t("settings.lang.en")}</option>
-                        <option value="ko">{t("settings.lang.ko")}</option>
-                        <option value="es">{t("settings.lang.es")}</option>
-                        <option value="fr">{t("settings.lang.fr")}</option>
-                        <option value="de">{t("settings.lang.de")}</option>
+                        <option value="en">English</option>
+                        <option value="ko">한국어</option>
+                        <option value="es">Español</option>
+                        <option value="fr">Français</option>
+                        <option value="de">Deutsch</option>
                       </select>
                     </div>
 
