@@ -134,6 +134,8 @@ export default function AnimatedMapBackground() {
         effects={[lightingEffect]}
         initialViewState={INITIAL_VIEW_STATE}
         controller={false}
+        width="100%"
+        height="100%"
       >
         <Map reuseMaps mapStyle={MAP_STYLE} attributionControl={false} />
       </DeckGL>

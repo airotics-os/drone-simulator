@@ -6,9 +6,28 @@ import { useTranslation } from "@/context/LocaleContext";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
+import { useZoneStore } from "@/context/zoneStore";
+import { getGlobalMainMap } from "@/context/MapLibreContext";
 import type { Drone, Mission, Alert } from "@/context/droneStore";
 import type { Station } from "@/context/mapStore";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
+import type { RestrictedZone } from "@/context/zoneStore";
+import { useElevationStore } from "@/context/elevationStore";
+import {
+  optimizeWaypointOrder,
+  totalRouteDistance,
+} from "@/lib/routeOptimizer";
+import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
+import { cumulativeDistances } from "@/lib/geo";
+import {
+  restoreViaWaypoints,
+  flightHeightToMaxAlt,
+} from "@/lib/terrainRoute";
+import {
+  rerouteAroundZones,
+  routeViolatesZones,
+  moveWaypointsOutOfZones,
+} from "@/lib/zoneCheck";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -71,13 +90,28 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
   const droneStore = useDroneStore.getState;
   const mapStore = useMapStore.getState;
   const routeStore = useRouteStore.getState;
+  const zoneStore = useZoneStore.getState;
 
   const execute = useCallback(
-    (toolName: string, input: Record<string, unknown>): string => {
+    async (toolName: string, input: Record<string, unknown>): Promise<string> => {
       try {
         const ds = droneStore();
         const ms = mapStore();
         const rs = routeStore();
+        const zs = zoneStore();
+
+        // Helper: find zone by id or name
+        const findZone = (
+          id?: string,
+          name?: string,
+        ): RestrictedZone | undefined => {
+          if (id) return zs.zones.find((z) => z.id === id);
+          if (name)
+            return zs.zones.find(
+              (z) => z.name.toLowerCase() === (name as string).toLowerCase(),
+            );
+          return undefined;
+        };
 
         // Helper: find drone by id or name
         const findDrone = (id?: string, name?: string): Drone | undefined => {
@@ -129,6 +163,69 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
         };
 
         switch (toolName) {
+          // ─── MAP CONTEXT ────────────────────────────────────────────────────
+          case "get_map_bbox": {
+            const map = getGlobalMainMap();
+            if (!map) return "Map not available. Use default Seoul coordinates: center [127.034, 37.556], bbox south=37.54, west=127.01, north=37.57, east=127.06.";
+            const bounds = map.getBounds();
+            const center = map.getCenter();
+            return JSON.stringify({
+              south: bounds.getSouth(),
+              west: bounds.getWest(),
+              north: bounds.getNorth(),
+              east: bounds.getEast(),
+              center_lat: center.lat,
+              center_lng: center.lng,
+              zoom: map.getZoom(),
+            });
+          }
+
+          // ─── ZONE MANAGEMENT ────────────────────────────────────────────────
+          case "list_zones": {
+            const zones = zs.zones;
+            if (zones.length === 0) return "No restricted zones defined.";
+            return JSON.stringify(
+              zones.map((z) => ({
+                id: z.id,
+                name: z.name,
+                shapeType: z.shapeType,
+                vertexCount: z.coordinates.length,
+              })),
+              null,
+              2,
+            );
+          }
+
+          case "add_zone": {
+            const coords =
+              (input.coordinates as Array<{ lat: number; lng: number }>) ?? [];
+            if (coords.length === 0)
+              return "Error: at least one coordinate required.";
+            const shapeType =
+              (input.shape_type as "polygon" | "circle") ?? "polygon";
+            if (shapeType === "polygon" && coords.length < 3)
+              return "Error: polygon requires at least 3 coordinates.";
+            useZoneStore.getState().addZone({
+              name: input.name as string,
+              shapeType,
+              coordinates: coords,
+            });
+            const added = useZoneStore
+              .getState()
+              .zones.find((z) => z.name === (input.name as string));
+            return `Zone "${input.name}" (${shapeType}) created with ${coords.length} coordinates (ID: ${added?.id ?? "unknown"}).`;
+          }
+
+          case "delete_zone": {
+            const zone = findZone(
+              input.zone_id as string,
+              input.zone_name as string,
+            );
+            if (!zone) return "Zone not found.";
+            useZoneStore.getState().deleteZone(zone.id);
+            return `Zone "${zone.name}" deleted.`;
+          }
+
           // ─── READ ───────────────────────────────────────────────────────────
           case "list_drones": {
             const drones = ds.drones;
@@ -384,6 +481,260 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             useRouteStore.getState().deleteRoute(route.id);
             useDroneStore.getState().cleanupDeletedRoute(route.id);
             return `Route "${route.name}" deleted.`;
+          }
+
+          case "optimize_route": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            if (route.waypoints.length < 4)
+              return "Need at least 4 waypoints to optimize (first and last are fixed).";
+            if (route.shapeType === "circle" || route.shapeType === "polygon")
+              return "Optimization is not applicable to circle or polygon routes.";
+            const before = totalRouteDistance(route.waypoints);
+            const zones = useZoneStore.getState().zones;
+            const optimized = optimizeWaypointOrder(route.waypoints, zones);
+            const after = totalRouteDistance(optimized);
+            const savedM = before - after;
+            if (savedM < 1)
+              return `Route "${route.name}" is already optimal — no improvement found.`;
+            useRouteStore.getState().reorderWaypoints(route.id, optimized);
+            const saved =
+              savedM >= 1000
+                ? `${(savedM / 1000).toFixed(1)} km`
+                : `${Math.round(savedM)} m`;
+            return `Route "${route.name}" optimized — saved ~${saved} of flight distance.`;
+          }
+
+          case "fix_route_collisions": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            const elevStore = useElevationStore.getState();
+            const terrainProfile = elevStore.getTerrainProfile(route.id);
+            const surfaceProfile = elevStore.getSurfaceProfile(route.id);
+            if (!terrainProfile || terrainProfile.length === 0)
+              return "No terrain profile data available. The elevation chart needs to be opened for this route first to load terrain data.";
+            const cumDists = cumulativeDistances(route.waypoints);
+            const { waypoints: fixed, fixedCount } = rerouteAroundCollisions(
+              route.waypoints,
+              cumDists,
+              terrainProfile,
+              surfaceProfile,
+            );
+            if (fixedCount === 0)
+              return `Route "${route.name}" already clears all terrain — no altitude adjustments needed.`;
+            useRouteStore.getState().reorderWaypoints(route.id, fixed);
+            useRouteStore
+              .getState()
+              .updateRoute(route.id, { hasCollision: false });
+            return `Fixed ${fixedCount} waypoint${fixedCount > 1 ? "s" : ""} on route "${route.name}" — altitudes raised to clear terrain/buildings with 25m safety margin.`;
+          }
+
+          case "set_flight_height": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            const height = input.height as "low" | "medium" | "high";
+            useRouteStore
+              .getState()
+              .updateRoute(route.id, { flightHeight: height });
+            const maxAlt = flightHeightToMaxAlt(height);
+            return `Route "${route.name}" flight height set to ${height} (max altitude: ${maxAlt}m).`;
+          }
+
+          case "terrain_route": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            if (route.waypoints.length < 2)
+              return "Need at least 2 waypoints for terrain routing.";
+
+            const userWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+            const first = userWps[0];
+            const last = userWps[userWps.length - 1];
+            const viaUserWps = userWps.slice(1, -1);
+            const minAlt = Math.min(...userWps.map((wp) => wp.altitude));
+            const safetyAlt = Math.min(Math.max(minAlt, 5), 50);
+            const viaPoints = viaUserWps.map((wp) => [
+              wp.latitude,
+              wp.longitude,
+            ]);
+
+            const res = await fetch("/api/auto-route", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                start: [first.latitude, first.longitude],
+                end: [last.latitude, last.longitude],
+                via_points: viaPoints,
+                safety_altitude: safetyAlt,
+                max_altitude: flightHeightToMaxAlt(route.flightHeight),
+              }),
+            });
+
+            const data = await res.json();
+            if (!res.ok)
+              return `Terrain routing failed: ${data?.detail ?? "Backend error"}`;
+
+            const coords: [number, number, number][] =
+              data?.features?.[0]?.geometry?.coordinates ?? [];
+            if (coords.length < 2)
+              return "Backend returned an empty route — check DSM file path.";
+
+            const newWaypoints: RouteWaypoint[] = coords.map(
+              ([lon, lat, alt], i) => {
+                if (i === 0)
+                  return {
+                    ...first,
+                    latitude: lat,
+                    longitude: lon,
+                    altitude: Math.round(alt),
+                  };
+                if (i === coords.length - 1)
+                  return {
+                    ...last,
+                    latitude: lat,
+                    longitude: lon,
+                    altitude: Math.round(alt),
+                  };
+                return {
+                  id: `wp-${genId()}`,
+                  latitude: lat,
+                  longitude: lon,
+                  altitude: Math.round(alt),
+                  isTerrainPoint: true,
+                };
+              },
+            );
+
+            const finalWps = restoreViaWaypoints(newWaypoints, viaUserWps);
+            useRouteStore.getState().reorderWaypoints(route.id, finalWps);
+            return `Terrain route generated for "${route.name}" — ${finalWps.length} waypoints with terrain-following altitude (${route.flightHeight ?? "high"} tier).`;
+          }
+
+          case "terrain_optimize_route": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            if (route.waypoints.length < 2)
+              return "Need at least 2 waypoints for terrain routing.";
+
+            const rawUserWpsRaw = route.waypoints.filter(
+              (w) => !w.isTerrainPoint,
+            );
+            const currentZones = useZoneStore.getState().zones;
+            const noFlyZonesPayload = currentZones.map((z) =>
+              z.coordinates.map((c) => [c.lat, c.lng]),
+            );
+
+            // Pre-process: move waypoints out of zones before routing
+            const rawUserWps = moveWaypointsOutOfZones(
+              rawUserWpsRaw,
+              currentZones,
+            );
+
+            // Optimize waypoint order if enough waypoints
+            const userWps =
+              rawUserWps.length >= 4
+                ? optimizeWaypointOrder(rawUserWps, currentZones)
+                : rawUserWps;
+
+            const first = userWps[0];
+            const last = userWps[userWps.length - 1];
+            const viaUserWps = userWps.slice(1, -1);
+            const safetyAlt = Math.min(
+              Math.max(Math.min(...userWps.map((wp) => wp.altitude)), 5),
+              50,
+            );
+            const viaPoints = viaUserWps.map((wp) => [
+              wp.latitude,
+              wp.longitude,
+            ]);
+
+            const res = await fetch("/api/auto-route", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                start: [first.latitude, first.longitude],
+                end: [last.latitude, last.longitude],
+                via_points: viaPoints,
+                safety_altitude: safetyAlt,
+                max_altitude: flightHeightToMaxAlt(route.flightHeight),
+                no_fly_zones: noFlyZonesPayload,
+              }),
+            });
+
+            const data = await res.json();
+            if (!res.ok) {
+              const detail =
+                (data as { detail?: string })?.detail ?? "Backend error";
+              if (detail.includes("could not find a path"))
+                return "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.";
+              return `Terrain routing failed: ${detail}`;
+            }
+
+            const coords: [number, number, number][] =
+              data?.features?.[0]?.geometry?.coordinates ?? [];
+            if (coords.length < 2)
+              return "Backend returned an empty route — check DSM file path.";
+
+            const terrainWaypoints: RouteWaypoint[] = coords.map(
+              ([lon, lat, alt], i) => {
+                if (i === 0)
+                  return {
+                    ...first,
+                    latitude: lat,
+                    longitude: lon,
+                    altitude: Math.round(alt),
+                  };
+                if (i === coords.length - 1)
+                  return {
+                    ...last,
+                    latitude: lat,
+                    longitude: lon,
+                    altitude: Math.round(alt),
+                  };
+                return {
+                  id: `wp-${genId()}`,
+                  latitude: lat,
+                  longitude: lon,
+                  altitude: Math.round(alt),
+                  isTerrainPoint: true,
+                };
+              },
+            );
+
+            let finalWaypoints = restoreViaWaypoints(
+              terrainWaypoints,
+              viaUserWps,
+            );
+
+            // Post-process: reroute segments still clipping no-fly zones
+            const zonesAfter = useZoneStore.getState().zones;
+            finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
+
+            useRouteStore
+              .getState()
+              .reorderWaypoints(route.id, finalWaypoints);
+
+            const stillViolates = routeViolatesZones(
+              finalWaypoints,
+              zonesAfter,
+            );
+            if (stillViolates)
+              return `Route "${route.name}" optimized with ${finalWaypoints.length} terrain-aware waypoints but still intersects restricted zone(s). Consider adjusting waypoints.`;
+            return `Route "${route.name}" fully optimized — ${finalWaypoints.length} terrain-aware waypoints, zone-avoiding, flight height: ${route.flightHeight ?? "high"}.`;
           }
 
           // ─── MISSION MANAGEMENT ─────────────────────────────────────────────
@@ -662,7 +1013,7 @@ export default function ChatBot() {
             },
           ]);
 
-          const result = executeToolCall(
+          const result = await executeToolCall(
             block.name,
             (block.input as Record<string, unknown>) ?? {},
           );

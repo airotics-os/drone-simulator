@@ -76,6 +76,7 @@ import {
   totalRouteDistance,
 } from "@/lib/routeOptimizer";
 import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
+import { restoreViaWaypoints, flightHeightToMaxAlt } from "@/lib/terrainRoute";
 import { useElevationStore } from "@/context/elevationStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { useZoneStore, type RestrictedZone } from "@/context/zoneStore";
@@ -83,6 +84,7 @@ import {
   isWpInZone,
   routeViolatesZones,
   rerouteAroundZones,
+  moveWaypointsOutOfZones,
 } from "@/lib/zoneCheck";
 import { useTranslation } from "@/context/LocaleContext";
 
@@ -318,42 +320,6 @@ function pointToSegmentDist(
 // Re-insert original user via-waypoints into a terrain path by nearest match.
 // For each original via-point, finds the closest terrain point (excluding first/last)
 // and replaces it with the original user waypoint (keeping terrain altitude).
-function restoreViaWaypoints(
-  terrainWps: RouteWaypoint[],
-  viaUserWps: RouteWaypoint[],
-): RouteWaypoint[] {
-  if (viaUserWps.length === 0) return terrainWps;
-  const result = [...terrainWps];
-  const used = new Set<number>([0, result.length - 1]);
-  for (const viaWp of viaUserWps) {
-    let minDist = Infinity;
-    let minIdx = -1;
-    for (let i = 1; i < result.length - 1; i++) {
-      if (used.has(i)) continue;
-      const d = Math.hypot(
-        result[i].latitude - viaWp.latitude,
-        result[i].longitude - viaWp.longitude,
-      );
-      if (d < minDist) {
-        minDist = d;
-        minIdx = i;
-      }
-    }
-    if (minIdx !== -1) {
-      used.add(minIdx);
-      if (viaWp.isPinned) {
-        // Pinned terrain points stay as terrain dots with updated altitude
-        result[minIdx] = { ...viaWp, altitude: result[minIdx].altitude };
-      } else {
-        const { isTerrainPoint: _t, ...rest } = viaWp;
-        void _t;
-        result[minIdx] = { ...rest, altitude: result[minIdx].altitude };
-      }
-    }
-  }
-  return result;
-}
-
 const getStatusColor = (status: string) => {
   switch (status) {
     case "flying":
@@ -579,6 +545,114 @@ export default function MissionsPage() {
     };
   }, []);
 
+  // Auto-check collision for routes that haven't been evaluated yet
+  // (hasCollision is undefined — chart was never opened)
+  useEffect(() => {
+    const unchecked = routes.filter(
+      (r) => r.hasCollision === undefined && r.waypoints.length >= 2,
+    );
+    if (unchecked.length === 0) return;
+
+    let cancelled = false;
+
+    (async () => {
+      for (const route of unchecked) {
+        if (cancelled) break;
+
+        const isPolygon = route.shapeType === "polygon";
+        const rawWps = route.waypoints;
+        const wps =
+          isPolygon && rawWps.length >= 3
+            ? [...rawWps, { ...rawWps[0] }]
+            : rawWps;
+        const dists = cumulativeDistances(wps);
+
+        // Build sample points along the route (same logic as ElevationProfileChart)
+        const samplePoints: Array<{ lat: number; lng: number; dist: number }> =
+          [];
+        for (let i = 0; i < wps.length - 1; i++) {
+          const segLen = dists[i + 1] - dists[i];
+          const steps = Math.max(3, Math.ceil(segLen / 30));
+          for (let s = 0; s <= steps; s++) {
+            if (i > 0 && s === 0) continue;
+            const t = s / steps;
+            samplePoints.push({
+              lat:
+                wps[i].latitude +
+                (wps[i + 1].latitude - wps[i].latitude) * t,
+              lng:
+                wps[i].longitude +
+                (wps[i + 1].longitude - wps[i].longitude) * t,
+              dist: dists[i] + segLen * t,
+            });
+          }
+        }
+        const capped =
+          samplePoints.length > 200
+            ? samplePoints.filter(
+                (_, i) =>
+                  i === 0 ||
+                  i === samplePoints.length - 1 ||
+                  i % Math.ceil(samplePoints.length / 200) === 0,
+              )
+            : samplePoints;
+
+        try {
+          const elevations = await getElevationBatch(
+            capped.map((p) => ({ lat: p.lat, lng: p.lng })),
+          );
+          if (cancelled) break;
+
+          // Store terrain profile so fix_route_collisions can use it
+          const terrainProfile = capped.map((p, i) => ({
+            distance: p.dist,
+            elevation: elevations[i],
+          }));
+          useElevationStore
+            .getState()
+            .setTerrainProfile(route.id, terrainProfile);
+
+          // Check for collision: MSL < terrain at any sample point
+          const mslValues = wps.map(
+            (wp) =>
+              wp.mslAltitude ??
+              (wp.elevation ?? 0) + (wp.relAltitude ?? wp.altitude ?? 0),
+          );
+          let hasCollision = false;
+          for (const pt of terrainProfile) {
+            // Interpolate MSL at this distance
+            let msl = mslValues[0];
+            for (let j = 0; j < dists.length - 1; j++) {
+              if (pt.distance >= dists[j] && pt.distance <= dists[j + 1]) {
+                const segLen = dists[j + 1] - dists[j];
+                const t = segLen > 0 ? (pt.distance - dists[j]) / segLen : 0;
+                msl = mslValues[j] + (mslValues[j + 1] - mslValues[j]) * t;
+                break;
+              }
+            }
+            if (msl < pt.elevation) {
+              hasCollision = true;
+              break;
+            }
+          }
+
+          if (!cancelled) {
+            useRouteStore
+              .getState()
+              .updateRoute(route.id, { hasCollision });
+          }
+        } catch {
+          // Elevation fetch failed — leave hasCollision as undefined
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes.map((r) => r.id + (r.hasCollision ?? "?")).join(",")]);
+
   // Elevation error notifications
   const [notifications, setNotifications] = useState<
     {
@@ -688,7 +762,11 @@ export default function MissionsPage() {
 
   // ── AI Routing: Terrain-aware route via backend A* engine ──
   const handleTerrainRoute = useCallback(
-    async (route: FlightRoute) => {
+    async (routeArg: FlightRoute) => {
+      // Re-read from store to get freshest flightHeight / waypoints
+      const route =
+        useRouteStore.getState().routes.find((r) => r.id === routeArg.id) ??
+        routeArg;
       if (route.waypoints.length < 2) {
         addNotification(
           "Need at least 2 waypoints for terrain routing.",
@@ -717,12 +795,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude:
-              route.flightHeight === "low"
-                ? 40
-                : route.flightHeight === "medium"
-                  ? 80
-                  : 120,
+            max_altitude: flightHeightToMaxAlt(route.flightHeight),
           }),
         });
 
@@ -837,12 +910,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude:
-              route.flightHeight === "low"
-                ? 40
-                : route.flightHeight === "medium"
-                  ? 80
-                  : 120,
+            max_altitude: flightHeightToMaxAlt(route.flightHeight),
             no_fly_zones: noFlyZonesPayload,
           }),
         });
@@ -936,7 +1004,11 @@ export default function MissionsPage() {
 
   // ── AI Routing: Terrain route + optimize order combined ──
   const handleTerrainAndOptimize = useCallback(
-    async (route: FlightRoute) => {
+    async (routeArg: FlightRoute) => {
+      // Re-read from store to get freshest flightHeight / waypoints
+      const route =
+        useRouteStore.getState().routes.find((r) => r.id === routeArg.id) ??
+        routeArg;
       if (route.waypoints.length < 2) {
         addNotification(
           "Need at least 2 waypoints for terrain routing.",
@@ -945,20 +1017,25 @@ export default function MissionsPage() {
         return;
       }
 
-      const rawUserWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const rawUserWpsRaw = route.waypoints.filter((w) => !w.isTerrainPoint);
 
       // Zone-aware routing: read current zones from store
       const currentZones = useZoneStore.getState().zones;
       const noFlyZonesPayload = currentZones.map((z) =>
         z.coordinates.map((c) => [c.lat, c.lng]),
       );
-      const wpsInZone = rawUserWps.filter((wp) =>
-        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
-      );
-      if (wpsInZone.length > 0) {
+
+      // Pre-process: move waypoints out of zones before routing
+      const rawUserWps = moveWaypointsOutOfZones(rawUserWpsRaw, currentZones);
+      const movedCount = rawUserWpsRaw.filter(
+        (wp, i) =>
+          wp.latitude !== rawUserWps[i].latitude ||
+          wp.longitude !== rawUserWps[i].longitude,
+      ).length;
+      if (movedCount > 0) {
         addNotification(
-          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
-          "warning",
+          `Moved ${movedCount} waypoint(s) outside restricted zones for routing.`,
+          "info",
         );
       }
 
@@ -988,12 +1065,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude:
-              route.flightHeight === "low"
-                ? 40
-                : route.flightHeight === "medium"
-                  ? 80
-                  : 120,
+            max_altitude: flightHeightToMaxAlt(route.flightHeight),
             no_fly_zones: noFlyZonesPayload,
           }),
         });
@@ -1087,7 +1159,11 @@ export default function MissionsPage() {
 
   // ── AI Routing: Streaming terrain route + optimize (real-time A* visualization) ──
   const handleTerrainAndOptimizeStream = useCallback(
-    async (route: FlightRoute) => {
+    async (routeArg: FlightRoute) => {
+      // Re-read from store to get freshest flightHeight / waypoints
+      const route =
+        useRouteStore.getState().routes.find((r) => r.id === routeArg.id) ??
+        routeArg;
       if (route.waypoints.length < 2) {
         addNotification(
           "Need at least 2 waypoints for terrain routing.",
@@ -1096,20 +1172,25 @@ export default function MissionsPage() {
         return;
       }
 
-      const rawUserWps = route.waypoints.filter((w) => !w.isTerrainPoint);
+      const rawUserWpsRaw = route.waypoints.filter((w) => !w.isTerrainPoint);
 
       // Zone-aware routing: read current zones from store
       const currentZones = useZoneStore.getState().zones;
       const noFlyZonesPayload = currentZones.map((z) =>
         z.coordinates.map((c) => [c.lat, c.lng]),
       );
-      const wpsInZone = rawUserWps.filter((wp) =>
-        currentZones.some((z) => isWpInZone(wp.latitude, wp.longitude, z)),
-      );
-      if (wpsInZone.length > 0) {
+
+      // Pre-process: move waypoints out of zones before routing
+      const rawUserWps = moveWaypointsOutOfZones(rawUserWpsRaw, currentZones);
+      const movedCount = rawUserWpsRaw.filter(
+        (wp, i) =>
+          wp.latitude !== rawUserWps[i].latitude ||
+          wp.longitude !== rawUserWps[i].longitude,
+      ).length;
+      if (movedCount > 0) {
         addNotification(
-          `${wpsInZone.length} waypoint(s) are inside restricted zones — routing will attempt to avoid them.`,
-          "warning",
+          `Moved ${movedCount} waypoint(s) outside restricted zones for routing.`,
+          "info",
         );
       }
 
@@ -1150,12 +1231,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
-            max_altitude:
-              route.flightHeight === "low"
-                ? 40
-                : route.flightHeight === "medium"
-                  ? 80
-                  : 120,
+            max_altitude: flightHeightToMaxAlt(route.flightHeight),
             no_fly_zones: noFlyZonesPayload,
           }),
         });
@@ -3891,10 +3967,9 @@ export default function MissionsPage() {
                                       onClick={() => {
                                         if (routeWaypointsInZone[route.id]) {
                                           addNotification(
-                                            "Cannot optimize — waypoint(s) are inside a no-fly zone. Move them outside first.",
-                                            "error",
+                                            `${Object.keys(routeWaypointsInZone[route.id] || {}).length} waypoint(s) inside no-fly zone — AI routing will reroute around them.`,
+                                            "warning",
                                           );
-                                          return;
                                         }
                                         handleTerrainAndOptimizeStream(route);
                                       }}
@@ -3903,12 +3978,12 @@ export default function MissionsPage() {
                                       }
                                       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                                         routeWaypointsInZone[route.id]
-                                          ? "text-red-400 bg-red-500/10 hover:bg-red-500/20"
+                                          ? "text-orange-400 bg-orange-500/10 hover:bg-orange-500/20"
                                           : "text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20"
                                       }`}
                                       title={
                                         routeWaypointsInZone[route.id]
-                                          ? "Waypoint(s) inside no-fly zone — move them first"
+                                          ? "Waypoint(s) inside no-fly zone — AI will reroute around them"
                                           : t("mc.optimizeRoute")
                                       }
                                     >

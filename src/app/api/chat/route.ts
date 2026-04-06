@@ -3,22 +3,61 @@ import { NextRequest, NextResponse } from "next/server";
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
 
-const SYSTEM_PROMPT = `You are an AI assistant embedded in a Drone Delivery Management System. You help operators manage their drone fleet, plan missions, manage ground stations, monitor flight routes, and control operations.
+const SYSTEM_PROMPT = `You are an AI assistant embedded in a Drone Delivery Management System. You help operators manage their drone fleet, plan missions, manage ground stations, monitor flight routes, manage restricted zones, and control operations.
 
 You have tools to read current system state and perform actions. When users ask questions, use the list/get tools first to fetch current data, then answer accurately. When asked to perform actions, use the appropriate action tools.
 
 Capabilities:
 - Drone Fleet: Add, remove, update drones; view battery/health/status
-- Route Management: Create, delete flight routes with waypoints
+- Route Management: Create, delete, optimize flight routes; terrain-following routing (low/medium/high altitude); fix terrain/building collisions
 - Station Management: Add, update, delete ground stations
+- Zone Management: Add, delete restricted flight zones (polygon or circle)
 - Mission Management: Create, start, pause, resume, abort, remove missions
 - Alert Management: View and acknowledge system alerts
 - Flight Simulation: Start/stop simulation, set speed
 - Navigation: Navigate to any page in the app
 
+IMPORTANT — Coordinate Placement Rule:
+When creating ANY entity (drone, station, route, zone, mission) and the user has NOT provided explicit coordinates, you MUST:
+1. First call get_map_bbox to get the current visible map area
+2. Generate coordinates WITHIN the returned bounding box (between south/north lat and west/east lng)
+3. Spread entities across the visible area — don't cluster them at the center
+4. For routes, create waypoints that form a reasonable flight path across the bbox
+5. For zones, create polygon coordinates that form a visible shape within the bbox
+
+When a user asks to "set up", "create a demo", "add some drones and fly them", or similar broad requests:
+1. Call get_map_bbox first
+2. Create stations within the bbox
+3. Create drones positioned at or near the stations
+4. Create routes between stations with multiple waypoints within the bbox
+5. Optimize each route using optimize_route
+6. Create zones (restricted areas) within the bbox
+7. Create missions from the routes, assign drones, and start them
+8. Start the simulation
+
+CRITICAL — Route Optimization Rule:
+When asked to "fix", "optimize", or "improve" an EXISTING route, you MUST NEVER delete and recreate it. Instead:
+1. Find the existing route by name or ID using list_routes
+2. Apply optimization tools DIRECTLY on that route:
+   - optimize_route — reorder waypoints (TSP shortest path)
+   - terrain_route — generate terrain-following path on the existing route
+   - terrain_optimize_route — full optimization: TSP + terrain + zone avoidance (BEST option)
+   - fix_route_collisions — raise altitudes to clear terrain/buildings
+   - set_flight_height — change altitude tier (low/medium/high) before terrain routing
+3. These tools modify the route IN PLACE — they update its waypoints without deleting it
+4. If the user says "optimize" without specifics, prefer terrain_optimize_route
+5. ONLY delete a route if the user EXPLICITLY asks to delete it
+
 Always confirm completed actions with relevant details. Be concise and precise.`;
 
 const tools = [
+  // ---- MAP CONTEXT ----
+  {
+    name: "get_map_bbox",
+    description:
+      "Get the current visible map bounding box (south, west, north, east, center). MUST be called before creating any entity without explicit coordinates.",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
   // ---- READ TOOLS ----
   {
     name: "list_drones",
@@ -225,6 +264,124 @@ const tools = [
       properties: {
         route_id: { type: "string" },
         route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "optimize_route",
+    description:
+      "Optimize a flight route by reordering waypoints to minimize total distance. Uses nearest-neighbor + 2-opt algorithm. Avoids restricted zones. Requires at least 4 waypoints. Not applicable to circle or polygon shapes.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "fix_route_collisions",
+    description:
+      "Fix terrain and building collisions on a route by raising waypoint altitudes to clear obstacles with a 25m safety margin. Requires terrain profile data to be loaded (elevation chart must have been opened for the route at least once).",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "set_flight_height",
+    description:
+      "Set the flight height tier for a route. Controls max altitude used in terrain routing: low=40m, medium=80m, high=120m.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+        height: {
+          type: "string",
+          enum: ["low", "medium", "high"],
+          description: "Flight height tier",
+        },
+      },
+      required: ["height"],
+    },
+  },
+  {
+    name: "terrain_route",
+    description:
+      "Generate a terrain-following route using the A* pathfinding backend. Replaces route waypoints with terrain-aware path that follows elevation data. Uses the route's flightHeight (low/medium/high) for max altitude. Requires at least 2 waypoints.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "terrain_optimize_route",
+    description:
+      "Optimize waypoint order (TSP) then generate terrain-following route with zone avoidance. Combines optimization + terrain routing + no-fly zone rerouting. Best tool for fully optimizing a route. Requires at least 2 waypoints.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  // ---- ZONE MANAGEMENT ----
+  {
+    name: "list_zones",
+    description: "List all restricted flight zones",
+    input_schema: { type: "object" as const, properties: {}, required: [] },
+  },
+  {
+    name: "add_zone",
+    description:
+      "Add a restricted flight zone (polygon or circle). For polygon provide at least 3 coordinate pairs. For circle provide a single center coordinate.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        name: { type: "string", description: "Zone name" },
+        shape_type: {
+          type: "string",
+          enum: ["polygon", "circle"],
+          description: "Shape type (default polygon)",
+        },
+        coordinates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              lat: { type: "number" },
+              lng: { type: "number" },
+            },
+            required: ["lat", "lng"],
+          },
+          description:
+            "Array of {lat, lng} coordinates. For polygon: at least 3 vertices. For circle: single center point.",
+        },
+      },
+      required: ["name", "coordinates"],
+    },
+  },
+  {
+    name: "delete_zone",
+    description: "Delete a restricted zone by ID or name",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        zone_id: { type: "string" },
+        zone_name: { type: "string" },
       },
       required: [],
     },

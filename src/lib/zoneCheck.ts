@@ -149,6 +149,71 @@ function walkPolygonVertices(
   return vertices;
 }
 
+/**
+ * For a point inside a zone, find the nearest point on the zone boundary
+ * and push it outside by BUFFER_DEG.
+ */
+function nearestBoundaryPoint(
+  lat: number,
+  lng: number,
+  zone: RestrictedZone,
+): { lat: number; lng: number } {
+  const pts = zone.coordinates;
+  const n = pts.length;
+  let bestLat = lat,
+    bestLng = lng,
+    bestDist = Infinity;
+
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = pts[j].lat,
+      ay = pts[j].lng;
+    const bx = pts[i].lat,
+      by = pts[i].lng;
+    // Project point onto edge segment
+    const dx = bx - ax,
+      dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((lat - ax) * dx + (lng - ay) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx;
+    const py = ay + t * dy;
+    const dist = Math.sqrt((lat - px) ** 2 + (lng - py) ** 2);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestLat = px;
+      bestLng = py;
+    }
+  }
+
+  // Offset away from centroid
+  const centroid = zoneCentroid(zone);
+  return offsetFromCentroid(bestLat, bestLng, centroid);
+}
+
+/**
+ * Move any waypoints that are inside no-fly zones to the nearest point
+ * outside the zone boundary. Preserves all other waypoint properties.
+ * First and last waypoints are also moved if needed.
+ */
+export function moveWaypointsOutOfZones(
+  waypoints: RouteWaypoint[],
+  zones: RestrictedZone[],
+): RouteWaypoint[] {
+  if (zones.length === 0 || waypoints.length === 0) return waypoints;
+  const validZones = zones.filter((z) => z.coordinates.length >= 3);
+  if (validZones.length === 0) return waypoints;
+
+  return waypoints.map((wp) => {
+    for (const zone of validZones) {
+      if (isWpInZone(wp.latitude, wp.longitude, zone)) {
+        const moved = nearestBoundaryPoint(wp.latitude, wp.longitude, zone);
+        return { ...wp, latitude: moved.lat, longitude: moved.lng };
+      }
+    }
+    return wp;
+  });
+}
+
 /** Total path length of a sequence of lat/lng points. */
 function pathLength(points: Array<{ lat: number; lng: number }>): number {
   let total = 0;
@@ -257,13 +322,11 @@ export function rerouteAroundZones(
   }
 
   // Final cleanup: if any individual waypoints ended up inside a zone, nudge them out
-  for (let i = 1; i < result.length - 1; i++) {
-    if (!result[i].isTerrainPoint) continue;
+  for (let i = 0; i < result.length; i++) {
     for (const zone of validZones) {
       if (isWpInZone(result[i].latitude, result[i].longitude, zone)) {
-        const centroid = zoneCentroid(zone);
-        const offset = offsetFromCentroid(result[i].latitude, result[i].longitude, centroid);
-        result[i] = { ...result[i], latitude: offset.lat, longitude: offset.lng };
+        const moved = nearestBoundaryPoint(result[i].latitude, result[i].longitude, zone);
+        result[i] = { ...result[i], latitude: moved.lat, longitude: moved.lng };
       }
     }
   }

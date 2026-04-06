@@ -15,7 +15,12 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Eye, EyeOff, Loader2, Lock, Cpu, Terminal } from "lucide-react";
 import gsap from "gsap";
-import AnimatedMapBackground from "./AnimatedMapBackground";
+import dynamic from "next/dynamic";
+
+const AnimatedMapBackground = dynamic(
+  () => import("./AnimatedMapBackground"),
+  { ssr: false }
+);
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
