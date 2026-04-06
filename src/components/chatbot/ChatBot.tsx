@@ -583,12 +583,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
 
             const data = await res.json();
             if (!res.ok)
-              return `Terrain routing failed: ${data?.detail ?? "Backend error"}`;
+              return `Terrain routing backend unavailable or failed (${data?.detail ?? "Backend error"}). Use optimize_route and fix_route_collisions instead.`;
 
             const coords: [number, number, number][] =
               data?.features?.[0]?.geometry?.coordinates ?? [];
             if (coords.length < 2)
-              return "Backend returned an empty route — check DSM file path.";
+              return "Terrain backend returned empty route. Use optimize_route and fix_route_collisions instead.";
 
             const newWaypoints: RouteWaypoint[] = coords.map(
               ([lon, lat, alt], i) => {
@@ -679,15 +679,13 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (!res.ok) {
               const detail =
                 (data as { detail?: string })?.detail ?? "Backend error";
-              if (detail.includes("could not find a path"))
-                return "Routing failed — one or more waypoints are inside a no-fly zone. Move them outside and try again.";
-              return `Terrain routing failed: ${detail}`;
+              return `Terrain routing backend unavailable or failed (${detail}). Use optimize_route and fix_route_collisions instead — they work without the backend.`;
             }
 
             const coords: [number, number, number][] =
               data?.features?.[0]?.geometry?.coordinates ?? [];
             if (coords.length < 2)
-              return "Backend returned an empty route — check DSM file path.";
+              return "Terrain backend returned empty route. Use optimize_route and fix_route_collisions instead.";
 
             const terrainWaypoints: RouteWaypoint[] = coords.map(
               ([lon, lat, alt], i) => {

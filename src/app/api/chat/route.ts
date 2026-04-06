@@ -48,6 +48,18 @@ When asked to "fix", "optimize", or "improve" an EXISTING route, you MUST NEVER 
 4. If the user says "optimize" without specifics, prefer terrain_optimize_route
 5. ONLY delete a route if the user EXPLICITLY asks to delete it
 
+CRITICAL — Auto-Fix Behavior:
+- NEVER ask the user what to do or offer multiple choices. Just fix it automatically.
+- NEVER suggest deleting zones or routes to work around problems. Always route AROUND zones.
+- NEVER say "I can't do this because of X". Use the available tools to fix the problem.
+- When terrain_optimize_route fails (e.g. backend not available), automatically fall back to:
+  1. optimize_route (reorder waypoints)
+  2. fix_route_collisions (raise altitudes)
+  Both work without the terrain backend.
+- When a tool reports "already optimal" or "no adjustments needed", that means it's DONE — report success.
+- When zones are in the way, the tools handle zone avoidance automatically. Just call the tool.
+- Apply ALL relevant optimization tools in sequence, don't stop after one.
+
 Always confirm completed actions with relevant details. Be concise and precise.`;
 
 const tools = [
