@@ -863,7 +863,7 @@ export function MissionControlPanel() {
                                 <div className="flex flex-col items-center py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.04]">
                                   <ArrowUp className="w-3 h-3 text-muted-foreground mb-0.5" />
                                   <span className="font-mono text-[11px] font-bold text-foreground">
-                                    {minAlt}–{maxAlt}m
+                                    {Math.round(maxAlt)}m
                                   </span>
                                   <span className="text-[8px] text-muted-foreground uppercase tracking-wider">
                                     {t("mcp.altitude")}

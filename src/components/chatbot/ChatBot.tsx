@@ -8,7 +8,7 @@ import { useMapStore } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
 import { useZoneStore } from "@/context/zoneStore";
 import { getGlobalMainMap } from "@/context/MapLibreContext";
-import type { Drone, Mission, Alert } from "@/context/droneStore";
+import type { Drone, DroneStatus, Mission, Alert } from "@/context/droneStore";
 import type { Station } from "@/context/mapStore";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import type { RestrictedZone } from "@/context/zoneStore";
@@ -18,6 +18,7 @@ import {
   totalRouteDistance,
 } from "@/lib/routeOptimizer";
 import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
+import { convertRouteToMission } from "@/lib/routeToMission";
 import { cumulativeDistances } from "@/lib/geo";
 import { restoreViaWaypoints, flightHeightToMaxAlt } from "@/lib/terrainRoute";
 import {
@@ -784,6 +785,40 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           // ─── MISSION MANAGEMENT ─────────────────────────────────────────────
+          case "assign_route_to_mission": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            if (route.waypoints.length < 2)
+              return "Route needs at least 2 waypoints.";
+
+            // Convert route to mission using the same logic as the UI
+            const converted = convertRouteToMission(route);
+            const drone = findDrone(
+              input.drone_id as string,
+              input.drone_name as string,
+            );
+            const missionData: Omit<Mission, "id" | "createdAt"> = {
+              name: converted.name,
+              description: converted.description,
+              type: converted.type === "survey" ? "survey" : "custom",
+              priority: (input.priority as Mission["priority"]) ?? "normal",
+              status: "planned",
+              waypoints: converted.waypoints,
+              droneId: drone?.id ?? undefined,
+              sourceRouteId: route.id,
+              shapeType: converted.shapeType,
+              surveyBoundary: converted.surveyBoundary,
+            };
+            useDroneStore.getState().addMission(missionData);
+            const added = useDroneStore
+              .getState()
+              .missions.find((m) => m.name === converted.name);
+            return `Mission "${converted.name}" created from route "${route.name}" with ${converted.waypoints.length} optimized waypoints (ID: ${added?.id ?? "unknown"}).${drone ? ` Assigned to drone "${drone.name}".` : ""}`;
+          }
+
           case "add_mission": {
             const rawWps =
               (input.waypoints as Array<{
@@ -857,6 +892,34 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               return `Mission is "${mission.status}", not paused.`;
             useDroneStore.getState().resumeMission(mission.id);
             return `Mission "${mission.name}" resumed.`;
+          }
+
+          case "stop_drone": {
+            let drone = findDrone(
+              input.drone_id as string,
+              input.drone_name as string,
+            );
+            // If no drone specified, find the first active/in-flight drone
+            if (!drone) {
+              drone = ds.drones.find(
+                (d) =>
+                  d.status === "flying" ||
+                  d.status === "hovering" ||
+                  d.status === "returning",
+              );
+            }
+            if (!drone) return "No active drone found to stop.";
+            const store = useDroneStore.getState();
+            // Abort the drone's current mission if it has one
+            if (drone.currentMissionId) {
+              store.abortMission(drone.currentMissionId);
+            }
+            // Set drone to idle (matching what the UI stop button does)
+            store.updateDrone(drone.id, {
+              status: "idle" as DroneStatus,
+              isTracking: false,
+            });
+            return `Drone "${drone.name}" stopped.`;
           }
 
           case "abort_mission": {

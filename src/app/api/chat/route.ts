@@ -27,7 +27,7 @@ When a user mentions place names or addresses (e.g. "make a route from Gangnam t
 5. Call terrain_optimize_route on the new route (backend A* terrain routing + zone avoidance)
    - If terrain_optimize_route fails, fall back to: reroute_around_zones → optimize_route
 6. Call fix_route_collisions to fix any remaining terrain/building conflicts
-7. Assign the route to an available drone: create a mission (add_mission) with the route waypoints and the drone_id of an idle drone, then start_mission
+7. Assign the route to an available drone: call assign_route_to_mission with the route_id/route_name and drone_id of an idle drone, then start_mission
 
 IMPORTANT — Drone Assignment:
 - ALWAYS call list_drones first to check what drones exist. Use the actual drones stored in the system.
@@ -65,7 +65,7 @@ Apply optimization tools DIRECTLY on the route IN THIS ORDER:
   3. ALWAYS call fix_route_collisions LAST — raises altitudes to clear terrain/buildings
 
 When creating a new route (whether from geocoded places or manual coordinates):
-  list_drones → list_zones → add_route (straight line) → terrain_optimize_route → fix_route_collisions → add_mission (assign drone) → start_mission
+  list_drones → list_zones → add_route (straight line) → terrain_optimize_route → fix_route_collisions → assign_route_to_mission (assign drone) → start_mission
   (If terrain_optimize_route fails: reroute_around_zones → optimize_route → fix_route_collisions)
   Always call list_drones and list_zones FIRST so you know what drones and zones exist.
 
@@ -453,8 +453,31 @@ const tools = [
   },
   // ---- MISSION MANAGEMENT ----
   {
+    name: "assign_route_to_mission",
+    description:
+      "Create a mission directly from an existing flight route. This reads the route's actual optimized waypoints from the route store and converts them into a mission. PREFERRED over add_mission when you have a route — ensures the optimized waypoints are used.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string", description: "ID of the route to assign" },
+        route_name: {
+          type: "string",
+          description: "Name of the route to assign",
+        },
+        drone_id: { type: "string", description: "Drone ID to assign" },
+        drone_name: { type: "string", description: "Drone name to assign" },
+        priority: {
+          type: "string",
+          enum: ["low", "normal", "high", "urgent"],
+        },
+      },
+      required: [],
+    },
+  },
+  {
     name: "add_mission",
-    description: "Create a new mission",
+    description:
+      "Create a new mission with manual waypoints. Use assign_route_to_mission instead when you have a route.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -519,6 +542,19 @@ const tools = [
       properties: {
         mission_id: { type: "string" },
         mission_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "stop_drone",
+    description:
+      "Stop a drone immediately. Sets the drone to idle and aborts its current mission if any. Use this when the user says 'stop drone' or 'stop the drone'.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        drone_id: { type: "string" },
+        drone_name: { type: "string" },
       },
       required: [],
     },
