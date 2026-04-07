@@ -69,6 +69,14 @@ When creating a new route (whether from geocoded places or manual coordinates):
   (If terrain_optimize_route fails: reroute_around_zones → optimize_route → fix_route_collisions)
   Always call list_drones and list_zones FIRST so you know what drones and zones exist.
 
+CRITICAL — Route Must Be Error-Free Before Assignment:
+  Do NOT call assign_route_to_mission until the route passes ALL checks:
+    1. No terrain/building collisions (run fix_route_collisions)
+    2. No restricted zone violations (run terrain_optimize_route or reroute_around_zones)
+    3. No sharp turns exceeding 90° (run terrain_optimize_route)
+  If assign_route_to_mission returns validation errors, fix each issue using the tools above, then retry.
+  NEVER skip these steps — an unoptimized route must not be assigned to a drone.
+
 CRITICAL — Auto-Fix Behavior:
 - NEVER ask the user what to do or offer multiple choices. Just fix it automatically.
 - NEVER suggest deleting zones or routes to work around problems. Always route AROUND zones.

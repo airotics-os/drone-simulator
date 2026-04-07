@@ -83,6 +83,95 @@ function buildDefaultTelemetry(lat: number, lng: number) {
   };
 }
 
+/** Max allowed turn angle in degrees (0 = straight, 180 = U-turn). */
+const MAX_TURN_ANGLE = 90;
+
+/**
+ * Calculate turn angle at point B in the sequence A → B → C.
+ * Returns degrees (0 = straight, 180 = full U-turn), or null if points overlap.
+ */
+function turnAngle(
+  a: RouteWaypoint,
+  b: RouteWaypoint,
+  c: RouteWaypoint,
+): number | null {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const bearingBA = Math.atan2(
+    Math.sin(toRad(a.longitude - b.longitude)) * Math.cos(toRad(a.latitude)),
+    Math.cos(toRad(b.latitude)) * Math.sin(toRad(a.latitude)) -
+      Math.sin(toRad(b.latitude)) *
+        Math.cos(toRad(a.latitude)) *
+        Math.cos(toRad(a.longitude - b.longitude)),
+  );
+  const bearingBC = Math.atan2(
+    Math.sin(toRad(c.longitude - b.longitude)) * Math.cos(toRad(c.latitude)),
+    Math.cos(toRad(b.latitude)) * Math.sin(toRad(c.latitude)) -
+      Math.sin(toRad(b.latitude)) *
+        Math.cos(toRad(c.latitude)) *
+        Math.cos(toRad(c.longitude - b.longitude)),
+  );
+  let diff = Math.abs(bearingBA - bearingBC);
+  if (diff > Math.PI) diff = 2 * Math.PI - diff;
+  const dlat = a.latitude - b.latitude;
+  const dlng = a.longitude - b.longitude;
+  const distAB = Math.sqrt(dlat * dlat + dlng * dlng);
+  const dlat2 = b.latitude - c.latitude;
+  const dlng2 = b.longitude - c.longitude;
+  const distBC = Math.sqrt(dlat2 * dlat2 + dlng2 * dlng2);
+  if (distAB < 1e-7 || distBC < 1e-7) return null;
+  return 180 - (diff * 180) / Math.PI;
+}
+
+/**
+ * Remove intermediate terrain waypoints that create turns sharper than MAX_TURN_ANGLE.
+ * Preserves first, last, and user-placed waypoints.
+ */
+function removeSharpTurns(waypoints: RouteWaypoint[]): RouteWaypoint[] {
+  if (waypoints.length <= 2) return waypoints;
+  const result = [waypoints[0]];
+  for (let i = 1; i < waypoints.length - 1; i++) {
+    const prev = result[result.length - 1];
+    const curr = waypoints[i];
+    const next = waypoints[i + 1];
+    // Never remove user-placed waypoints
+    if (!curr.isTerrainPoint) {
+      result.push(curr);
+      continue;
+    }
+    const angle = turnAngle(prev, curr, next);
+    if (angle === null || angle <= MAX_TURN_ANGLE) {
+      result.push(curr);
+    }
+    // else: skip this waypoint (sharp turn)
+  }
+  result.push(waypoints[waypoints.length - 1]);
+  return result;
+}
+
+/** Backend route URL — tries Next.js API proxy first, falls back to direct backend */
+const BACKEND_ROUTE_URL =
+  process.env.NEXT_PUBLIC_DRONE_ROUTE_URL ??
+  `http://localhost:${process.env.NEXT_PUBLIC_DRONE_ROUTE_PORT ?? 8000}`;
+
+async function fetchAutoRoute(
+  body: Record<string, unknown>,
+): Promise<Response> {
+  // Try Next.js API proxy first
+  const proxyRes = await fetch("/api/auto-route", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (proxyRes.ok) return proxyRes;
+
+  // Fallback: call backend directly
+  return fetch(`${BACKEND_ROUTE_URL}/api/route`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 // ─── Tool Executor ────────────────────────────────────────────────────────────
 
 function useToolExecutor(router: ReturnType<typeof useRouter>) {
@@ -534,11 +623,84 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.route_name as string,
             );
             if (!route) return "Route not found.";
+            if (route.waypoints.length < 2)
+              return "Route needs at least 2 waypoints.";
+
             const elevStore = useElevationStore.getState();
-            const terrainProfile = elevStore.getTerrainProfile(route.id);
-            const surfaceProfile = elevStore.getSurfaceProfile(route.id);
-            if (!terrainProfile || terrainProfile.length === 0)
-              return "No terrain profile data available. The elevation chart needs to be opened for this route first to load terrain data.";
+            let terrainProfile = elevStore.getTerrainProfile(route.id);
+            let surfaceProfile = elevStore.getSurfaceProfile(route.id);
+
+            // If no cached profile, fetch terrain & surface data on the fly
+            if (!terrainProfile || terrainProfile.length === 0) {
+              const { getElevationBatch } = await import("@/lib/elevation");
+              const { getSurfaceHeightBatch } =
+                await import("@/lib/buildingHeight");
+              const wps = route.waypoints;
+              const cumDists = cumulativeDistances(wps);
+              const totalDist = cumDists[cumDists.length - 1] || 1;
+
+              // Sample ~100 points along the route for terrain profile
+              const sampleCount = Math.min(Math.max(wps.length * 3, 50), 200);
+              const samplePoints: {
+                lat: number;
+                lng: number;
+                dist: number;
+              }[] = [];
+              for (let s = 0; s <= sampleCount; s++) {
+                const d = (s / sampleCount) * totalDist;
+                // Find which segment this distance falls on
+                let segIdx = 0;
+                for (let j = 1; j < cumDists.length; j++) {
+                  if (cumDists[j] >= d) {
+                    segIdx = j - 1;
+                    break;
+                  }
+                  segIdx = j - 1;
+                }
+                const segStart = cumDists[segIdx];
+                const segEnd = cumDists[segIdx + 1] ?? segStart;
+                const t =
+                  segEnd > segStart ? (d - segStart) / (segEnd - segStart) : 0;
+                const lat =
+                  wps[segIdx].latitude +
+                  ((wps[segIdx + 1]?.latitude ?? wps[segIdx].latitude) -
+                    wps[segIdx].latitude) *
+                    t;
+                const lng =
+                  wps[segIdx].longitude +
+                  ((wps[segIdx + 1]?.longitude ?? wps[segIdx].longitude) -
+                    wps[segIdx].longitude) *
+                    t;
+                samplePoints.push({ lat, lng, dist: d });
+              }
+
+              try {
+                const elevations = await getElevationBatch(
+                  samplePoints.map((p) => ({ lat: p.lat, lng: p.lng })),
+                );
+                terrainProfile = samplePoints.map((p, i) => ({
+                  distance: p.dist,
+                  elevation: elevations[i],
+                }));
+                elevStore.setTerrainProfile(route.id, terrainProfile);
+
+                const heights = await getSurfaceHeightBatch(
+                  samplePoints.map((p) => ({ lat: p.lat, lng: p.lng })),
+                );
+                surfaceProfile = samplePoints.map((p, i) => ({
+                  distance: p.dist,
+                  surfaceHeight: heights[i],
+                }));
+                elevStore.setSurfaceProfile(route.id, surfaceProfile);
+              } catch (err) {
+                console.warn(
+                  "[fix_route_collisions] Failed to fetch elevation data:",
+                  err,
+                );
+                return "Failed to fetch terrain elevation data. Please try again.";
+              }
+            }
+
             const cumDists = cumulativeDistances(route.waypoints);
             const { waypoints: fixed, fixedCount } = rerouteAroundCollisions(
               route.waypoints,
@@ -589,16 +751,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               wp.longitude,
             ]);
 
-            const res = await fetch("/api/auto-route", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                start: [first.latitude, first.longitude],
-                end: [last.latitude, last.longitude],
-                via_points: viaPoints,
-                safety_altitude: safetyAlt,
-                max_altitude: flightHeightToMaxAlt(route.flightHeight),
-              }),
+            const res = await fetchAutoRoute({
+              start: [first.latitude, first.longitude],
+              end: [last.latitude, last.longitude],
+              via_points: viaPoints,
+              safety_altitude: safetyAlt,
+              max_altitude: flightHeightToMaxAlt(route.flightHeight),
             });
 
             const data = await res.json();
@@ -636,7 +794,9 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               },
             );
 
-            const finalWps = restoreViaWaypoints(newWaypoints, viaUserWps);
+            const finalWps = removeSharpTurns(
+              restoreViaWaypoints(newWaypoints, viaUserWps),
+            );
             useRouteStore.getState().reorderWaypoints(route.id, finalWps);
             return `Terrain route generated for "${route.name}" — ${finalWps.length} waypoints with terrain-following altitude (${route.flightHeight ?? "high"} tier).`;
           }
@@ -682,17 +842,13 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               wp.longitude,
             ]);
 
-            const res = await fetch("/api/auto-route", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                start: [first.latitude, first.longitude],
-                end: [last.latitude, last.longitude],
-                via_points: viaPoints,
-                safety_altitude: safetyAlt,
-                max_altitude: flightHeightToMaxAlt(route.flightHeight),
-                no_fly_zones: noFlyZonesPayload,
-              }),
+            const res = await fetchAutoRoute({
+              start: [first.latitude, first.longitude],
+              end: [last.latitude, last.longitude],
+              via_points: viaPoints,
+              safety_altitude: safetyAlt,
+              max_altitude: flightHeightToMaxAlt(route.flightHeight),
+              no_fly_zones: noFlyZonesPayload,
             });
 
             const data = await res.json();
@@ -733,9 +889,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               },
             );
 
-            let finalWaypoints = restoreViaWaypoints(
-              terrainWaypoints,
-              viaUserWps,
+            let finalWaypoints = removeSharpTurns(
+              restoreViaWaypoints(terrainWaypoints, viaUserWps),
             );
 
             // Post-process: reroute segments still clipping no-fly zones
@@ -786,13 +941,63 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
 
           // ─── MISSION MANAGEMENT ─────────────────────────────────────────────
           case "assign_route_to_mission": {
-            const route = findRoute(
-              input.route_id as string,
-              input.route_name as string,
-            );
+            // Read fresh route state (not the snapshot) to get latest optimized waypoints
+            const freshRoutes = useRouteStore.getState().routes;
+            const routeId = input.route_id as string;
+            const routeName = input.route_name as string;
+            const route = routeId
+              ? freshRoutes.find((r) => r.id === routeId)
+              : routeName
+                ? freshRoutes.find(
+                    (r) => r.name.toLowerCase() === routeName.toLowerCase(),
+                  )
+                : undefined;
             if (!route) return "Route not found.";
             if (route.waypoints.length < 2)
               return "Route needs at least 2 waypoints.";
+
+            // ── Pre-assignment validation ──
+            const errors: string[] = [];
+
+            // 1. Check collision flag
+            if (route.hasCollision) {
+              errors.push(
+                "route has terrain/building collisions — run fix_route_collisions first",
+              );
+            }
+
+            // 2. Check zone violations
+            const currentZones = useZoneStore.getState().zones;
+            if (
+              currentZones.length > 0 &&
+              routeViolatesZones(route.waypoints, currentZones)
+            ) {
+              errors.push(
+                "route intersects restricted zone(s) — run terrain_optimize_route or reroute_around_zones first",
+              );
+            }
+
+            // 3. Check sharp turns
+            const sharpTurns: string[] = [];
+            for (let i = 1; i < route.waypoints.length - 1; i++) {
+              const angle = turnAngle(
+                route.waypoints[i - 1],
+                route.waypoints[i],
+                route.waypoints[i + 1],
+              );
+              if (angle !== null && angle > MAX_TURN_ANGLE) {
+                sharpTurns.push(`WP${i + 1}: ${angle.toFixed(0)}°`);
+              }
+            }
+            if (sharpTurns.length > 0) {
+              errors.push(
+                `${sharpTurns.length} sharp turn(s) exceed ${MAX_TURN_ANGLE}° (${sharpTurns.join(", ")}) — run terrain_optimize_route to fix`,
+              );
+            }
+
+            if (errors.length > 0) {
+              return `Cannot assign route "${route.name}" — it has issues that must be fixed first:\n• ${errors.join("\n• ")}`;
+            }
 
             // Convert route to mission using the same logic as the UI
             const converted = convertRouteToMission(route);
@@ -820,6 +1025,14 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           case "add_mission": {
+            // If routes exist, reject and redirect to assign_route_to_mission
+            const existingRoutes = useRouteStore.getState().routes;
+            if (existingRoutes.length > 0) {
+              const routeNames = existingRoutes
+                .map((r) => `"${r.name}"`)
+                .join(", ");
+              return `Use assign_route_to_mission instead of add_mission when routes exist. Available routes: ${routeNames}. The assign_route_to_mission tool reads the actual optimized waypoints from the route store.`;
+            }
             const rawWps =
               (input.waypoints as Array<{
                 latitude: number;
