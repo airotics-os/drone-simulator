@@ -13,13 +13,13 @@ Frontend (React/Cesium)  -->  Next.js API Bridge  -->  Python Backend (FastAPI)
    UI + visualization          proxy + auth             A* + DSM processing
 ```
 
-| Layer | Key Files |
-|-------|-----------|
-| Backend | `backend/drone-route-kr/src/router.py`, `api.py`, `geo_utils.py`, `dstar_lite.py` |
-| API Bridge | `src/app/api/auto-route/route.ts`, `src/app/api/auto-route/stream/route.ts` |
-| Frontend Stores | `src/context/routeStore.ts`, `elevationStore.ts`, `zoneStore.ts` |
-| Frontend Libs | `src/lib/elevation.ts`, `collisionRerouter.ts`, `routeOptimizer.ts`, `collisionCheck.ts` |
-| Frontend UI | `src/components/map/ui/MissionControlPanel.tsx`, `ElevationProfileChart.tsx` |
+| Layer           | Key Files                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| Backend         | `backend/drone-route-kr/src/router.py`, `api.py`, `geo_utils.py`, `dstar_lite.py`        |
+| API Bridge      | `src/app/api/auto-route/route.ts`, `src/app/api/auto-route/stream/route.ts`              |
+| Frontend Stores | `src/context/routeStore.ts`, `elevationStore.ts`, `zoneStore.ts`                         |
+| Frontend Libs   | `src/lib/elevation.ts`, `collisionRerouter.ts`, `routeOptimizer.ts`, `collisionCheck.ts` |
+| Frontend UI     | `src/components/map/ui/MissionControlPanel.tsx`, `ElevationProfileChart.tsx`             |
 
 ---
 
@@ -117,6 +117,7 @@ _SESSION_TTL_S: float = 600.0           # 10-minute expiration
 ```
 
 When a route request hits an existing session:
+
 1. Detect changed cells between old and new weight matrices.
 2. Call `planner.replan(new_start, cost_changes)` instead of full recompute.
 3. Reuse the majority of previous computation for dramatically faster updates.
@@ -133,16 +134,16 @@ Streaming generator using `dstar_lite_generator()`. Emits the same SSE event for
 
 ### 3.3 SSE Event Types (both algorithms)
 
-| Event | Purpose |
-|-------|---------|
-| `start` | Total number of segments |
-| `segment_start` | Begin pathfinding for segment i |
-| `progress` | Explored count + open set size |
+| Event             | Purpose                                 |
+| ----------------- | --------------------------------------- |
+| `start`           | Total number of segments                |
+| `segment_start`   | Begin pathfinding for segment i         |
+| `progress`        | Explored count + open set size          |
 | `frontier_pixels` | `[[row, col], ...]` of current frontier |
-| `frontier` | Same as above but in `[lon, lat]` WGS84 |
-| `raw_path` | Unsmoothed path preview |
-| `segment_done` | Final waypoints for segment |
-| `done` | Total waypoint count |
+| `frontier`        | Same as above but in `[lon, lat]` WGS84 |
+| `raw_path`        | Unsmoothed path preview                 |
+| `segment_done`    | Final waypoints for segment             |
+| `done`            | Total waypoint count                    |
 
 ### 3.4 Via-point support
 
@@ -194,6 +195,7 @@ _SESSION_TTL_S            = 600.0     # D* Lite session cache expiration (10 min
 ### `POST /api/route` -- Synchronous
 
 **Request:**
+
 ```json
 {
   "start": [lat, lon],
@@ -252,6 +254,7 @@ Both endpoints are proxied through Next.js API routes at `/api/auto-route` and `
 3. Per-waypoint elevation/surfaceHeight fields (coarse fallback).
 
 Two collision types:
+
 - **Terrain collision**: waypoint MSL altitude < terrain elevation.
 - **Building collision**: terrain < waypoint MSL < building roof height.
 
@@ -281,6 +284,7 @@ Two collision types:
 ### Zone intersection check
 
 `segmentCrossesZone()` performs:
+
 - Line-segment vs polygon-edge intersection tests.
 - Point-in-polygon check for segment endpoints.
 

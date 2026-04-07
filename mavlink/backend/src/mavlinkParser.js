@@ -273,7 +273,7 @@ function parsePayload(msgId, payload) {
       if (payload.length < 2) return null;
       const severity = payload[0];
       const textBuf = payload.slice(1);
-      const text = textBuf.toString('ascii').replace(/\0+$/, '');
+      const text = textBuf.toString("ascii").replace(/\0+$/, "");
       return {
         name: "STATUSTEXT",
         fields: { severity, text },
@@ -282,8 +282,15 @@ function parsePayload(msgId, payload) {
 
     default:
       // Log unknown message IDs for debugging (only uncommon ones)
-      if (![0, 24, 27, 30, 33, 35, 36, 42, 62, 65, 74, 109, 116, 125, 136, 147, 150, 152, 163, 165, 178, 182, 193, 226, 230, 241, 242].includes(msgId)) {
-        console.log(`[PARSE] Unknown message ID: ${msgId}, payload length: ${payload.length}`);
+      if (
+        ![
+          0, 24, 27, 30, 33, 35, 36, 42, 62, 65, 74, 109, 116, 125, 136, 147,
+          150, 152, 163, 165, 178, 182, 193, 226, 230, 241, 242,
+        ].includes(msgId)
+      ) {
+        console.log(
+          `[PARSE] Unknown message ID: ${msgId}, payload length: ${payload.length}`,
+        );
       }
       return null;
   }

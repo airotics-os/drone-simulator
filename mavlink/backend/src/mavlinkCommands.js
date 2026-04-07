@@ -363,10 +363,14 @@ class MissionUploader {
       udpSocket.send(frame, port, address);
       const fmt = useIntFormat ? "INT" : "FLOAT";
       if (seq === 0 || seq === state.items.length - 1 || seq % 20 === 0) {
-        console.log(`[CMD] Sent mission item ${seq}/${state.items.length} (cmd=${item.command}, ${fmt})`);
+        console.log(
+          `[CMD] Sent mission item ${seq}/${state.items.length} (cmd=${item.command}, ${fmt})`,
+        );
       }
     } else {
-      console.warn(`[CMD] Requested seq ${seq} out of range (${state.items.length} items)`);
+      console.warn(
+        `[CMD] Requested seq ${seq} out of range (${state.items.length} items)`,
+      );
     }
   }
 
@@ -406,25 +410,31 @@ function sendSetModeCmd(udpSocket, address, port, systemId, modeName) {
 }
 
 function sendArm(udpSocket, address, port, systemId) {
-  const frame = encodeCommandLong(systemId, MAV_CMD.COMPONENT_ARM_DISARM, [
-    1, 0, 0, 0, 0, 0, 0,
-  ]);
+  const frame = encodeCommandLong(
+    systemId,
+    MAV_CMD.COMPONENT_ARM_DISARM,
+    [1, 0, 0, 0, 0, 0, 0],
+  );
   udpSocket.send(frame, port, address);
   console.log(`[CMD] ARM → system ${systemId}`);
 }
 
 function sendDisarm(udpSocket, address, port, systemId) {
-  const frame = encodeCommandLong(systemId, MAV_CMD.COMPONENT_ARM_DISARM, [
-    0, 0, 0, 0, 0, 0, 0,
-  ]);
+  const frame = encodeCommandLong(
+    systemId,
+    MAV_CMD.COMPONENT_ARM_DISARM,
+    [0, 0, 0, 0, 0, 0, 0],
+  );
   udpSocket.send(frame, port, address);
   console.log(`[CMD] DISARM → system ${systemId}`);
 }
 
 function sendMissionStart(udpSocket, address, port, systemId) {
-  const frame = encodeCommandLong(systemId, MAV_CMD.MISSION_START, [
-    0, 0, 0, 0, 0, 0, 0,
-  ]);
+  const frame = encodeCommandLong(
+    systemId,
+    MAV_CMD.MISSION_START,
+    [0, 0, 0, 0, 0, 0, 0],
+  );
   udpSocket.send(frame, port, address);
   console.log(`[CMD] MISSION_START → system ${systemId}`);
 }

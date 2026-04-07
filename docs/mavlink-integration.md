@@ -30,10 +30,10 @@ The project uses a 3-layer MAVLink architecture to connect a virtual (or real) d
 
 ### Key Files
 
-| File | Purpose |
-|------|---------|
-| `mavlink/backend/src/index.js` | UDP listener + WebSocket server |
-| `mavlink/backend/src/mavlinkParser.js` | MAVLink v1/v2 binary parser |
+| File                                     | Purpose                              |
+| ---------------------------------------- | ------------------------------------ |
+| `mavlink/backend/src/index.js`           | UDP listener + WebSocket server      |
+| `mavlink/backend/src/mavlinkParser.js`   | MAVLink v1/v2 binary parser          |
 | `mavlink/backend/src/mavlinkCommands.js` | Command translation (JSON → MAVLink) |
 
 ## Layer 3 — Frontend Hooks
@@ -42,11 +42,11 @@ The frontend connects to the backend via a plain browser WebSocket (no npm MAVLi
 
 ### Key Files
 
-| File | Purpose |
-|------|---------|
-| `src/lib/mavlinkWs.ts` | Shared WebSocket singleton (one connection for both telemetry and commands) |
-| `src/hooks/useMavLinkTelemetry.ts` | Receives live telemetry and updates the Zustand drone store |
-| `src/hooks/useMavLinkCommands.ts` | Sends flight commands (arm, start, pause, resume, abort, land) |
+| File                               | Purpose                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------- |
+| `src/lib/mavlinkWs.ts`             | Shared WebSocket singleton (one connection for both telemetry and commands) |
+| `src/hooks/useMavLinkTelemetry.ts` | Receives live telemetry and updates the Zustand drone store                 |
+| `src/hooks/useMavLinkCommands.ts`  | Sends flight commands (arm, start, pause, resume, abort, land)              |
 
 ### Telemetry Flow
 
@@ -75,13 +75,13 @@ The following fields are updated from MAVLink data:
 
 ### Available Commands
 
-| Command | Description |
-|---------|-------------|
+| Command         | Description                                            |
+| --------------- | ------------------------------------------------------ |
 | `ARM_AND_START` | Upload waypoints, arm the drone, and begin the mission |
-| `PAUSE` | Pause the current mission |
-| `RESUME` | Resume a paused mission |
-| `ABORT` | Abort the mission and hold position |
-| `LAND` | Command the drone to land |
+| `PAUSE`         | Pause the current mission                              |
+| `RESUME`        | Resume a paused mission                                |
+| `ABORT`         | Abort the mission and hold position                    |
+| `LAND`          | Command the drone to land                              |
 
 ## Installation & Setup
 

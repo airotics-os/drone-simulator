@@ -14,7 +14,10 @@ export interface RestrictedZone {
 interface ZoneStore {
   zones: RestrictedZone[];
   addZone: (zone: Omit<RestrictedZone, "id" | "createdAt">) => void;
-  updateZone: (id: string, update: Partial<Pick<RestrictedZone, "name">>) => void;
+  updateZone: (
+    id: string,
+    update: Partial<Pick<RestrictedZone, "name">>,
+  ) => void;
   deleteZone: (id: string) => void;
 }
 
@@ -38,7 +41,9 @@ export const useZoneStore = create<ZoneStore>()(
 
         updateZone: (id, update) =>
           set((state) => ({
-            zones: state.zones.map((z) => (z.id === id ? { ...z, ...update } : z)),
+            zones: state.zones.map((z) =>
+              z.id === id ? { ...z, ...update } : z,
+            ),
           })),
 
         deleteZone: (id) =>

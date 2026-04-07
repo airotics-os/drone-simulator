@@ -17,8 +17,7 @@ export function useMavLinkTelemetry() {
     const source = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
     if (source !== "mavlink") return;
 
-    const url =
-      process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
+    const url = process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
 
     let disposed = false;
     let reconnectTimer: NodeJS.Timeout | null = null;
@@ -50,7 +49,8 @@ export function useMavLinkTelemetry() {
         latitude: (t.latitude as number) || flyingDrone.telemetry.latitude,
         longitude: (t.longitude as number) || flyingDrone.telemetry.longitude,
         altitude: (t.altitudeAGL as number) || flyingDrone.telemetry.altitude,
-        altitudeMSL: (t.altitudeMSL as number) || flyingDrone.telemetry.altitudeMSL,
+        altitudeMSL:
+          (t.altitudeMSL as number) || flyingDrone.telemetry.altitudeMSL,
         heading: (t.heading as number) || 0,
         groundSpeed: (t.groundSpeed as number) || 0,
         verticalSpeed: (t.verticalSpeed as number) || 0,
@@ -58,13 +58,15 @@ export function useMavLinkTelemetry() {
         pitch: (t.pitch as number) || 0,
         roll: (t.roll as number) || 0,
         yaw: (t.yaw as number) || 0,
-        batteryPercent: (t.batteryPercent as number) >= 0
-          ? (t.batteryPercent as number)
-          : flyingDrone.telemetry.batteryPercent,
+        batteryPercent:
+          (t.batteryPercent as number) >= 0
+            ? (t.batteryPercent as number)
+            : flyingDrone.telemetry.batteryPercent,
         batteryVoltage: (t.batteryVoltage as number) || 0,
         batteryCurrent: (t.batteryCurrent as number) || 0,
         batteryTemperature: (t.batteryTemperature as number) || 0,
-        gpsStatus: ((t.gpsStatus as string) || "no_fix") as DroneTelemetry["gpsStatus"],
+        gpsStatus: ((t.gpsStatus as string) ||
+          "no_fix") as DroneTelemetry["gpsStatus"],
         gpsSatellites: (t.gpsSatellites as number) || 0,
         gpsHdop: (t.gpsHDOP as number) || 99,
         signalStrength: (t.signalStrength as number) || 0,
@@ -83,7 +85,10 @@ export function useMavLinkTelemetry() {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        if (disposed) { ws.close(); return; }
+        if (disposed) {
+          ws.close();
+          return;
+        }
         setMavLinkWs(ws);
         console.log("[MAVLink] Connected ✓");
       };

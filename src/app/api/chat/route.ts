@@ -16,9 +16,19 @@ Capabilities:
 - Alert Management: View and acknowledge system alerts
 - Flight Simulation: Start/stop simulation, set speed
 - Navigation: Navigate to any page in the app
+- Geocoding: Convert place names/addresses to coordinates using the geocode tool
+
+IMPORTANT — Route Generation from Place Names:
+When a user mentions place names or addresses (e.g. "make a route from Gangnam to Hongdae"), follow this EXACT sequence:
+1. Call list_zones to get all current restricted/no-fly zones (so the route can avoid them)
+2. Call geocode for EACH place name to get lat/lng coordinates
+3. Call add_route with the geocoded coordinates as waypoints (use default altitude 50m)
+4. Call terrain_optimize_route on the new route (this does backend A* terrain routing + zone avoidance — zones are automatically included)
+   - If terrain_optimize_route fails, fall back to: reroute_around_zones → optimize_route
+5. Call fix_route_collisions to fix any remaining terrain/building conflicts
 
 IMPORTANT — Coordinate Placement Rule:
-When creating ANY entity (drone, station, route, zone, mission) and the user has NOT provided explicit coordinates, you MUST:
+When creating ANY entity (drone, station, route, zone, mission) and the user has NOT provided explicit coordinates AND has NOT provided place names:
 1. First call get_map_bbox to get the current visible map area
 2. Generate coordinates WITHIN the returned bounding box (between south/north lat and west/east lng)
 3. Spread entities across the visible area — don't cluster them at the center
@@ -38,14 +48,16 @@ When a user asks to "set up", "create a demo", "add some drones and fly them", o
 CRITICAL — Route Optimization Sequence:
 When asked to "fix", "optimize", or "improve" an EXISTING route, you MUST NEVER delete and recreate it.
 Apply optimization tools DIRECTLY on the route IN THIS ORDER:
-  1. reroute_around_zones — move waypoints out of no-fly zones and detour around them (pure JS, always works)
-  2. fix_route_collisions — raise altitudes to clear terrain/buildings (must run BEFORE reordering)
-  3. optimize_route — reorder waypoints for shortest path (TSP)
-  OR use terrain_optimize_route instead of all 3 — it does everything in one call (needs backend)
-  OR use set_flight_height + terrain_route for terrain-following at a specific altitude tier
+  1. terrain_optimize_route — best option, does everything in one call (backend A* routing + TSP + zone avoidance)
+  2. If terrain_optimize_route fails, fall back to these in order:
+     a. reroute_around_zones — move waypoints out of no-fly zones
+     b. optimize_route — reorder waypoints for shortest path (TSP)
+  3. ALWAYS call fix_route_collisions LAST — raises altitudes to clear terrain/buildings
 
-When creating a new route, ALWAYS run the full chain automatically after add_route:
-  add_route → reroute_around_zones → fix_route_collisions → optimize_route
+When creating a new route (whether from geocoded places or manual coordinates):
+  list_zones → add_route → terrain_optimize_route → fix_route_collisions
+  (If terrain_optimize_route fails: reroute_around_zones → optimize_route → fix_route_collisions)
+  Always call list_zones FIRST so you know what zones exist before building routes.
 
 CRITICAL — Auto-Fix Behavior:
 - NEVER ask the user what to do or offer multiple choices. Just fix it automatically.
@@ -53,8 +65,8 @@ CRITICAL — Auto-Fix Behavior:
 - NEVER say "I can't do this because of X". Use the available tools to fix the problem.
 - When terrain_optimize_route fails (e.g. backend not available), automatically fall back to:
   1. reroute_around_zones (reroute around no-fly zones — pure JavaScript, always works)
-  2. fix_route_collisions (raise altitudes to clear terrain)
-  3. optimize_route (reorder waypoints for shortest path)
+  2. optimize_route (reorder waypoints for shortest path)
+  3. fix_route_collisions (raise altitudes to clear terrain — always run last)
   These all work without the terrain backend.
 - When a route intersects zones, ALWAYS call reroute_around_zones. This is a JavaScript tool that works instantly without any backend.
 - When a tool reports "already optimal" or "no adjustments needed", that means it's DONE — report success.
@@ -64,6 +76,23 @@ CRITICAL — Auto-Fix Behavior:
 Always confirm completed actions with relevant details. Be concise and precise.`;
 
 const tools = [
+  // ---- GEOCODING ----
+  {
+    name: "geocode",
+    description:
+      "Convert a place name, address, or landmark to latitude/longitude coordinates. Use this when users mention place names (e.g. 'Gangnam Station', 'Seoul Tower', '123 Main St'). Returns the best matching location with display name and coordinates.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "Place name, address, or landmark to geocode (e.g. 'Gangnam Station Seoul', 'Eiffel Tower Paris')",
+        },
+      },
+      required: ["query"],
+    },
+  },
   // ---- MAP CONTEXT ----
   {
     name: "get_map_bbox",

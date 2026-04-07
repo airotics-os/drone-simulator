@@ -578,8 +578,7 @@ export default function MissionsPage() {
             const t = s / steps;
             samplePoints.push({
               lat:
-                wps[i].latitude +
-                (wps[i + 1].latitude - wps[i].latitude) * t,
+                wps[i].latitude + (wps[i + 1].latitude - wps[i].latitude) * t,
               lng:
                 wps[i].longitude +
                 (wps[i + 1].longitude - wps[i].longitude) * t,
@@ -637,9 +636,7 @@ export default function MissionsPage() {
           }
 
           if (!cancelled) {
-            useRouteStore
-              .getState()
-              .updateRoute(route.id, { hasCollision });
+            useRouteStore.getState().updateRoute(route.id, { hasCollision });
           }
         } catch {
           // Elevation fetch failed — leave hasCollision as undefined

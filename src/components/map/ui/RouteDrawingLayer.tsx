@@ -782,7 +782,9 @@ export function RouteDrawingLayer({
             marker.on("drag", () => {
               const lngLat = marker.getLngLat();
               const coords: [number, number][] = userWaypoints.map((w, j) =>
-                j === uIdx ? [lngLat.lng, lngLat.lat] : [w.longitude, w.latitude],
+                j === uIdx
+                  ? [lngLat.lng, lngLat.lat]
+                  : [w.longitude, w.latitude],
               );
               updateDragPreview(
                 map,
@@ -849,7 +851,9 @@ export function RouteDrawingLayer({
                     : [w.longitude, w.latitude],
               );
               const lineCoords = computeLineCoords(updatedCoords, shape);
-              const lineSrc = map.getSource(lineSourceId) as maplibregl.GeoJSONSource;
+              const lineSrc = map.getSource(
+                lineSourceId,
+              ) as maplibregl.GeoJSONSource;
               if (lineSrc) {
                 lineSrc.setData({
                   type: "Feature",

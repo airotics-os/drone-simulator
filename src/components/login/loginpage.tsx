@@ -17,10 +17,9 @@ import { Eye, EyeOff, Loader2, Lock, Cpu, Terminal } from "lucide-react";
 import gsap from "gsap";
 import dynamic from "next/dynamic";
 
-const AnimatedMapBackground = dynamic(
-  () => import("./AnimatedMapBackground"),
-  { ssr: false }
-);
+const AnimatedMapBackground = dynamic(() => import("./AnimatedMapBackground"), {
+  ssr: false,
+});
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");

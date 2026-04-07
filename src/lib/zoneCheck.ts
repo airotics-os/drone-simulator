@@ -6,14 +6,23 @@ import { haversineDistance } from "@/lib/geo";
 const BUFFER_DEG = 0.0003;
 
 /** Ray-casting point-in-polygon check for restricted zone coordinates. */
-export function isWpInZone(lat: number, lng: number, zone: RestrictedZone): boolean {
+export function isWpInZone(
+  lat: number,
+  lng: number,
+  zone: RestrictedZone,
+): boolean {
   const pts = zone.coordinates;
   const n = pts.length;
   let inside = false;
   for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = pts[i].lng, yi = pts[i].lat;
-    const xj = pts[j].lng, yj = pts[j].lat;
-    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+    const xi = pts[i].lng,
+      yi = pts[i].lat;
+    const xj = pts[j].lng,
+      yj = pts[j].lat;
+    if (
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    ) {
       inside = !inside;
     }
   }
@@ -21,31 +30,47 @@ export function isWpInZone(lat: number, lng: number, zone: RestrictedZone): bool
 }
 
 /** CCW test used by segment intersection check. */
-function _ccw(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
+function _ccw(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+): boolean {
   return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
 }
 
 /** Returns true if line segment A→B crosses zone boundary or either endpoint is inside zone. */
 function segmentCrossesRestrictedZone(
-  aLat: number, aLng: number,
-  bLat: number, bLng: number,
+  aLat: number,
+  aLng: number,
+  bLat: number,
+  bLng: number,
   zone: RestrictedZone,
 ): boolean {
   const pts = zone.coordinates;
   const n = pts.length;
   for (let i = 0, j = n - 1; i < n; j = i++) {
-    const cx = pts[i].lat, cy = pts[i].lng;
-    const dx = pts[j].lat, dy = pts[j].lng;
+    const cx = pts[i].lat,
+      cy = pts[i].lng;
+    const dx = pts[j].lat,
+      dy = pts[j].lng;
     if (
       _ccw(aLat, aLng, cx, cy, dx, dy) !== _ccw(bLat, bLng, cx, cy, dx, dy) &&
-      _ccw(aLat, aLng, bLat, bLng, cx, cy) !== _ccw(aLat, aLng, bLat, bLng, dx, dy)
-    ) return true;
+      _ccw(aLat, aLng, bLat, bLng, cx, cy) !==
+        _ccw(aLat, aLng, bLat, bLng, dx, dy)
+    )
+      return true;
   }
   return isWpInZone(aLat, aLng, zone) || isWpInZone(bLat, bLng, zone);
 }
 
 /** Returns true if any waypoint or route segment is inside or crosses a restricted zone. */
-export function routeViolatesZones(waypoints: RouteWaypoint[], zones: RestrictedZone[]): boolean {
+export function routeViolatesZones(
+  waypoints: RouteWaypoint[],
+  zones: RestrictedZone[],
+): boolean {
   if (zones.length === 0 || waypoints.length === 0) return false;
   for (const zone of zones) {
     if (zone.coordinates.length < 3) continue;
@@ -53,11 +78,16 @@ export function routeViolatesZones(waypoints: RouteWaypoint[], zones: Restricted
       if (isWpInZone(wp.latitude, wp.longitude, zone)) return true;
     }
     for (let i = 0; i < waypoints.length - 1; i++) {
-      if (segmentCrossesRestrictedZone(
-        waypoints[i].latitude, waypoints[i].longitude,
-        waypoints[i + 1].latitude, waypoints[i + 1].longitude,
-        zone,
-      )) return true;
+      if (
+        segmentCrossesRestrictedZone(
+          waypoints[i].latitude,
+          waypoints[i].longitude,
+          waypoints[i + 1].latitude,
+          waypoints[i + 1].longitude,
+          zone,
+        )
+      )
+        return true;
     }
   }
   return false;
@@ -67,11 +97,19 @@ export function routeViolatesZones(waypoints: RouteWaypoint[], zones: Restricted
 
 /** Compute the exact intersection point of segments (a→b) and (c→d), or null. */
 function segmentIntersection(
-  aLat: number, aLng: number, bLat: number, bLng: number,
-  cLat: number, cLng: number, dLat: number, dLng: number,
+  aLat: number,
+  aLng: number,
+  bLat: number,
+  bLng: number,
+  cLat: number,
+  cLng: number,
+  dLat: number,
+  dLng: number,
 ): { lat: number; lng: number; t: number } | null {
-  const dx1 = bLat - aLat, dy1 = bLng - aLng;
-  const dx2 = dLat - cLat, dy2 = dLng - cLng;
+  const dx1 = bLat - aLat,
+    dy1 = bLng - aLng;
+  const dx2 = dLat - cLat,
+    dy2 = dLng - cLng;
   const denom = dx1 * dy2 - dy1 * dx2;
   if (Math.abs(denom) < 1e-14) return null;
   const t = ((cLat - aLat) * dy2 - (cLng - aLng) * dx2) / denom;
@@ -82,16 +120,26 @@ function segmentIntersection(
 
 /** Find all intersection points of segment A→B with a zone polygon, sorted by t parameter. */
 function findSegmentZoneIntersections(
-  aLat: number, aLng: number, bLat: number, bLng: number,
+  aLat: number,
+  aLng: number,
+  bLat: number,
+  bLng: number,
   zone: RestrictedZone,
 ): Array<{ lat: number; lng: number; edgeIdx: number; t: number }> {
   const pts = zone.coordinates;
   const n = pts.length;
-  const hits: Array<{ lat: number; lng: number; edgeIdx: number; t: number }> = [];
+  const hits: Array<{ lat: number; lng: number; edgeIdx: number; t: number }> =
+    [];
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const hit = segmentIntersection(
-      aLat, aLng, bLat, bLng,
-      pts[j].lat, pts[j].lng, pts[i].lat, pts[i].lng,
+      aLat,
+      aLng,
+      bLat,
+      bLng,
+      pts[j].lat,
+      pts[j].lng,
+      pts[i].lat,
+      pts[i].lng,
     );
     if (hit) {
       hits.push({ lat: hit.lat, lng: hit.lng, edgeIdx: j, t: hit.t });
@@ -104,13 +152,21 @@ function findSegmentZoneIntersections(
 /** Compute polygon centroid. */
 function zoneCentroid(zone: RestrictedZone): { lat: number; lng: number } {
   const pts = zone.coordinates;
-  let lat = 0, lng = 0;
-  for (const p of pts) { lat += p.lat; lng += p.lng; }
+  let lat = 0,
+    lng = 0;
+  for (const p of pts) {
+    lat += p.lat;
+    lng += p.lng;
+  }
   return { lat: lat / pts.length, lng: lng / pts.length };
 }
 
 /** Offset a point away from the zone centroid by BUFFER_DEG. */
-function offsetFromCentroid(lat: number, lng: number, centroid: { lat: number; lng: number }): { lat: number; lng: number } {
+function offsetFromCentroid(
+  lat: number,
+  lng: number,
+  centroid: { lat: number; lng: number },
+): { lat: number; lng: number } {
   const dx = lat - centroid.lat;
   const dy = lng - centroid.lng;
   const len = Math.sqrt(dx * dx + dy * dy);
@@ -218,7 +274,12 @@ export function moveWaypointsOutOfZones(
 function pathLength(points: Array<{ lat: number; lng: number }>): number {
   let total = 0;
   for (let i = 1; i < points.length; i++) {
-    total += haversineDistance(points[i - 1].lat, points[i - 1].lng, points[i].lat, points[i].lng);
+    total += haversineDistance(
+      points[i - 1].lat,
+      points[i - 1].lng,
+      points[i].lat,
+      points[i].lng,
+    );
   }
   return total;
 }
@@ -228,7 +289,10 @@ function pathLength(points: Array<{ lat: number; lng: number }>): number {
  * Returns detour waypoints (excluding A and B themselves) offset slightly outside the zone.
  */
 function computeDetour(
-  aLat: number, aLng: number, bLat: number, bLng: number,
+  aLat: number,
+  aLng: number,
+  bLat: number,
+  bLng: number,
   zone: RestrictedZone,
 ): Array<{ lat: number; lng: number }> | null {
   const hits = findSegmentZoneIntersections(aLat, aLng, bLat, bLng, zone);
@@ -240,7 +304,12 @@ function computeDetour(
 
   // Try both directions around the polygon
   const cwVerts = walkPolygonVertices(zone, entry.edgeIdx, exit.edgeIdx, true);
-  const ccwVerts = walkPolygonVertices(zone, entry.edgeIdx, exit.edgeIdx, false);
+  const ccwVerts = walkPolygonVertices(
+    zone,
+    entry.edgeIdx,
+    exit.edgeIdx,
+    false,
+  );
 
   // Build full paths including entry/exit intersection points
   const cwPath = [entry, ...cwVerts, exit];
@@ -250,7 +319,7 @@ function computeDetour(
   const chosen = pathLength(cwPath) <= pathLength(ccwPath) ? cwPath : ccwPath;
 
   // Offset all points outward from zone centroid
-  return chosen.map(p => offsetFromCentroid(p.lat, p.lng, centroid));
+  return chosen.map((p) => offsetFromCentroid(p.lat, p.lng, centroid));
 }
 
 /**
@@ -264,7 +333,7 @@ export function rerouteAroundZones(
 ): RouteWaypoint[] {
   if (zones.length === 0 || waypoints.length < 2) return waypoints;
 
-  const validZones = zones.filter(z => z.coordinates.length >= 3);
+  const validZones = zones.filter((z) => z.coordinates.length >= 3);
   if (validZones.length === 0) return waypoints;
 
   let result = [...waypoints];
@@ -281,17 +350,42 @@ export function rerouteAroundZones(
       let detourInserted = false;
 
       for (const zone of validZones) {
-        if (segmentCrossesRestrictedZone(a.latitude, a.longitude, b.latitude, b.longitude, zone)) {
-          const detour = computeDetour(a.latitude, a.longitude, b.latitude, b.longitude, zone);
+        if (
+          segmentCrossesRestrictedZone(
+            a.latitude,
+            a.longitude,
+            b.latitude,
+            b.longitude,
+            zone,
+          )
+        ) {
+          const detour = computeDetour(
+            a.latitude,
+            a.longitude,
+            b.latitude,
+            b.longitude,
+            zone,
+          );
           if (detour && detour.length > 0) {
             // Interpolate altitude linearly between A and B
             const altA = a.altitude;
             const altB = b.altitude;
-            const totalDist = haversineDistance(a.latitude, a.longitude, b.latitude, b.longitude);
+            const totalDist = haversineDistance(
+              a.latitude,
+              a.longitude,
+              b.latitude,
+              b.longitude,
+            );
 
             for (const pt of detour) {
-              const distFromA = haversineDistance(a.latitude, a.longitude, pt.lat, pt.lng);
-              const ratio = totalDist > 0 ? Math.min(distFromA / totalDist, 1) : 0.5;
+              const distFromA = haversineDistance(
+                a.latitude,
+                a.longitude,
+                pt.lat,
+                pt.lng,
+              );
+              const ratio =
+                totalDist > 0 ? Math.min(distFromA / totalDist, 1) : 0.5;
               const alt = Math.round(altA + (altB - altA) * ratio);
 
               newResult.push({
@@ -325,7 +419,11 @@ export function rerouteAroundZones(
   for (let i = 0; i < result.length; i++) {
     for (const zone of validZones) {
       if (isWpInZone(result[i].latitude, result[i].longitude, zone)) {
-        const moved = nearestBoundaryPoint(result[i].latitude, result[i].longitude, zone);
+        const moved = nearestBoundaryPoint(
+          result[i].latitude,
+          result[i].longitude,
+          zone,
+        );
         result[i] = { ...result[i], latitude: moved.lat, longitude: moved.lng };
       }
     }

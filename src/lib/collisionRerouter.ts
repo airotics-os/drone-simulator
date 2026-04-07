@@ -64,8 +64,7 @@ export function rerouteAroundCollisions(
     const needed = requiredMsl[i];
     const terrain = wp.elevation ?? 0;
     const currentMsl =
-      wp.mslAltitude ??
-      terrain + (wp.relAltitude ?? wp.altitude ?? 0);
+      wp.mslAltitude ?? terrain + (wp.relAltitude ?? wp.altitude ?? 0);
 
     if (needed <= currentMsl) return wp; // already clear
 

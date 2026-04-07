@@ -164,6 +164,23 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
         };
 
         switch (toolName) {
+          // ─── GEOCODING ──────────────────────────────────────────────────────
+          case "geocode": {
+            const query = input.query as string;
+            if (!query) return "Missing query for geocode.";
+            const res = await fetch(
+              `/api/geocode?q=${encodeURIComponent(query)}`,
+            );
+            const data = await res.json();
+            if (!res.ok)
+              return `Geocoding failed: ${(data as { error?: string }).error ?? "Unknown error"}`;
+            return JSON.stringify({
+              latitude: data.latitude,
+              longitude: data.longitude,
+              display_name: data.display_name,
+            });
+          }
+
           // ─── MAP CONTEXT ────────────────────────────────────────────────────
           case "get_map_bbox": {
             const map = getGlobalMainMap();

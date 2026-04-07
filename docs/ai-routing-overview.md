@@ -18,6 +18,7 @@ The system ingests high-resolution **Digital Surface Model (DSM)** data -- real-
 The algorithm can be selected per-request or configured globally via the `ROUTING_ALGORITHM` environment variable (default: `astar`).
 
 **Common capabilities:**
+
 - Automatically avoids mountains, hills, and elevated terrain
 - Prefers lower-altitude corridors to conserve battery life
 - Compliant with South Korean flight ceiling regulations (120m default)
@@ -76,18 +77,18 @@ Operator places waypoints on the 3D map
 
 ## Key Technical Differentiators
 
-| Capability | Description |
-|---|---|
-| **DSM-Based Planning** | Uses real-world elevation data, not flat-map approximations |
-| **Dual Algorithm Support** | A\* for full computation, D\* Lite for fast incremental replanning |
-| **Sub-meter Accuracy** | Bilinear interpolation provides precise altitude at every point |
-| **Path Smoothing** | Savitzky-Golay filtering produces flyable, drone-friendly curves |
-| **Dual Collision Layers** | Checks both raw terrain and 3D building geometry |
-| **Regulatory Compliance** | Built-in altitude ceiling and no-fly zone enforcement |
-| **Streaming UX** | Real-time visualization of the AI planning process |
-| **Multi-Waypoint Optimization** | Automatic route ordering to minimize flight time and energy |
-| **Via-Point Routing** | Supports mandatory intermediate stops with full terrain awareness |
-| **Session Caching** | D\* Lite caches planner state (10-min TTL) for instant replans |
+| Capability                      | Description                                                        |
+| ------------------------------- | ------------------------------------------------------------------ |
+| **DSM-Based Planning**          | Uses real-world elevation data, not flat-map approximations        |
+| **Dual Algorithm Support**      | A\* for full computation, D\* Lite for fast incremental replanning |
+| **Sub-meter Accuracy**          | Bilinear interpolation provides precise altitude at every point    |
+| **Path Smoothing**              | Savitzky-Golay filtering produces flyable, drone-friendly curves   |
+| **Dual Collision Layers**       | Checks both raw terrain and 3D building geometry                   |
+| **Regulatory Compliance**       | Built-in altitude ceiling and no-fly zone enforcement              |
+| **Streaming UX**                | Real-time visualization of the AI planning process                 |
+| **Multi-Waypoint Optimization** | Automatic route ordering to minimize flight time and energy        |
+| **Via-Point Routing**           | Supports mandatory intermediate stops with full terrain awareness  |
+| **Session Caching**             | D\* Lite caches planner state (10-min TTL) for instant replans     |
 
 ---
 
@@ -105,11 +106,11 @@ Safety is layered, not single-point:
 
 ## Platform Stack
 
-| Component | Technology |
-|---|---|
-| 3D Map & Visualization | CesiumJS with global terrain + OSM 3D buildings |
-| Frontend Application | React / Next.js |
-| Route Planning Engine | Python (FastAPI) |
-| Pathfinding Algorithm | A\* with octile heuristic + D\* Lite incremental replanning on DSM raster grid |
-| Elevation Data | High-resolution Digital Surface Model (Korean TM projection) |
-| Communication | REST API + Server-Sent Events for real-time streaming |
+| Component              | Technology                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| 3D Map & Visualization | CesiumJS with global terrain + OSM 3D buildings                                |
+| Frontend Application   | React / Next.js                                                                |
+| Route Planning Engine  | Python (FastAPI)                                                               |
+| Pathfinding Algorithm  | A\* with octile heuristic + D\* Lite incremental replanning on DSM raster grid |
+| Elevation Data         | High-resolution Digital Surface Model (Korean TM projection)                   |
+| Communication          | REST API + Server-Sent Events for real-time streaming                          |

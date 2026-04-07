@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND_URL =
-  process.env.DRONE_ROUTE_URL ?? `http://localhost:${process.env.DRONE_ROUTE_PORT ?? 8000}`;
+  process.env.DRONE_ROUTE_URL ??
+  `http://localhost:${process.env.DRONE_ROUTE_PORT ?? 8000}`;
 
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -28,8 +29,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(data);
   } catch (err: unknown) {
-    const msg =
-      err instanceof Error ? err.message : "Backend unreachable";
+    const msg = err instanceof Error ? err.message : "Backend unreachable";
     return NextResponse.json(
       { detail: `Terrain routing backend error: ${msg}` },
       { status: 502 },
@@ -43,6 +43,9 @@ export async function GET() {
     const data = await upstream.json();
     return NextResponse.json(data, { status: upstream.status });
   } catch {
-    return NextResponse.json({ detail: "Backend unreachable" }, { status: 502 });
+    return NextResponse.json(
+      { detail: "Backend unreachable" },
+      { status: 502 },
+    );
   }
 }

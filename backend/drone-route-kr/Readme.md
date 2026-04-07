@@ -86,6 +86,7 @@ Interactive docs: `http://localhost:8000/docs`
 Check server status and whether the DSM file is loaded.
 
 **Response**
+
 ```json
 {
   "status": "ok",
@@ -102,14 +103,15 @@ Compute a terrain-aware 3D flight path between two GPS coordinates.
 
 **Request Body**
 
-| Field              | Type    | Required | Default | Description                                        |
-|--------------------|---------|----------|---------|----------------------------------------------------|
-| `start`            | `[lat, lon]` | Yes  | —       | Start coordinate in WGS84 (EPSG:4326)              |
-| `end`              | `[lat, lon]` | Yes  | —       | End coordinate in WGS84 (EPSG:4326)                |
-| `safety_altitude`  | `float` | No       | `5.0`   | Minimum clearance above DSM surface (metres, 1–50) |
-| `max_altitude`     | `float` | No       | `120.0` | Maximum flight altitude (metres, ROK legal = 120)  |
+| Field             | Type         | Required | Default | Description                                        |
+| ----------------- | ------------ | -------- | ------- | -------------------------------------------------- |
+| `start`           | `[lat, lon]` | Yes      | —       | Start coordinate in WGS84 (EPSG:4326)              |
+| `end`             | `[lat, lon]` | Yes      | —       | End coordinate in WGS84 (EPSG:4326)                |
+| `safety_altitude` | `float`      | No       | `5.0`   | Minimum clearance above DSM surface (metres, 1–50) |
+| `max_altitude`    | `float`      | No       | `120.0` | Maximum flight altitude (metres, ROK legal = 120)  |
 
 **Example Request**
+
 ```json
 POST http://localhost:8000/api/route
 Content-Type: application/json
@@ -136,17 +138,17 @@ Coordinates are `[longitude, latitude, altitude_msl]`.
       "geometry": {
         "type": "LineString",
         "coordinates": [
-          [126.9780, 37.5665, 25.0],
+          [126.978, 37.5665, 25.0],
           [126.9791, 37.5672, 30.5],
-          [126.9820, 37.5700, 28.0]
+          [126.982, 37.57, 28.0]
         ]
       },
       "properties": {
         "waypoint_count": 3,
         "safety_altitude_m": 5,
         "max_altitude_m": 120,
-        "start": [37.5665, 126.9780],
-        "end": [37.5700, 126.9820]
+        "start": [37.5665, 126.978],
+        "end": [37.57, 126.982]
       }
     }
   ]
@@ -155,11 +157,11 @@ Coordinates are `[longitude, latitude, altitude_msl]`.
 
 **Error Responses**
 
-| Status | Cause |
-|--------|-------|
+| Status | Cause                                                                     |
+| ------ | ------------------------------------------------------------------------- |
 | `422`  | Coordinate outside raster bounds, or no path found (terrain blocks route) |
-| `503`  | DSM file not found at `DSM_PATH` |
-| `500`  | Unexpected routing error |
+| `503`  | DSM file not found at `DSM_PATH`                                          |
+| `500`  | Unexpected routing error                                                  |
 
 ---
 
@@ -175,24 +177,24 @@ Coordinates are `[longitude, latitude, altitude_msl]`.
 
 ## Dependencies
 
-| Package          | Purpose                                   |
-|------------------|-------------------------------------------|
-| `fastapi`        | Web framework                             |
-| `uvicorn`        | ASGI server                               |
-| `rasterio`       | GeoTIFF reading and pixel ↔ CRS mapping   |
-| `pyproj`         | Coordinate reference system transforms    |
-| `numpy`          | Grid processing                           |
-| `pathfinding`    | A* algorithm implementation               |
-| `python-dotenv`  | Load `DSM_PATH` from root `.env`          |
-| `pydantic`       | Request validation                        |
+| Package         | Purpose                                 |
+| --------------- | --------------------------------------- |
+| `fastapi`       | Web framework                           |
+| `uvicorn`       | ASGI server                             |
+| `rasterio`      | GeoTIFF reading and pixel ↔ CRS mapping |
+| `pyproj`        | Coordinate reference system transforms  |
+| `numpy`         | Grid processing                         |
+| `pathfinding`   | A\* algorithm implementation            |
+| `python-dotenv` | Load `DSM_PATH` from root `.env`        |
+| `pydantic`      | Request validation                      |
 
 ---
 
 ## Environment Variables
 
-| Variable   | Default                                              | Description              |
-|------------|------------------------------------------------------|--------------------------|
-| `DSM_PATH` | `backend/drone-route-kr/data/sk_dsm_epsg5179.tif`   | Path to DSM GeoTIFF      |
-| `HOST`     | `0.0.0.0`                                            | Bind address             |
-| `PORT`     | `8000`                                               | Server port              |
-| `RELOAD`   | `true`                                               | Hot-reload on file save  |
+| Variable   | Default                                           | Description             |
+| ---------- | ------------------------------------------------- | ----------------------- |
+| `DSM_PATH` | `backend/drone-route-kr/data/sk_dsm_epsg5179.tif` | Path to DSM GeoTIFF     |
+| `HOST`     | `0.0.0.0`                                         | Bind address            |
+| `PORT`     | `8000`                                            | Server port             |
+| `RELOAD`   | `true`                                            | Hot-reload on file save |

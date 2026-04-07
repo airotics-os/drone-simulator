@@ -26,7 +26,13 @@ export function CesiumProvider({ children }: { children: ReactNode }) {
   const thirdPersonActiveRef = useRef(false);
   return (
     <CesiumContext.Provider
-      value={{ mainViewerRef, miniViewerRef, droneSpeed, setDroneSpeed, thirdPersonActiveRef }}
+      value={{
+        mainViewerRef,
+        miniViewerRef,
+        droneSpeed,
+        setDroneSpeed,
+        thirdPersonActiveRef,
+      }}
     >
       {children}
     </CesiumContext.Provider>

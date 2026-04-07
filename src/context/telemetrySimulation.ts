@@ -114,8 +114,7 @@ function buildDensePath(mission: Mission): DensePath {
   // Determine flight direction based on Takeoff/Landed waypoint actions
   const takeoffIdx = wps.findIndex((wp) => wp.waypointAction === "Takeoff");
   const landedIdx = wps.findIndex((wp) => wp.waypointAction === "Landed");
-  const isReverse =
-    takeoffIdx >= 0 && landedIdx >= 0 && takeoffIdx > landedIdx;
+  const isReverse = takeoffIdx >= 0 && landedIdx >= 0 && takeoffIdx > landedIdx;
 
   // Build traversal order (which original waypoint indices to visit, in order)
   let wpOrder: number[];

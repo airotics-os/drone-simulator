@@ -16,13 +16,26 @@ export function totalRouteDistance(waypoints: RouteWaypoint[]): number {
 
 // ── Zone geometry helpers ─────────────────────────────────────────────────────
 
-function ccw(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
+function ccw(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+): boolean {
   return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
 }
 
 function segmentsIntersect(
-  ax: number, ay: number, bx: number, by: number,
-  cx: number, cy: number, dx: number, dy: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
 ): boolean {
   return (
     ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
@@ -30,27 +43,49 @@ function segmentsIntersect(
   );
 }
 
-function pointInPolygon(lat: number, lng: number, poly: Array<{ lat: number; lng: number }>): boolean {
+function pointInPolygon(
+  lat: number,
+  lng: number,
+  poly: Array<{ lat: number; lng: number }>,
+): boolean {
   let inside = false;
   const n = poly.length;
   for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = poly[i].lng, yi = poly[i].lat;
-    const xj = poly[j].lng, yj = poly[j].lat;
-    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+    const xi = poly[i].lng,
+      yi = poly[i].lat;
+    const xj = poly[j].lng,
+      yj = poly[j].lat;
+    if (
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    ) {
       inside = !inside;
     }
   }
   return inside;
 }
 
-function segmentCrossesZone(a: RouteWaypoint, b: RouteWaypoint, zone: RestrictedZone): boolean {
+function segmentCrossesZone(
+  a: RouteWaypoint,
+  b: RouteWaypoint,
+  zone: RestrictedZone,
+): boolean {
   const pts = zone.coordinates;
   const n = pts.length;
   for (let i = 0, j = n - 1; i < n; j = i++) {
-    if (segmentsIntersect(
-      a.latitude, a.longitude, b.latitude, b.longitude,
-      pts[i].lat, pts[i].lng, pts[j].lat, pts[j].lng,
-    )) return true;
+    if (
+      segmentsIntersect(
+        a.latitude,
+        a.longitude,
+        b.latitude,
+        b.longitude,
+        pts[i].lat,
+        pts[i].lng,
+        pts[j].lat,
+        pts[j].lng,
+      )
+    )
+      return true;
   }
   return (
     pointInPolygon(a.latitude, a.longitude, pts) ||
@@ -63,7 +98,11 @@ function segmentCrossesZone(a: RouteWaypoint, b: RouteWaypoint, zone: Restricted
  * The penalty discourages the TSP from ordering waypoints in a way that requires
  * flying through restricted airspace.
  */
-function effectiveDist(a: RouteWaypoint, b: RouteWaypoint, zones: RestrictedZone[]): number {
+function effectiveDist(
+  a: RouteWaypoint,
+  b: RouteWaypoint,
+  zones: RestrictedZone[],
+): number {
   const base = dist(a, b);
   if (zones.length === 0) return base;
   for (const zone of zones) {
@@ -85,7 +124,10 @@ function zoneTourDist(wps: RouteWaypoint[], zones: RestrictedZone[]): number {
  * Always locks the first waypoint (drone start) and last waypoint (drone end).
  * Tries every middle waypoint as the starting node and returns the best tour.
  */
-function nearestNeighbor(waypoints: RouteWaypoint[], zones: RestrictedZone[]): RouteWaypoint[] {
+function nearestNeighbor(
+  waypoints: RouteWaypoint[],
+  zones: RestrictedZone[],
+): RouteWaypoint[] {
   if (waypoints.length <= 3) return waypoints;
 
   const first = waypoints[0];
@@ -134,7 +176,10 @@ function nearestNeighbor(waypoints: RouteWaypoint[], zones: RestrictedZone[]): R
  * 2-opt improvement for open routes with fixed first and last waypoints.
  * Only swaps edges within the middle segment [1 .. n-2].
  */
-function twoOpt(waypoints: RouteWaypoint[], zones: RestrictedZone[]): RouteWaypoint[] {
+function twoOpt(
+  waypoints: RouteWaypoint[],
+  zones: RestrictedZone[],
+): RouteWaypoint[] {
   if (waypoints.length < 4) return waypoints;
 
   // Always fix first and last — makes sense for all drone routes

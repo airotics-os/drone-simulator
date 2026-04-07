@@ -452,7 +452,8 @@ export function CesiumRouteLayer({
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
         label: {
-          text: takeoffIdx >= 0 ? `Takeoff (WP${startIdx + 1})` : route.startLabel,
+          text:
+            takeoffIdx >= 0 ? `Takeoff (WP${startIdx + 1})` : route.startLabel,
           font: "bold 14px sans-serif",
           fillColor: Color.WHITE,
           showBackground: true,

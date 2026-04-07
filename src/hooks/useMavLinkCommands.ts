@@ -3,8 +3,7 @@
 import { sendMavLinkCommand } from "@/lib/mavlinkWs";
 import type { Waypoint } from "@/context/droneStore";
 
-const isMavLinkEnabled =
-  process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+const isMavLinkEnabled = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
 
 /**
  * Returns functions to send flight commands to the SITL drone.
@@ -51,5 +50,12 @@ export function useMavLinkCommands() {
     sendMavLinkCommand({ type: "LAND", systemId: 1 });
   }
 
-  return { uploadAndStartMission, pause, resume, abort, land, isMavLinkEnabled };
+  return {
+    uploadAndStartMission,
+    pause,
+    resume,
+    abort,
+    land,
+    isMavLinkEnabled,
+  };
 }

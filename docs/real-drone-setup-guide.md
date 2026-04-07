@@ -20,11 +20,11 @@ The frontend does not change. The backend code barely changes — just the conne
 
 ### Required Components
 
-| Hardware | Budget Option | Recommended | Purpose |
-|----------|--------------|-------------|---------|
-| Flight controller | Pixhawk 2.4.8 (~$30) | Cube Orange (~$200) | Runs ArduPilot firmware |
-| Telemetry link | SiK radio 433/915MHz (~$15) | HolyBro WiFi telemetry (~$30) | Sends MAVLink to your PC |
-| Drone frame + motors | F450 kit (~$80) | Any ArduCopter-compatible build | The physical drone |
+| Hardware             | Budget Option               | Recommended                     | Purpose                  |
+| -------------------- | --------------------------- | ------------------------------- | ------------------------ |
+| Flight controller    | Pixhawk 2.4.8 (~$30)        | Cube Orange (~$200)             | Runs ArduPilot firmware  |
+| Telemetry link       | SiK radio 433/915MHz (~$15) | HolyBro WiFi telemetry (~$30)   | Sends MAVLink to your PC |
+| Drone frame + motors | F450 kit (~$80)             | Any ArduCopter-compatible build | The physical drone       |
 
 ### Desk Testing (No Drone Frame Needed)
 
@@ -72,6 +72,7 @@ WiFi telemetry modules (ESP32-based) create a hotspot on the drone.
 3. The module broadcasts MAVLink UDP directly — no MAVProxy needed
 
 Typical configuration:
+
 ```
 Drone WiFi IP:  192.168.4.1
 UDP Port:       14550
@@ -173,13 +174,13 @@ setInterval(() => {
 
 Configure these in Mission Planner (**Setup → Failsafe**):
 
-| Failsafe | Setting | Recommended Value |
-|----------|---------|-------------------|
-| Radio failsafe | `FS_THR_ENABLE` | RTL (return to launch if RC signal lost) |
-| Battery failsafe | `BATT_FS_LOW_ACT` | LAND at 20% remaining |
-| GCS failsafe | `FS_GCS_ENABLE` | RTL if no heartbeat for 5 seconds |
-| Geofence | `FENCE_ENABLE` | Set max radius (e.g. 200m) and max altitude (e.g. 120m) |
-| EKF failsafe | `FS_EKF_ACTION` | LAND if position estimate degrades |
+| Failsafe         | Setting           | Recommended Value                                       |
+| ---------------- | ----------------- | ------------------------------------------------------- |
+| Radio failsafe   | `FS_THR_ENABLE`   | RTL (return to launch if RC signal lost)                |
+| Battery failsafe | `BATT_FS_LOW_ACT` | LAND at 20% remaining                                   |
+| GCS failsafe     | `FS_GCS_ENABLE`   | RTL if no heartbeat for 5 seconds                       |
+| Geofence         | `FENCE_ENABLE`    | Set max radius (e.g. 200m) and max altitude (e.g. 120m) |
+| EKF failsafe     | `FS_EKF_ACTION`   | LAND if position estimate degrades                      |
 
 ### 5.5 — Add MAVLink 2 Signing (Recommended)
 
@@ -195,46 +196,46 @@ Follow this order strictly. **Never skip a phase.**
 
 ### Phase 1 — Desk Test (No Props)
 
-| Check | How |
-|-------|-----|
+| Check                         | How                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
 | Telemetry appears in your app | Connect Pixhawk via USB, run backend, open the frontend — verify GPS, attitude, battery data |
-| Commands reach the drone | Send a mode change from the app, verify in Mission Planner that the mode changed |
-| Mission upload works | Upload a 3-waypoint mission, verify it appears in Mission Planner's Flight Plan tab |
+| Commands reach the drone      | Send a mode change from the app, verify in Mission Planner that the mode changed             |
+| Mission upload works          | Upload a 3-waypoint mission, verify it appears in Mission Planner's Flight Plan tab          |
 
 ### Phase 2 — Radio Link Test (No Props)
 
-| Check | How |
-|-------|-----|
-| Telemetry over radio | Use SiK/WiFi link, verify telemetry in the app |
-| Range test | Walk 20–50 meters away, confirm telemetry is still stable |
-| Reconnection | Power-cycle the radio, verify the backend reconnects automatically |
+| Check                | How                                                                |
+| -------------------- | ------------------------------------------------------------------ |
+| Telemetry over radio | Use SiK/WiFi link, verify telemetry in the app                     |
+| Range test           | Walk 20–50 meters away, confirm telemetry is still stable          |
+| Reconnection         | Power-cycle the radio, verify the backend reconnects automatically |
 
 ### Phase 3 — Arm Test (No Props)
 
-| Check | How |
-|-------|-----|
+| Check          | How                                                                       |
+| -------------- | ------------------------------------------------------------------------- |
 | Pre-arm checks | Send arm command — it should fail with status messages (no GPS fix, etc.) |
-| Arm with GPS | Take the Pixhawk outside, wait for 3D fix, arm from the app |
-| Disarm | Verify disarm works from the app |
+| Arm with GPS   | Take the Pixhawk outside, wait for 3D fix, arm from the app               |
+| Disarm         | Verify disarm works from the app                                          |
 
 ### Phase 4 — Mission Test (No Props)
 
-| Check | How |
-|-------|-----|
-| Upload mission | Upload a simple mission from the app |
-| Verify in Mission Planner | Connect Mission Planner in parallel, confirm the mission items match |
-| Arm + AUTO | Arm and switch to AUTO mode — motors should NOT spin without props, but the flight controller should report AUTO mode |
+| Check                     | How                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Upload mission            | Upload a simple mission from the app                                                                                  |
+| Verify in Mission Planner | Connect Mission Planner in parallel, confirm the mission items match                                                  |
+| Arm + AUTO                | Arm and switch to AUTO mode — motors should NOT spin without props, but the flight controller should report AUTO mode |
 
 ### Phase 5 — First Flight (Props On, Outdoor, Open Field)
 
-| Requirement | Details |
-|-------------|---------|
-| Location | Open field, away from people, no overhead obstacles |
-| Weather | Low wind (< 10 km/h for first flight) |
-| Spotter | Someone watching the drone at all times |
+| Requirement    | Details                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------- |
+| Location       | Open field, away from people, no overhead obstacles                                                             |
+| Weather        | Low wind (< 10 km/h for first flight)                                                                           |
+| Spotter        | Someone watching the drone at all times                                                                         |
 | RC transmitter | **Always have a manual RC controller as backup** — do not rely solely on MAVLink commands for the first flights |
-| Mission | Simple: takeoff → one waypoint 20m away → RTL |
-| Failsafe test | During flight, disconnect the telemetry radio — drone should RTL automatically |
+| Mission        | Simple: takeoff → one waypoint 20m away → RTL                                                                   |
+| Failsafe test  | During flight, disconnect the telemetry radio — drone should RTL automatically                                  |
 
 ---
 
@@ -273,13 +274,13 @@ Follow this order strictly. **Never skip a phase.**
 
 ## Quick Reference: SITL vs Real Hardware
 
-| Aspect | SITL (Current) | Real Hardware |
-|--------|---------------|---------------|
-| Start command | `docker compose up` | `mavproxy.py --master=COM3 ...` + `npm run dev` |
-| Connection | Docker network (reliable) | Radio link (lossy) |
-| CRC validation | Not needed (localhost) | **Required** |
-| GCS heartbeat | Not needed | **Required** |
-| Failsafes | Not critical | **Critical** |
-| RC transmitter | Not needed | **Required for safety** |
-| GPS | Simulated | Real GPS module needed |
-| Pre-arm checks | Minimal | Full checks (GPS, compass, accel calibration) |
+| Aspect         | SITL (Current)            | Real Hardware                                   |
+| -------------- | ------------------------- | ----------------------------------------------- |
+| Start command  | `docker compose up`       | `mavproxy.py --master=COM3 ...` + `npm run dev` |
+| Connection     | Docker network (reliable) | Radio link (lossy)                              |
+| CRC validation | Not needed (localhost)    | **Required**                                    |
+| GCS heartbeat  | Not needed                | **Required**                                    |
+| Failsafes      | Not critical              | **Critical**                                    |
+| RC transmitter | Not needed                | **Required for safety**                         |
+| GPS            | Simulated                 | Real GPS module needed                          |
+| Pre-arm checks | Minimal                   | Full checks (GPS, compass, accel calibration)   |

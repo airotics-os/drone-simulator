@@ -334,12 +334,11 @@ export const useDroneStore = create<DroneStore>()(
                 cctvDroneIds: state.cctvDroneIds.filter((did) => did !== id),
                 selectedDroneId:
                   state.selectedDroneId === id ? null : state.selectedDroneId,
-                activeMissionId:
-                  state.missions.find(
-                    (m) => m.id === state.activeMissionId && m.droneId === id,
-                  )
-                    ? null
-                    : state.activeMissionId,
+                activeMissionId: state.missions.find(
+                  (m) => m.id === state.activeMissionId && m.droneId === id,
+                )
+                  ? null
+                  : state.activeMissionId,
               };
             }),
 

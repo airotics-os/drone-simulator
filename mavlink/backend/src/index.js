@@ -55,7 +55,14 @@ cmdSocket.on("message", (buf) => {
   const messages = parseMavlink(buf);
   for (const msg of messages) {
     if (msg.name === "MISSION_REQUEST_INT" || msg.name === "MISSION_REQUEST") {
-      missionUploader.handleRequest(cmdSocket, SITL_CMD_HOST, SITL_CMD_PORT, msg.systemId, msg.fields.seq, true);
+      missionUploader.handleRequest(
+        cmdSocket,
+        SITL_CMD_HOST,
+        SITL_CMD_PORT,
+        msg.systemId,
+        msg.fields.seq,
+        true,
+      );
     } else if (msg.name === "MISSION_ACK") {
       missionUploader.handleAck(msg.systemId, msg.fields.type);
     } else if (msg.name === "COMMAND_ACK") {
@@ -82,8 +89,21 @@ udpSocket.on("message", (buf, rinfo) => {
 
     // Debug: log mission-related messages
     if (missionUploader.isUploading(sysId) && msg.name) {
-      if (!["HEARTBEAT", "GLOBAL_POSITION_INT", "ATTITUDE", "VFR_HUD", "GPS_RAW_INT", "BATTERY_STATUS", "RADIO_STATUS"].includes(msg.name)) {
-        console.log(`[DBG] Inbound: ${msg.name} (id=${msg.msgId})`, JSON.stringify(msg.fields));
+      if (
+        ![
+          "HEARTBEAT",
+          "GLOBAL_POSITION_INT",
+          "ATTITUDE",
+          "VFR_HUD",
+          "GPS_RAW_INT",
+          "BATTERY_STATUS",
+          "RADIO_STATUS",
+        ].includes(msg.name)
+      ) {
+        console.log(
+          `[DBG] Inbound: ${msg.name} (id=${msg.msgId})`,
+          JSON.stringify(msg.fields),
+        );
       }
     }
 
@@ -91,7 +111,9 @@ udpSocket.on("message", (buf, rinfo) => {
     // Note: mission responses are handled on cmdSocket only (see cmdSocket.on("message"))
     // to avoid duplicate responses from both sockets
     if (msg.name === "MISSION_REQUEST_INT" || msg.name === "MISSION_REQUEST") {
-      console.log(`[UDP-TEL] Ignoring ${msg.name} on telemetry socket (handled on cmdSocket)`);
+      console.log(
+        `[UDP-TEL] Ignoring ${msg.name} on telemetry socket (handled on cmdSocket)`,
+      );
       continue;
     }
     if (msg.name === "MISSION_ACK") {
@@ -187,14 +209,19 @@ async function handleCommand(cmd) {
             console.log(`[CMD] Armed on attempt ${attempt}`);
             break;
           }
-          console.log(`[CMD] ARM attempt ${attempt} — not armed yet, retrying...`);
+          console.log(
+            `[CMD] ARM attempt ${attempt} — not armed yet, retrying...`,
+          );
         }
 
         sendSetModeCmd(cmdSocket, host, port, sysId, "AUTO");
         await delay(500);
         sendMissionStart(cmdSocket, host, port, sysId);
 
-        broadcastEvent("command_ok", { command: "ARM_AND_START", systemId: sysId });
+        broadcastEvent("command_ok", {
+          command: "ARM_AND_START",
+          systemId: sysId,
+        });
         break;
       }
 
@@ -252,7 +279,12 @@ function broadcastCommandAck(systemId, command, result) {
   const name = resultNames[result] || `UNKNOWN(${result})`;
   console.log(`[ACK] Command ${command} → ${name} (system ${systemId})`);
 
-  broadcastEvent("command_ack", { systemId, command, result, resultName: name });
+  broadcastEvent("command_ack", {
+    systemId,
+    command,
+    result,
+    resultName: name,
+  });
 }
 
 function broadcastEvent(type, data) {
