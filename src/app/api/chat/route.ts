@@ -631,9 +631,10 @@ export async function POST(req: NextRequest) {
 
     // Handle Anthropic error format
     if (data.error) {
-      const errMsg = typeof data.error === "string"
-        ? data.error
-        : data.error?.message ?? JSON.stringify(data.error);
+      const errMsg =
+        typeof data.error === "string"
+          ? data.error
+          : (data.error?.message ?? JSON.stringify(data.error));
       return NextResponse.json(
         { error: `Anthropic API: ${errMsg}` },
         { status: 502 },
@@ -647,9 +648,6 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Chat API error:", error);
     const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json(
-      { error: msg },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

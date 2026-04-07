@@ -19,10 +19,7 @@ import {
 } from "@/lib/routeOptimizer";
 import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 import { cumulativeDistances } from "@/lib/geo";
-import {
-  restoreViaWaypoints,
-  flightHeightToMaxAlt,
-} from "@/lib/terrainRoute";
+import { restoreViaWaypoints, flightHeightToMaxAlt } from "@/lib/terrainRoute";
 import {
   rerouteAroundZones,
   routeViolatesZones,
@@ -94,7 +91,10 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
   const zoneStore = useZoneStore.getState;
 
   const execute = useCallback(
-    async (toolName: string, input: Record<string, unknown>): Promise<string> => {
+    async (
+      toolName: string,
+      input: Record<string, unknown>,
+    ): Promise<string> => {
       try {
         const ds = droneStore();
         const ms = mapStore();
@@ -184,7 +184,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           // ─── MAP CONTEXT ────────────────────────────────────────────────────
           case "get_map_bbox": {
             const map = getGlobalMainMap();
-            if (!map) return "Map not available. Use default Seoul coordinates: center [127.034, 37.556], bbox south=37.54, west=127.01, north=37.57, east=127.06.";
+            if (!map)
+              return "Map not available. Use default Seoul coordinates: center [127.034, 37.556], bbox south=37.54, west=127.01, north=37.57, east=127.06.";
             const bounds = map.getBounds();
             const center = map.getCenter();
             return JSON.stringify({
@@ -740,9 +741,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             const zonesAfter = useZoneStore.getState().zones;
             finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
 
-            useRouteStore
-              .getState()
-              .reorderWaypoints(route.id, finalWaypoints);
+            useRouteStore.getState().reorderWaypoints(route.id, finalWaypoints);
 
             const stillViolates = routeViolatesZones(
               finalWaypoints,
@@ -759,8 +758,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.route_name as string,
             );
             if (!route) return "Route not found.";
-            if (route.waypoints.length < 2)
-              return "Need at least 2 waypoints.";
+            if (route.waypoints.length < 2) return "Need at least 2 waypoints.";
 
             const zones = useZoneStore.getState().zones;
             if (zones.length === 0)
