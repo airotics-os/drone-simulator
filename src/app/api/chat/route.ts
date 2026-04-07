@@ -40,8 +40,9 @@ When asked to "fix", "optimize", or "improve" an EXISTING route, you MUST NEVER 
 1. Find the existing route by name or ID using list_routes
 2. Apply optimization tools DIRECTLY on that route:
    - optimize_route — reorder waypoints (TSP shortest path)
+   - reroute_around_zones — reroute around no-fly zones (pure JS, always works, no backend needed)
    - terrain_route — generate terrain-following path on the existing route
-   - terrain_optimize_route — full optimization: TSP + terrain + zone avoidance (BEST option)
+   - terrain_optimize_route — full optimization: TSP + terrain + zone avoidance (BEST option, needs backend)
    - fix_route_collisions — raise altitudes to clear terrain/buildings
    - set_flight_height — change altitude tier (low/medium/high) before terrain routing
 3. These tools modify the route IN PLACE — they update its waypoints without deleting it
@@ -53,11 +54,12 @@ CRITICAL — Auto-Fix Behavior:
 - NEVER suggest deleting zones or routes to work around problems. Always route AROUND zones.
 - NEVER say "I can't do this because of X". Use the available tools to fix the problem.
 - When terrain_optimize_route fails (e.g. backend not available), automatically fall back to:
-  1. optimize_route (reorder waypoints)
-  2. fix_route_collisions (raise altitudes)
-  Both work without the terrain backend.
+  1. reroute_around_zones (reroute around no-fly zones — pure JavaScript, always works)
+  2. optimize_route (reorder waypoints for shortest path)
+  3. fix_route_collisions (raise altitudes to clear terrain)
+  These all work without the terrain backend.
+- When a route intersects zones, ALWAYS call reroute_around_zones. This is a JavaScript tool that works instantly without any backend.
 - When a tool reports "already optimal" or "no adjustments needed", that means it's DONE — report success.
-- When zones are in the way, the tools handle zone avoidance automatically. Just call the tool.
 - Apply ALL relevant optimization tools in sequence, don't stop after one.
 
 Always confirm completed actions with relevant details. Be concise and precise.`;
@@ -341,6 +343,19 @@ const tools = [
     name: "terrain_optimize_route",
     description:
       "Optimize waypoint order (TSP) then generate terrain-following route with zone avoidance. Combines optimization + terrain routing + no-fly zone rerouting. Best tool for fully optimizing a route. Requires at least 2 waypoints.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        route_id: { type: "string" },
+        route_name: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "reroute_around_zones",
+    description:
+      "Reroute a flight route around all restricted no-fly zones using pure JavaScript (no backend needed). Moves waypoints outside zones and inserts detour waypoints around zone boundaries. Use this when a route intersects zones and terrain_optimize_route is unavailable.",
     input_schema: {
       type: "object" as const,
       properties: {

@@ -27,6 +27,7 @@ import {
   rerouteAroundZones,
   routeViolatesZones,
   moveWaypointsOutOfZones,
+  isWpInZone,
 } from "@/lib/zoneCheck";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -733,6 +734,38 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (stillViolates)
               return `Route "${route.name}" optimized with ${finalWaypoints.length} terrain-aware waypoints but still intersects restricted zone(s). Consider adjusting waypoints.`;
             return `Route "${route.name}" fully optimized — ${finalWaypoints.length} terrain-aware waypoints, zone-avoiding, flight height: ${route.flightHeight ?? "high"}.`;
+          }
+
+          case "reroute_around_zones": {
+            const route = findRoute(
+              input.route_id as string,
+              input.route_name as string,
+            );
+            if (!route) return "Route not found.";
+            if (route.waypoints.length < 2)
+              return "Need at least 2 waypoints.";
+
+            const zones = useZoneStore.getState().zones;
+            if (zones.length === 0)
+              return `Route "${route.name}" has no zones to avoid — no changes needed.`;
+
+            // Step 1: Move any waypoints that are inside zones to the boundary
+            const movedWps = moveWaypointsOutOfZones(route.waypoints, zones);
+            const movedCount = route.waypoints.filter(
+              (wp, i) =>
+                wp.latitude !== movedWps[i].latitude ||
+                wp.longitude !== movedWps[i].longitude,
+            ).length;
+
+            // Step 2: Reroute segments that cross zone boundaries
+            const rerouted = rerouteAroundZones(movedWps, zones);
+
+            useRouteStore.getState().reorderWaypoints(route.id, rerouted);
+
+            const stillViolates = routeViolatesZones(rerouted, zones);
+            if (stillViolates)
+              return `Route "${route.name}" rerouted (${movedCount} waypoints moved, ${rerouted.length} total waypoints) but still clips a zone edge. Consider adjusting waypoints manually.`;
+            return `Route "${route.name}" successfully rerouted around all zones — ${movedCount} waypoint(s) moved outside zones, ${rerouted.length} total waypoints, no zone violations.`;
           }
 
           // ─── MISSION MANAGEMENT ─────────────────────────────────────────────
