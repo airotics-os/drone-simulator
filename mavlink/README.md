@@ -86,3 +86,11 @@ sim_vehicle.py -v ArduCopter --out=udp:127.0.0.1:14550
 ```
 
 # Watch docker logs mavlink-backend -f for the command flow
+
+docker logs ardupilot-sitl --tail 20
+docker logs mavlink-backend --tail 20
+
+You can also quick-test the WebSocket from your browser console:
+new WebSocket("ws://localhost:3001").onmessage = e => console.log(JSON.parse(e.data))
+
+If you see telemetry JSON flowing, both are working.
