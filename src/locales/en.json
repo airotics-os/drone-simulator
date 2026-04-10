@@ -13,6 +13,8 @@
   "nav.missions.desc": "Active Deliveries",
   "nav.analytics": "Analytics",
   "nav.analytics.desc": "System Logs",
+  "nav.flightLogs": "Flight Logs",
+  "nav.flightLogs.desc": "MAVLink Records",
   "nav.configuration": "Configuration",
   "nav.configuration.desc": "System Config",
   "nav.settings": "Settings",

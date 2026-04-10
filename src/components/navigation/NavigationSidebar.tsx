@@ -20,6 +20,7 @@ import {
   Cpu,
   Signal,
   Wifi,
+  FileText,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
 import { useTranslation } from "@/context/LocaleContext";
@@ -63,6 +64,12 @@ export default function NavigationSidebar() {
       href: "/reports",
       icon: BarChart3,
       description: t("nav.analytics.desc"),
+    },
+    {
+      name: t("nav.flightLogs"),
+      href: "/flight-logs",
+      icon: FileText,
+      description: t("nav.flightLogs.desc"),
     },
     {
       name: t("nav.configuration"),

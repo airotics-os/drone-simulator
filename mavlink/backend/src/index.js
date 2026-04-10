@@ -23,6 +23,7 @@ const {
   sendMissionStart,
   delay,
 } = require("./mavlinkCommands");
+const flightLog = require("./flightLogger");
 
 // ── Config ──────────────────────────────────────────────────────
 const MAVLINK_PORT = parseInt(process.env.MAVLINK_PORT || "14550", 10);
@@ -134,6 +135,9 @@ udpSocket.on("message", (buf, rinfo) => {
     const state = droneStates.get(sysId);
     applyMessage(state, msg);
     state._lastUpdate = Date.now();
+
+    // Feed telemetry to flight logger (detects arm/disarm + samples)
+    flightLog.onTelemetryUpdate(sysId, state);
   }
 });
 
@@ -189,8 +193,13 @@ async function handleCommand(cmd) {
   try {
     switch (cmd.type) {
       case "ARM_AND_START": {
+        flightLog.onCommand(sysId, "ARM_AND_START", {
+          waypointCount: cmd.waypoints?.length || 0,
+        });
+
         // 1. Upload mission waypoints
         if (cmd.waypoints && cmd.waypoints.length > 0) {
+          flightLog.onMissionUploaded(sysId, cmd.waypoints);
           const items = convertWaypoints(cmd.waypoints);
           await missionUploader.upload(cmdSocket, host, port, sysId, items);
           await delay(500);
@@ -226,22 +235,26 @@ async function handleCommand(cmd) {
       }
 
       case "PAUSE":
+        flightLog.onCommand(sysId, "PAUSE");
         sendSetModeCmd(cmdSocket, host, port, sysId, "LOITER");
         broadcastEvent("command_ok", { command: "PAUSE", systemId: sysId });
         break;
 
       case "RESUME":
+        flightLog.onCommand(sysId, "RESUME");
         sendSetModeCmd(cmdSocket, host, port, sysId, "AUTO");
         broadcastEvent("command_ok", { command: "RESUME", systemId: sysId });
         break;
 
       case "RTL":
       case "ABORT":
+        flightLog.onCommand(sysId, cmd.type);
         sendSetModeCmd(cmdSocket, host, port, sysId, "RTL");
         broadcastEvent("command_ok", { command: "RTL", systemId: sysId });
         break;
 
       case "LAND":
+        flightLog.onCommand(sysId, "LAND");
         sendSetModeCmd(cmdSocket, host, port, sysId, "LAND");
         broadcastEvent("command_ok", { command: "LAND", systemId: sysId });
         break;
@@ -278,6 +291,8 @@ function broadcastCommandAck(systemId, command, result) {
   };
   const name = resultNames[result] || `UNKNOWN(${result})`;
   console.log(`[ACK] Command ${command} → ${name} (system ${systemId})`);
+
+  flightLog.onCommandAck(systemId, command, name);
 
   broadcastEvent("command_ack", {
     systemId,

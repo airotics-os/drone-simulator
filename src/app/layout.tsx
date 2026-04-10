@@ -8,10 +8,12 @@ import { usePathname } from "next/navigation";
 import { UserProvider } from "@/context/UserContext";
 import { LocaleProvider, useTranslation } from "@/context/LocaleContext";
 import { initRouteStoreSync } from "@/lib/routeStoreSync";
+import { initSimulationFlightLogger } from "@/lib/simulationFlightLogger";
 import ChatBot from "@/components/chatbot/ChatBot";
 
 // Initialize route→mission sync once at module load (before any component renders)
 initRouteStoreSync();
+initSimulationFlightLogger();
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

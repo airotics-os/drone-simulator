@@ -13,6 +13,8 @@
   "nav.missions.desc": "활성 배송",
   "nav.analytics": "분석",
   "nav.analytics.desc": "시스템 로그",
+  "nav.flightLogs": "비행 기록",
+  "nav.flightLogs.desc": "MAVLink 기록",
   "nav.configuration": "구성",
   "nav.configuration.desc": "시스템 설정",
   "nav.settings": "설정",
