@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   Activity,
   Navigation,
+  Trash2,
 } from "lucide-react";
 
 // ── Types ──────────────────────────────────────────────────────
@@ -158,6 +159,7 @@ export default function FlightLogsPage() {
   const [loading, setLoading] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -194,14 +196,42 @@ export default function FlightLogsPage() {
     window.open(`/api/flight-logs?id=${flightId}`, "_blank");
   };
 
+  const deleteLog = async (flightId: string) => {
+    try {
+      const res = await fetch(`/api/flight-logs?id=${flightId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setError("Failed to delete flight log");
+        return;
+      }
+      setLogs((prev) => prev.filter((l) => l.flightId !== flightId));
+      if (selectedLog?.flightId === flightId) {
+        setSelectedLog(null);
+      }
+    } catch {
+      setError("Failed to delete flight log");
+    } finally {
+      setConfirmDeleteId(null);
+    }
+  };
+
   // ── Detail View ──
   if (selectedLog) {
     return (
-      <FlightLogDetail
-        log={selectedLog}
-        onBack={() => setSelectedLog(null)}
-        onDownload={() => downloadLog(selectedLog.flightId)}
-      />
+      <>
+        <FlightLogDetail
+          log={selectedLog}
+          onBack={() => setSelectedLog(null)}
+          onDownload={() => downloadLog(selectedLog.flightId)}
+          onDelete={() => setConfirmDeleteId(selectedLog.flightId)}
+        />
+        <DeleteConfirmDialog
+          flightId={confirmDeleteId}
+          onCancel={() => setConfirmDeleteId(null)}
+          onConfirm={() => confirmDeleteId && deleteLog(confirmDeleteId)}
+        />
+      </>
     );
   }
 
@@ -266,11 +296,18 @@ export default function FlightLogsPage() {
                 log={log}
                 onOpen={() => openLog(log.flightId)}
                 onDownload={() => downloadLog(log.flightId)}
+                onDelete={() => setConfirmDeleteId(log.flightId)}
                 loading={loadingDetail}
               />
             ))}
           </div>
         )}
+
+        <DeleteConfirmDialog
+          flightId={confirmDeleteId}
+          onCancel={() => setConfirmDeleteId(null)}
+          onConfirm={() => confirmDeleteId && deleteLog(confirmDeleteId)}
+        />
       </div>
     </div>
   );
@@ -282,11 +319,13 @@ function FlightLogCard({
   log,
   onOpen,
   onDownload,
+  onDelete,
   loading,
 }: {
   log: FlightLogSummary;
   onOpen: () => void;
   onDownload: () => void;
+  onDelete: () => void;
   loading: boolean;
 }) {
   const s = log.summary;
@@ -386,6 +425,16 @@ function FlightLogCard({
               >
                 <Download className="w-4 h-4" />
               </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                className="p-1.5 text-muted-foreground hover:text-destructive transition-colors"
+                title="Delete log"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
               <ChevronRight className="w-4 h-4 text-muted-foreground" />
             </div>
           </div>
@@ -413,10 +462,12 @@ function FlightLogDetail({
   log,
   onBack,
   onDownload,
+  onDelete,
 }: {
   log: FullFlightLog;
   onBack: () => void;
   onDownload: () => void;
+  onDelete: () => void;
 }) {
   const [expandedSections, setExpandedSections] = useState<
     Record<string, boolean>
@@ -458,13 +509,22 @@ function FlightLogDetail({
               </p>
             </div>
           </div>
-          <button
-            onClick={onDownload}
-            className="flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/30 rounded-sm text-primary hover:bg-primary/20 transition-colors text-sm font-mono"
-          >
-            <Download className="w-4 h-4" />
-            DOWNLOAD JSON
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onDownload}
+              className="flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/30 rounded-sm text-primary hover:bg-primary/20 transition-colors text-sm font-mono"
+            >
+              <Download className="w-4 h-4" />
+              DOWNLOAD JSON
+            </button>
+            <button
+              onClick={onDelete}
+              className="flex items-center gap-2 px-4 py-2 bg-destructive/10 border border-destructive/30 rounded-sm text-destructive hover:bg-destructive/20 transition-colors text-sm font-mono"
+            >
+              <Trash2 className="w-4 h-4" />
+              DELETE
+            </button>
+          </div>
         </div>
 
         {/* ── Summary Section ── */}
@@ -727,6 +787,51 @@ function FlightLogDetail({
 }
 
 // ── Reusable Components ────────────────────────────────────────
+
+function DeleteConfirmDialog({
+  flightId,
+  onCancel,
+  onConfirm,
+}: {
+  flightId: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (!flightId) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <div className="bg-card border border-border rounded-sm p-6 max-w-md w-full mx-4 shadow-xl">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="p-2 bg-destructive/10 rounded-sm">
+            <Trash2 className="w-5 h-5 text-destructive" />
+          </div>
+          <h3 className="text-lg font-bold font-mono">DELETE FLIGHT LOG</h3>
+        </div>
+        <p className="text-sm text-muted-foreground mb-2">
+          Are you sure you want to delete this flight log?
+        </p>
+        <p className="text-xs font-mono text-foreground bg-white/5 px-3 py-2 rounded-sm mb-6 break-all">
+          {flightId}
+        </p>
+        <div className="flex items-center justify-end gap-3">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 text-sm font-mono text-muted-foreground hover:text-foreground border border-border rounded-sm hover:border-primary/30 transition-colors"
+          >
+            CANCEL
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-4 py-2 text-sm font-mono text-destructive-foreground bg-destructive hover:bg-destructive/90 rounded-sm transition-colors"
+          >
+            DELETE
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function CollapsibleSection({
   title,

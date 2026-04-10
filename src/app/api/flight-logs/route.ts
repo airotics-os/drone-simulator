@@ -82,6 +82,42 @@ export async function GET(req: NextRequest) {
  * POST /api/flight-logs
  *   → Save a simulation flight log
  */
+/**
+ * DELETE /api/flight-logs?id=flight-2026-04-10_14-30-00-sys1
+ *   → Delete a flight log by ID
+ */
+export async function DELETE(req: NextRequest) {
+  const id = req.nextUrl.searchParams.get("id");
+  if (!id) {
+    return NextResponse.json({ error: "Missing id parameter" }, { status: 400 });
+  }
+
+  const safe = id.replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safe) {
+    return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  const filepath = path.join(LOGS_DIR, `${safe}.json`);
+
+  if (!fs.existsSync(filepath)) {
+    return NextResponse.json({ error: "Log not found" }, { status: 404 });
+  }
+
+  try {
+    fs.unlinkSync(filepath);
+    return NextResponse.json({ ok: true, deleted: safe });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to delete log" },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * POST /api/flight-logs
+ *   → Save a simulation flight log
+ */
 export async function POST(req: NextRequest) {
   let body: Record<string, unknown>;
   try {
