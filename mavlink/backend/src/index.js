@@ -197,6 +197,9 @@ async function handleCommand(cmd) {
           waypointCount: cmd.waypoints?.length || 0,
         });
 
+        // Reset telemetry state for fresh flight
+        droneStates.set(sysId, createEmptyTelemetry(sysId));
+
         // 1. Upload mission waypoints
         if (cmd.waypoints && cmd.waypoints.length > 0) {
           flightLog.onMissionUploaded(sysId, cmd.waypoints);

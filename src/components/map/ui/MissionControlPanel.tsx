@@ -888,7 +888,10 @@ export function MissionControlPanel() {
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      if (drone.telemetry.batteryPercent < 20) {
+                                      if (
+                                        !isCompleted &&
+                                        drone.telemetry.batteryPercent < 20
+                                      ) {
                                         addAlert({
                                           droneId: drone.id,
                                           severity: "critical",

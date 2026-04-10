@@ -8,6 +8,11 @@ import { checkDroneCollisions, type CollisionPair } from "@/lib/droneCollision";
 
 const BUILDING_CLEARANCE = 50; // metres above building rooftop — must match CesiumRouteLayer
 
+// When MAVLink is the telemetry source, SITL controls the drone — skip simulation overrides
+const isMavLink =
+  typeof process !== "undefined" &&
+  process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+
 // Simulation parameters
 const SIMULATION_INTERVAL = 100; // ms
 const EARTH_RADIUS = 6371000; // meters
@@ -345,15 +350,18 @@ function simulateDrone(
   const adjustedDeltaTime = deltaTime * speed;
   let reachedWaypoint: SimulationResult["reachedWaypoint"] = undefined;
 
-  // Battery drain simulation
+  // Battery drain simulation — drain 100% over maxFlightTime seconds
+  const maxFlight = drone.capabilities.maxFlightTime || 2400; // seconds
   let batteryDrain = 0;
   if (
     ["flying", "hovering", "takeoff", "landing", "returning"].includes(
       drone.status,
     )
   ) {
+    // Full drain rate = 100 / maxFlight per second; hovering uses half rate
+    const drainPerSec = 100 / maxFlight;
     batteryDrain =
-      (adjustedDeltaTime / 3600) * (drone.status === "flying" ? 0.8 : 0.4);
+      adjustedDeltaTime * (drone.status === "flying" ? drainPerSec : drainPerSec * 0.5);
   } else if (drone.status === "charging") {
     batteryDrain = -(adjustedDeltaTime / 3600) * 30; // Charge rate
   }
@@ -873,6 +881,7 @@ export function useTelemetrySimulation() {
         }
 
         if (
+          !isMavLink &&
           newTelemetry.batteryPercent !== undefined &&
           newTelemetry.batteryPercent < 10 &&
           drone.status === "flying"
@@ -889,6 +898,35 @@ export function useTelemetrySimulation() {
             severity: "critical",
             title: "Critical Battery",
             message: `${drone.name} initiating emergency return. Battery at ${Math.round(newTelemetry.batteryPercent)}%`,
+          });
+        }
+
+        // Battery depleted — stop the drone completely
+        if (
+          newTelemetry.batteryPercent !== undefined &&
+          newTelemetry.batteryPercent <= 0 &&
+          ["flying", "hovering", "takeoff", "returning"].includes(drone.status)
+        ) {
+          if (drone.currentMissionId) {
+            clearPathCacheForMission(drone.currentMissionId);
+            completeMission(drone.currentMissionId);
+          }
+          clearDroneProgress(drone.id);
+          collisionPausedDrones.delete(drone.id);
+          updateDrone(drone.id, {
+            status: "idle" as DroneStatus,
+            isTracking: false,
+          });
+          updateDroneTelemetry(drone.id, {
+            groundSpeed: 0,
+            verticalSpeed: 0,
+            airSpeed: 0,
+          });
+          addAlert({
+            droneId: drone.id,
+            severity: "critical",
+            title: "Battery Depleted",
+            message: `${drone.name} battery depleted. Drone stopped.`,
           });
         }
 

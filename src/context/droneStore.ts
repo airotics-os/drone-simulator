@@ -436,9 +436,7 @@ export const useDroneStore = create<DroneStore>()(
               const mission = state.missions.find((m) => m.id === missionId);
               if (!mission) return state;
 
-              // Block if drone battery is below 20%
               const drone = state.drones.find((d) => d.id === droneId);
-              if (drone && drone.telemetry.batteryPercent < 20) return state;
 
               // Block if the route has collision
               if (hasMissionRouteCollision(mission.waypoints)) return state;
@@ -480,6 +478,12 @@ export const useDroneStore = create<DroneStore>()(
                                 altitudeMSL:
                                   startWp.mslAltitude ?? startWp.altitude,
                                 groundSpeed: startWp.speed ?? 15,
+                                heading: 0,
+                                verticalSpeed: 0,
+                                batteryPercent: 100,
+                                batteryVoltage: 25.2,
+                                estimatedFlightTime:
+                                  d.capabilities.maxFlightTime * 60,
                                 timestamp: Date.now(),
                               },
                             }
