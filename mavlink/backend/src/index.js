@@ -162,7 +162,7 @@ wss.on("connection", (ws) => {
 
 console.log(`[WS] WebSocket server running on port ${WS_PORT}`);
 
-// Broadcast telemetry at 10 Hz
+// Broadcast telemetry at 4 Hz (smooth enough, less frontend load)
 setInterval(() => {
   if (wss.clients.size === 0) return;
 
@@ -175,7 +175,7 @@ setInterval(() => {
   for (const client of wss.clients) {
     if (client.readyState === 1) client.send(payload);
   }
-}, 100);
+}, 250);
 
 // ── Command Handler ─────────────────────────────────────────────
 

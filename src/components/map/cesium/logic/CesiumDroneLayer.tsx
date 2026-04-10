@@ -270,8 +270,19 @@ export function CesiumDroneLayer({
 
     const unsubCollision = subscribeCollisionPairs(updateCollisionRings);
 
-    const unsub = useDroneStore.subscribe((state) => {
-      if (!viewer || viewer.isDestroyed()) return;
+    // RAF-throttled fleet update — coalesce rapid store changes
+    let rafId: number | null = null;
+    let pendingState: ReturnType<typeof useDroneStore.getState> | null = null;
+    const prevPositions = new Map<
+      string,
+      { lat: number; lng: number; status: string }
+    >();
+
+    function flushFleetUpdate() {
+      rafId = null;
+      const state = pendingState;
+      if (!state || !viewer || viewer.isDestroyed()) return;
+      pendingState = null;
 
       const activeDrones = state.drones.filter(
         (d) => ACTIVE_STATUSES.has(d.status) && d.id !== state.selectedDroneId,
@@ -286,6 +297,7 @@ export function CesiumDroneLayer({
           const entity = viewer.entities.getById(entityId);
           if (entity) viewer.entities.remove(entity);
           fleetEntityIdsRef.current.delete(entityId);
+          prevPositions.delete(droneId);
           // Also remove collision ring
           const ringId = `collision-ring-${droneId}`;
           const ringEntity = viewer.entities.getById(ringId);
@@ -300,6 +312,14 @@ export function CesiumDroneLayer({
       for (const drone of activeDrones) {
         const entityId = `fleet-drone-${drone.id}`;
         const statusColor = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
+
+        // Skip update if position/status hasn't meaningfully changed
+        const prev = prevPositions.get(drone.id);
+        const posChanged =
+          !prev ||
+          Math.abs(prev.lat - drone.telemetry.latitude) > 0.0000005 ||
+          Math.abs(prev.lng - drone.telemetry.longitude) > 0.0000005 ||
+          prev.status !== drone.status;
 
         const routeAlt = getRouteAltitudeAtPosition(
           drone.id,
@@ -316,18 +336,20 @@ export function CesiumDroneLayer({
 
         const existing = viewer.entities.getById(entityId);
         if (existing) {
-          // Update position
-          (existing as any).position = position;
-          // Update billboard if color changed
-          if (existing.billboard) {
-            const newBillboard = getDroneBillboard(statusColor);
-            (existing.billboard.image as any).setValue(newBillboard);
-          }
-          // Update label text with status
-          if (existing.label) {
-            (existing.label.text as any).setValue(
-              `${drone.name}\n${drone.status.toUpperCase()}`,
-            );
+          if (posChanged) {
+            // Update position
+            (existing as any).position = position;
+            // Update billboard if color changed
+            if (existing.billboard) {
+              const newBillboard = getDroneBillboard(statusColor);
+              (existing.billboard.image as any).setValue(newBillboard);
+            }
+            // Update label text with status
+            if (existing.label) {
+              (existing.label.text as any).setValue(
+                `${drone.name}\n${drone.status.toUpperCase()}`,
+              );
+            }
           }
         } else {
           // Create new entity
@@ -359,11 +381,21 @@ export function CesiumDroneLayer({
           fleetEntityIdsRef.current.add(entityId);
         }
 
+        if (posChanged) {
+          prevPositions.set(drone.id, {
+            lat: drone.telemetry.latitude,
+            lng: drone.telemetry.longitude,
+            status: drone.status,
+          });
+        }
+
         // Update collision ring position if it exists
-        const ringId = `collision-ring-${drone.id}`;
-        const ringEntity = viewer.entities.getById(ringId);
-        if (ringEntity) {
-          (ringEntity as any).position = position;
+        if (posChanged) {
+          const ringId = `collision-ring-${drone.id}`;
+          const ringEntity = viewer.entities.getById(ringId);
+          if (ringEntity) {
+            (ringEntity as any).position = position;
+          }
         }
 
         // Write route-derived altitude back to telemetry so HUD updates
@@ -376,11 +408,19 @@ export function CesiumDroneLayer({
           });
         }
       }
+    }
+
+    const unsub = useDroneStore.subscribe((state) => {
+      pendingState = state;
+      if (rafId === null) {
+        rafId = requestAnimationFrame(flushFleetUpdate);
+      }
     });
 
     return () => {
       unsub();
       unsubCollision();
+      if (rafId !== null) cancelAnimationFrame(rafId);
       if (!viewer || viewer.isDestroyed()) return;
       // Remove all fleet entities
       for (const entityId of fleetEntityIdsRef.current) {
@@ -513,14 +553,30 @@ export function CesiumDroneLayer({
       canvas.addEventListener("touchend", onInteractionEnd);
     }
 
-    const unsub = useDroneStore.subscribe((state) => {
+    // RAF-throttled update for selected drone
+    let selRafId: number | null = null;
+    let pendingSelDrone: ReturnType<
+      typeof useDroneStore.getState
+    >["drones"][number] | null = null;
+    let lastRenderedLat = 0;
+    let lastRenderedLng = 0;
+    let lastRenderedStatus = "";
+
+    function flushSelectedUpdate() {
+      selRafId = null;
+      const drone = pendingSelDrone;
       const viewer = viewerRef.current;
-      if (!viewer || viewer.isDestroyed() || !selectedEntityIdRef.current)
+      if (!drone || !viewer || viewer.isDestroyed() || !selectedEntityIdRef.current)
         return;
-      const drone = state.drones.find((d) => d.id === selectedDroneId);
-      if (!drone) return;
+      pendingSelDrone = null;
 
       const { longitude, latitude, altitude, altitudeMSL } = drone.telemetry;
+
+      // Skip if position/status hasn't meaningfully changed
+      const posChanged =
+        Math.abs(lastRenderedLat - latitude) > 0.0000005 ||
+        Math.abs(lastRenderedLng - longitude) > 0.0000005 ||
+        lastRenderedStatus !== drone.status;
 
       // Use route path altitude (from CesiumRouteLayer cache)
       const routeAlt = getRouteAltitudeAtPosition(
@@ -536,39 +592,45 @@ export function CesiumDroneLayer({
         effectiveAlt + 10,
       );
 
-      // Update entity position
-      const entity = viewer.entities.getById(selectedEntityIdRef.current);
-      if (entity) {
-        (entity as any).position = dronePos;
+      if (posChanged) {
+        // Update entity position
+        const entity = viewer.entities.getById(selectedEntityIdRef.current);
+        if (entity) {
+          (entity as any).position = dronePos;
 
-        // Update billboard image when status color changes
-        const newColor = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
-        if (newColor !== currentColorRef.current) {
-          currentColorRef.current = newColor;
-          if (entity.billboard) {
-            (entity.billboard.image as any).setValue(
-              getDroneBillboard(newColor),
-            );
+          // Update billboard image when status color changes
+          const newColor = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
+          if (newColor !== currentColorRef.current) {
+            currentColorRef.current = newColor;
+            if (entity.billboard) {
+              (entity.billboard.image as any).setValue(
+                getDroneBillboard(newColor),
+              );
+            }
+            if (entity.label) {
+              (entity.label.backgroundColor as any).setValue(
+                Color.fromCssColorString(newColor).withAlpha(0.7),
+              );
+            }
           }
+          // Update label text
           if (entity.label) {
-            (entity.label.backgroundColor as any).setValue(
-              Color.fromCssColorString(newColor).withAlpha(0.7),
+            (entity.label.text as any).setValue(
+              `${drone.name}\n${drone.status.toUpperCase()}`,
             );
           }
         }
-        // Update label text
-        if (entity.label) {
-          (entity.label.text as any).setValue(
-            `${drone.name}\n${drone.status.toUpperCase()}`,
-          );
-        }
-      }
 
-      // Update collision ring position for selected drone
-      const ringId = `collision-ring-${drone.id}`;
-      const ringEntity = viewer.entities.getById(ringId);
-      if (ringEntity) {
-        (ringEntity as any).position = dronePos;
+        // Update collision ring position for selected drone
+        const ringId = `collision-ring-${drone.id}`;
+        const ringEntity = viewer.entities.getById(ringId);
+        if (ringEntity) {
+          (ringEntity as any).position = dronePos;
+        }
+
+        lastRenderedLat = latitude;
+        lastRenderedLng = longitude;
+        lastRenderedStatus = drone.status;
       }
 
       // Write the route-derived altitude back to telemetry so the HUD updates
@@ -623,8 +685,11 @@ export function CesiumDroneLayer({
           // Skip camera follow while user is panning/interacting
           if (userInteracting) return;
 
-          // Throttle follow camera updates (250ms, matching MapLibre)
-          if (now - lastCameraUpdate < 250) return;
+          // Skip if position hasn't moved enough for camera
+          if (!posChanged) return;
+
+          // Throttle follow camera updates (300ms)
+          if (now - lastCameraUpdate < 300) return;
           lastCameraUpdate = now;
 
           // Follow: shift camera by drone's movement delta
@@ -675,10 +740,20 @@ export function CesiumDroneLayer({
           duration: 0.6,
         });
       }
+    }
+
+    const unsub = useDroneStore.subscribe((state) => {
+      const drone = state.drones.find((d) => d.id === selectedDroneId);
+      if (!drone) return;
+      pendingSelDrone = drone;
+      if (selRafId === null) {
+        selRafId = requestAnimationFrame(flushSelectedUpdate);
+      }
     });
 
     return () => {
       unsub();
+      if (selRafId !== null) cancelAnimationFrame(selRafId);
       if (resumeTimer) clearTimeout(resumeTimer);
       if (canvas) {
         canvas.removeEventListener("mousedown", onInteractionStart);
