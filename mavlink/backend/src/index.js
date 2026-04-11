@@ -36,6 +36,16 @@ const SITL_CMD_PORT = parseInt(process.env.SITL_CMD_PORT || "14560", 10);
 // Accumulated telemetry per drone, keyed by system ID
 const droneStates = new Map();
 
+// Per-mission coordinate translation offsets, keyed by system ID.
+// Allows SITL (anchored at a fixed physical home) to fly any user-defined
+// route in place: waypoints are translated to SITL's physical space before
+// upload, and telemetry is translated back to the route's space before
+// broadcast. Shape and distances are preserved; only absolute position shifts.
+//   { dLat, dLon } such that:
+//     sitlCoord = userCoord - offset
+//     userCoord = sitlCoord + offset
+const missionOffsets = new Map();
+
 // SITL address for telemetry replies (captured from incoming)
 let sitlAddress = null;
 let sitlPort = null;
@@ -197,13 +207,50 @@ async function handleCommand(cmd) {
           waypointCount: cmd.waypoints?.length || 0,
         });
 
+        // Capture SITL's physical position BEFORE resetting state, so we can
+        // compute a translation offset that maps the user's route onto SITL's
+        // coordinate space. This lets SITL fly any user-defined route in place.
+        const prevState = droneStates.get(sysId);
+        const sitlLat = prevState?.latitude ?? 0;
+        const sitlLon = prevState?.longitude ?? 0;
+
         // Reset telemetry state for fresh flight
         droneStates.set(sysId, createEmptyTelemetry(sysId));
 
         // 1. Upload mission waypoints
         if (cmd.waypoints && cmd.waypoints.length > 0) {
+          // Compute translation offset from the first user waypoint to SITL's
+          // current home. SITL must have reported at least one position fix.
+          const firstWp = cmd.waypoints[0];
+          let routeWaypoints = cmd.waypoints;
+          if (
+            Number.isFinite(sitlLat) &&
+            Number.isFinite(sitlLon) &&
+            (sitlLat !== 0 || sitlLon !== 0)
+          ) {
+            const dLat = firstWp.latitude - sitlLat;
+            const dLon = firstWp.longitude - sitlLon;
+            missionOffsets.set(sysId, { dLat, dLon });
+            console.log(
+              `[CMD] Route offset for system ${sysId}: dLat=${dLat.toFixed(6)}, dLon=${dLon.toFixed(6)} ` +
+                `(user first wp ${firstWp.latitude.toFixed(5)},${firstWp.longitude.toFixed(5)} → ` +
+                `SITL ${sitlLat.toFixed(5)},${sitlLon.toFixed(5)})`,
+            );
+            // Translate all waypoints into SITL's physical space.
+            routeWaypoints = cmd.waypoints.map((wp) => ({
+              ...wp,
+              latitude: wp.latitude - dLat,
+              longitude: wp.longitude - dLon,
+            }));
+          } else {
+            missionOffsets.delete(sysId);
+            console.warn(
+              `[CMD] SITL position unknown for system ${sysId}; uploading waypoints without translation`,
+            );
+          }
+
           flightLog.onMissionUploaded(sysId, cmd.waypoints);
-          const items = convertWaypoints(cmd.waypoints);
+          const items = convertWaypoints(routeWaypoints);
           await missionUploader.upload(cmdSocket, host, port, sysId, items);
           await delay(500);
         }
@@ -323,14 +370,24 @@ function applyMessage(state, msg) {
       state.isArmed = (msg.fields.base_mode & 0x80) !== 0;
       break;
 
-    case "GLOBAL_POSITION_INT":
-      state.latitude = msg.fields.lat / 1e7;
-      state.longitude = msg.fields.lon / 1e7;
+    case "GLOBAL_POSITION_INT": {
+      let lat = msg.fields.lat / 1e7;
+      let lon = msg.fields.lon / 1e7;
+      // If a mission offset is active for this drone, translate SITL's
+      // physical coordinates back into the user's original route space.
+      const offset = missionOffsets.get(state.systemId);
+      if (offset) {
+        lat += offset.dLat;
+        lon += offset.dLon;
+      }
+      state.latitude = lat;
+      state.longitude = lon;
       state.altitudeMSL = msg.fields.alt / 1000;
       state.altitudeAGL = msg.fields.relative_alt / 1000;
       state.heading = msg.fields.hdg / 100;
       state.verticalSpeed = msg.fields.vz / 100;
       break;
+    }
 
     case "ATTITUDE":
       state.pitch = toDegrees(msg.fields.pitch);
