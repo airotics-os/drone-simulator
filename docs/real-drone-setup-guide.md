@@ -284,3 +284,4 @@ Follow this order strictly. **Never skip a phase.**
 | RC transmitter | Not needed                | **Required for safety**                         |
 | GPS            | Simulated                 | Real GPS module needed                          |
 | Pre-arm checks | Minimal                   | Full checks (GPS, compass, accel calibration)   |
+| Flight logging | Simulation logger only    | Both backend (flightLogger.js) + simulation     |

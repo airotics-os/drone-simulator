@@ -9,8 +9,8 @@ This document covers the AI-powered route planning pipeline used in the drone si
 The routing system has three layers:
 
 ```
-Frontend (React/Cesium)  -->  Next.js API Bridge  -->  Python Backend (FastAPI)
-   UI + visualization          proxy + auth             A* + DSM processing
+Frontend (React/CesiumJS + MapLibre)  -->  Next.js API Bridge  -->  Python Backend (FastAPI)
+   UI + visualization                       proxy + auth             A* + DSM processing
 ```
 
 | Layer           | Key Files                                                                                |
@@ -20,6 +20,7 @@ Frontend (React/Cesium)  -->  Next.js API Bridge  -->  Python Backend (FastAPI)
 | Frontend Stores | `src/context/routeStore.ts`, `elevationStore.ts`, `zoneStore.ts`                         |
 | Frontend Libs   | `src/lib/elevation.ts`, `collisionRerouter.ts`, `routeOptimizer.ts`, `collisionCheck.ts` |
 | Frontend UI     | `src/components/map/ui/MissionControlPanel.tsx`, `ElevationProfileChart.tsx`             |
+| AI Chatbot      | `src/components/chatbot/ChatBot.tsx`, `src/app/api/chat/route.ts` (see `docs/chatbot.md`) |
 
 ---
 

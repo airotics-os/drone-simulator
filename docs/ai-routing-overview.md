@@ -109,8 +109,12 @@ Safety is layered, not single-point:
 | Component              | Technology                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------ |
 | 3D Map & Visualization | CesiumJS with global terrain + OSM 3D buildings                                |
-| Frontend Application   | React / Next.js                                                                |
+| 2D Map & Visualization | MapLibre GL JS (switchable via Map Engine Switcher)                             |
+| Frontend Application   | React / Next.js 16 with Zustand state management                               |
 | Route Planning Engine  | Python (FastAPI)                                                               |
 | Pathfinding Algorithm  | A\* with octile heuristic + D\* Lite incremental replanning on DSM raster grid |
 | Elevation Data         | High-resolution Digital Surface Model (Korean TM projection)                   |
+| AI Chatbot             | Claude API (Haiku) with 38 drone operation tools                               |
+| MAVLink Integration    | Node.js backend bridging SITL/real drones via WebSocket                        |
+| Localization           | English + Korean (i18n via React context)                                      |
 | Communication          | REST API + Server-Sent Events for real-time streaming                          |
