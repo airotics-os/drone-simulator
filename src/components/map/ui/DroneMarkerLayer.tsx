@@ -190,12 +190,24 @@ function shortestPathBearing(from: number, to: number): number {
   return from + delta;
 }
 
-/** Returns true if lat/lng are valid (not null-island and finite) */
+/** Returns true if lat/lng are valid (not null-island, finite, and not
+ *  suspiciously close to 0,0 — SITL handshake artefacts). */
 function isValidPosition(lat: number, lng: number): boolean {
   return (
     Number.isFinite(lat) &&
     Number.isFinite(lng) &&
-    (lat !== 0 || lng !== 0)
+    (lat !== 0 || lng !== 0) &&
+    Math.abs(lat) > 1.0 // reject near-equator junk (0-ish values from uninitialised SITL)
+  );
+}
+
+/** Returns true if lat/lng are effectively the drone's home/start location */
+function isHomePosition(drone: Drone): boolean {
+  const { latitude, longitude } = drone.telemetry;
+  const home = drone.homeLocation;
+  return (
+    Math.abs(latitude - home.latitude) < 1e-6 &&
+    Math.abs(longitude - home.longitude) < 1e-6
   );
 }
 
@@ -225,6 +237,8 @@ export function DroneMarkerLayer() {
   const fleetMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const selectedMarkerRef = useRef<maplibregl.Marker | null>(null);
   const prevPositionsRef = useRef<Map<string, TrackedPosition>>(new Map());
+  // Track which drone IDs have received at least one valid (non-home) position
+  const validPositionsRef = useRef<Set<string>>(new Set());
 
   // Camera follow state (all in refs to avoid re-renders)
   const cameraStateRef = useRef({
@@ -371,8 +385,10 @@ export function DroneMarkerLayer() {
         const drone = state.droneMap[selectedId];
         if (
           drone &&
-          isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)
+          isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude) &&
+          !isHomePosition(drone)
         ) {
+          validPositionsRef.current.add(selectedId);
           // Lazily create selected marker if it was deferred due to invalid position
           if (!selectedMarkerRef.current) {
             const marker = createMarker(drone, map);
@@ -474,18 +490,21 @@ export function DroneMarkerLayer() {
           marker.remove();
           fleetMarkersRef.current.delete(droneId);
           prevPositions.delete(droneId);
+          validPositionsRef.current.delete(droneId);
         }
       }
 
       // Create or update fleet markers
       for (const drone of activeDrones) {
+        const posValid =
+          isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude) &&
+          !isHomePosition(drone);
+
         const existing = fleetMarkersRef.current.get(drone.id);
 
         if (existing) {
-          if (
-            hasMoved(prevPositions.get(drone.id), drone) &&
-            isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)
-          ) {
+          if (posValid && hasMoved(prevPositions.get(drone.id), drone)) {
+            validPositionsRef.current.add(drone.id);
             existing.setLngLat([
               drone.telemetry.longitude,
               drone.telemetry.latitude,
@@ -498,8 +517,9 @@ export function DroneMarkerLayer() {
             );
             prevPositions.set(drone.id, snapPosition(drone));
           }
-        } else {
-          // Only create marker if position is valid
+        } else if (posValid) {
+          // Only create marker if position is valid and not at home
+          validPositionsRef.current.add(drone.id);
           const marker = createMarker(drone, map);
           if (marker) {
             if (collisionIdsRef.current.has(drone.id)) {

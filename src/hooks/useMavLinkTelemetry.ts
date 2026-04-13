@@ -25,6 +25,12 @@ export function useMavLinkTelemetry() {
     // Buffer latest telemetry, flush at 2Hz
     let latestTelemetry: Record<string, unknown> | null = null;
 
+    // Hydration guard: ignore the first few telemetry packets per drone ID.
+    // SITL often sends 0,0 or home-position during the handshake before
+    // the actual GPS lock is established.
+    const packetCountByDrone: Record<string, number> = {};
+    const HYDRATION_SKIP_COUNT = 3;
+
     const flushInterval = setInterval(() => {
       if (!latestTelemetry) return;
       const t = latestTelemetry;
@@ -79,18 +85,34 @@ export function useMavLinkTelemetry() {
         pitch: (t.pitch as number) ?? 0,
         roll: (t.roll as number) ?? 0,
         yaw: (t.yaw as number) ?? 0,
+        // Battery: only accept values > 0 — MAVLink sends 0 before
+        // BATTERY_STATUS is populated; a real 0% drone is already grounded.
         batteryPercent:
-          (t.batteryPercent as number) >= 0
+          (t.batteryPercent as number) > 0
             ? (t.batteryPercent as number)
             : flyingDrone.telemetry.batteryPercent,
-        batteryVoltage: (t.batteryVoltage as number) ?? 0,
-        batteryCurrent: (t.batteryCurrent as number) ?? 0,
-        batteryTemperature: (t.batteryTemperature as number) ?? 0,
+        batteryVoltage:
+          (t.batteryVoltage as number) > 0
+            ? (t.batteryVoltage as number)
+            : flyingDrone.telemetry.batteryVoltage,
+        batteryCurrent:
+          (t.batteryCurrent as number) > 0
+            ? (t.batteryCurrent as number)
+            : flyingDrone.telemetry.batteryCurrent,
+        batteryTemperature:
+          (t.batteryTemperature as number) > 0
+            ? (t.batteryTemperature as number)
+            : flyingDrone.telemetry.batteryTemperature,
         gpsStatus: ((t.gpsStatus as string) ??
           "no_fix") as DroneTelemetry["gpsStatus"],
         gpsSatellites: (t.gpsSatellites as number) ?? 0,
         gpsHdop: (t.gpsHDOP as number) ?? 99,
-        signalStrength: (t.signalStrength as number) ?? 0,
+        // Signal strength is simulated locally — only accept meaningful
+        // MAVLink values (> 0); otherwise preserve the simulation value.
+        signalStrength:
+          (t.signalStrength as number) > 0
+            ? (t.signalStrength as number)
+            : flyingDrone.telemetry.signalStrength,
         flightMode: (t.flightMode as string) ?? "UNKNOWN",
       });
     }, 500);
@@ -123,7 +145,14 @@ export function useMavLinkTelemetry() {
           // Take the first drone's telemetry (system ID 1)
           const keys = Object.keys(data.drones);
           if (keys.length > 0) {
-            latestTelemetry = data.drones[keys[0]] as Record<string, unknown>;
+            const droneKey = keys[0];
+            // Hydration guard: skip the first few packets for each drone ID
+            // to let SITL settle past its 0,0 / home handshake phase.
+            packetCountByDrone[droneKey] =
+              (packetCountByDrone[droneKey] || 0) + 1;
+            if (packetCountByDrone[droneKey] <= HYDRATION_SKIP_COUNT) return;
+
+            latestTelemetry = data.drones[droneKey] as Record<string, unknown>;
           }
         } catch {
           // ignore

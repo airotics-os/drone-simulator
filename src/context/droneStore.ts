@@ -324,15 +324,28 @@ export const useDroneStore = create<DroneStore>()(
             const existing = get().droneMap[id];
             if (!existing) return;
 
-            // Guard: reject null-island (0,0) coordinates — these come from
-            // uninitialized backend state before GLOBAL_POSITION_INT arrives.
             const incomingLat = telemetry.latitude;
             const incomingLng = telemetry.longitude;
+
+            // Guard 1: reject null-island (0,0) coordinates — these come from
+            // uninitialized backend state before GLOBAL_POSITION_INT arrives.
             if (
               incomingLat !== undefined &&
               incomingLng !== undefined &&
               incomingLat === 0 &&
               incomingLng === 0
+            ) {
+              return;
+            }
+
+            // Guard 2: reject coordinates that exactly match the drone's
+            // homeLocation — SITL often sends its anchored home position
+            // during handshake or when disarmed, causing snap-back.
+            if (
+              incomingLat !== undefined &&
+              incomingLng !== undefined &&
+              Math.abs(incomingLat - existing.homeLocation.latitude) < 1e-7 &&
+              Math.abs(incomingLng - existing.homeLocation.longitude) < 1e-7
             ) {
               return;
             }
@@ -778,7 +791,7 @@ export const useDroneStore = create<DroneStore>()(
         }),
         {
           name: "drone-store",
-          version: 5,
+          version: 6,
           partialize: (state) => ({
             drones: state.drones,
             droneMap: state.droneMap,
