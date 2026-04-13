@@ -177,13 +177,23 @@ wss.on("connection", (ws) => {
 console.log(`[WS] WebSocket server running on port ${WS_PORT}`);
 
 // Broadcast telemetry at 4 Hz (smooth enough, less frontend load)
+// Only include drones that have received at least one GLOBAL_POSITION_INT
+// to prevent broadcasting uninitialized 0,0 coordinates after ARM_AND_START reset.
 setInterval(() => {
   if (wss.clients.size === 0) return;
+
+  const readyDrones = {};
+  for (const [sysId, state] of droneStates) {
+    if (state._hasPosition) {
+      readyDrones[sysId] = state;
+    }
+  }
+  if (Object.keys(readyDrones).length === 0) return;
 
   const payload = JSON.stringify({
     type: "telemetry",
     timestamp: Date.now(),
-    drones: Object.fromEntries(droneStates),
+    drones: readyDrones,
   });
 
   for (const client of wss.clients) {
@@ -386,6 +396,7 @@ function applyMessage(state, msg) {
       state.altitudeAGL = msg.fields.relative_alt / 1000;
       state.heading = msg.fields.hdg / 100;
       state.verticalSpeed = msg.fields.vz / 100;
+      state._hasPosition = true;
       break;
     }
 
@@ -448,6 +459,7 @@ function createEmptyTelemetry(sysId) {
     isArmed: false,
     throttle: 0,
     _lastUpdate: 0,
+    _hasPosition: false, // true after first GLOBAL_POSITION_INT
   };
 }
 

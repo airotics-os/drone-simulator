@@ -44,33 +44,54 @@ export function useMavLinkTelemetry() {
       );
       if (!flyingDrone) return;
 
-      // Update with real SITL data
+      const inLat = t.latitude as number;
+      const inLng = t.longitude as number;
+
+      // Reject null-island (0,0) or non-finite — uninitialized backend state
+      if (!Number.isFinite(inLat) || !Number.isFinite(inLng)) return;
+      if (inLat === 0 && inLng === 0) return;
+
+      // Snap-back detection: if the incoming position is >5km from the
+      // drone's current known position, it's likely SITL home coords
+      // arriving before the mission offset has been applied. Skip it.
+      const curLat = flyingDrone.telemetry.latitude;
+      const curLng = flyingDrone.telemetry.longitude;
+      if (curLat !== 0 && curLng !== 0 && inLat !== 0 && inLng !== 0) {
+        const dLat = Math.abs(inLat - curLat);
+        const dLng = Math.abs(inLng - curLng);
+        // ~0.045 degrees ≈ 5km — any jump larger than this in a single
+        // 500ms flush is physically impossible for a drone
+        if (dLat > 0.045 || dLng > 0.045) return;
+      }
+
+      // Use nullish coalescing (??) instead of || so that valid 0 values
+      // (e.g. heading=0, speed=0) are preserved rather than falling back
       store.updateDroneTelemetry(flyingDrone.id, {
-        latitude: (t.latitude as number) || flyingDrone.telemetry.latitude,
-        longitude: (t.longitude as number) || flyingDrone.telemetry.longitude,
-        altitude: (t.altitudeAGL as number) || flyingDrone.telemetry.altitude,
+        latitude: inLat ?? flyingDrone.telemetry.latitude,
+        longitude: inLng ?? flyingDrone.telemetry.longitude,
+        altitude: (t.altitudeAGL as number) ?? flyingDrone.telemetry.altitude,
         altitudeMSL:
-          (t.altitudeMSL as number) || flyingDrone.telemetry.altitudeMSL,
-        heading: (t.heading as number) || 0,
-        groundSpeed: (t.groundSpeed as number) || 0,
-        verticalSpeed: (t.verticalSpeed as number) || 0,
-        airSpeed: (t.airSpeed as number) || 0,
-        pitch: (t.pitch as number) || 0,
-        roll: (t.roll as number) || 0,
-        yaw: (t.yaw as number) || 0,
+          (t.altitudeMSL as number) ?? flyingDrone.telemetry.altitudeMSL,
+        heading: (t.heading as number) ?? 0,
+        groundSpeed: (t.groundSpeed as number) ?? 0,
+        verticalSpeed: (t.verticalSpeed as number) ?? 0,
+        airSpeed: (t.airSpeed as number) ?? 0,
+        pitch: (t.pitch as number) ?? 0,
+        roll: (t.roll as number) ?? 0,
+        yaw: (t.yaw as number) ?? 0,
         batteryPercent:
           (t.batteryPercent as number) >= 0
             ? (t.batteryPercent as number)
             : flyingDrone.telemetry.batteryPercent,
-        batteryVoltage: (t.batteryVoltage as number) || 0,
-        batteryCurrent: (t.batteryCurrent as number) || 0,
-        batteryTemperature: (t.batteryTemperature as number) || 0,
-        gpsStatus: ((t.gpsStatus as string) ||
+        batteryVoltage: (t.batteryVoltage as number) ?? 0,
+        batteryCurrent: (t.batteryCurrent as number) ?? 0,
+        batteryTemperature: (t.batteryTemperature as number) ?? 0,
+        gpsStatus: ((t.gpsStatus as string) ??
           "no_fix") as DroneTelemetry["gpsStatus"],
-        gpsSatellites: (t.gpsSatellites as number) || 0,
-        gpsHdop: (t.gpsHDOP as number) || 99,
-        signalStrength: (t.signalStrength as number) || 0,
-        flightMode: (t.flightMode as string) || "UNKNOWN",
+        gpsSatellites: (t.gpsSatellites as number) ?? 0,
+        gpsHdop: (t.gpsHDOP as number) ?? 99,
+        signalStrength: (t.signalStrength as number) ?? 0,
+        flightMode: (t.flightMode as string) ?? "UNKNOWN",
       });
     }, 500);
 

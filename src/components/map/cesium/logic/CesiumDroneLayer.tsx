@@ -193,6 +193,20 @@ function getDroneBillboard(hex: string): HTMLCanvasElement {
   return cached;
 }
 
+/**
+ * Compute the shortest-path rotation from one angle to another (in radians).
+ * Returns a target that, when animated from `from`, takes the short way around.
+ */
+function shortestPathRadians(from: number, to: number): number {
+  const TWO_PI = 2 * Math.PI;
+  const nFrom = ((from % TWO_PI) + TWO_PI) % TWO_PI;
+  const nTo = ((to % TWO_PI) + TWO_PI) % TWO_PI;
+  let delta = nTo - nFrom;
+  if (delta > Math.PI) delta -= TWO_PI;
+  if (delta < -Math.PI) delta += TWO_PI;
+  return from + delta;
+}
+
 export function CesiumDroneLayer({
   viewerRef,
 }: {
@@ -644,17 +658,8 @@ export function CesiumDroneLayer({
       if (drone.isTracking && !thirdPersonActiveRef.current) {
         const now = Date.now();
 
-        // Heading from movement direction
-        const dLat = latitude - prevLat;
-        const dLng = longitude - prevLng;
-        const hasPrev = prevLat !== 0 || prevLng !== 0;
-        const hasMoved = Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
-        const heading =
-          hasPrev && hasMoved
-            ? CesiumMath.toRadians(
-                90 - (Math.atan2(dLat, dLng) * 180) / Math.PI,
-              )
-            : viewer.camera.heading;
+        // Use drone's telemetry heading (converted to radians for Cesium)
+        const targetHeading = CesiumMath.toRadians(drone.telemetry.heading);
 
         prevLat = latitude;
         prevLng = longitude;
@@ -674,7 +679,7 @@ export function CesiumDroneLayer({
               effectiveAlt + followDistance,
             ),
             orientation: {
-              heading,
+              heading: targetHeading,
               pitch: followPitch,
               roll: 0,
             },
@@ -706,6 +711,10 @@ export function CesiumDroneLayer({
             delta,
             new Cartesian3(),
           );
+
+          // Shortest-path rotation to avoid spinning through 360°
+          const heading = shortestPathRadians(viewer.camera.heading, targetHeading);
+
           viewer.camera.setView({
             destination: newCamPos,
             orientation: {

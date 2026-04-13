@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";
-import { useDroneStore } from "@/context/droneStore";
+import { useDroneStore, type Drone } from "@/context/droneStore";
 import { subscribeCollisionPairs } from "@/context/telemetrySimulation";
 import type { CollisionPair } from "@/lib/droneCollision";
 
@@ -27,6 +27,15 @@ const ACTIVE_STATUSES = new Set([
   "takeoff",
   "landing",
 ]);
+
+// Minimum position delta to trigger a marker move (~55cm at equator)
+const POS_EPSILON = 0.0000005;
+// Minimum heading delta to trigger rotation update
+const HEADING_EPSILON = 0.5;
+// Minimum ms between camera easeTo calls
+const CAMERA_THROTTLE_MS = 300;
+// How long to pause camera follow after user interaction
+const INTERACTION_PAUSE_MS = 1500;
 
 function getDroneColor(status: string): string {
   return DRONE_STATUS_COLORS[status] || "#6b7280";
@@ -152,26 +161,135 @@ function toggleCollisionRing(el: HTMLElement, show: boolean) {
   }
 }
 
+/** Shared marker options: pitchAlignment + rotationAlignment = "map"
+ *  anchors markers to terrain so they don't z-flicker against 3D tiles */
+const MARKER_OPTS: Partial<maplibregl.MarkerOptions> = {
+  anchor: "center",
+  rotationAlignment: "map",
+  pitchAlignment: "map",
+};
+
+interface TrackedPosition {
+  lat: number;
+  lng: number;
+  heading: number;
+  status: string;
+}
+
+/**
+ * Compute the shortest-path bearing target to avoid spinning through 360°.
+ * Returns a bearing value that, when animated from `from`, takes the short way around.
+ */
+function shortestPathBearing(from: number, to: number): number {
+  // Normalize both to 0-360
+  const nFrom = ((from % 360) + 360) % 360;
+  const nTo = ((to % 360) + 360) % 360;
+  let delta = nTo - nFrom;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return from + delta;
+}
+
+/** Returns true if lat/lng are valid (not null-island and finite) */
+function isValidPosition(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    (lat !== 0 || lng !== 0)
+  );
+}
+
+function hasMoved(prev: TrackedPosition | undefined, drone: Drone): boolean {
+  if (!prev) return true;
+  return (
+    Math.abs(prev.lat - drone.telemetry.latitude) > POS_EPSILON ||
+    Math.abs(prev.lng - drone.telemetry.longitude) > POS_EPSILON ||
+    Math.abs(prev.heading - drone.telemetry.heading) > HEADING_EPSILON ||
+    prev.status !== drone.status
+  );
+}
+
+function snapPosition(drone: Drone): TrackedPosition {
+  return {
+    lat: drone.telemetry.latitude,
+    lng: drone.telemetry.longitude,
+    heading: drone.telemetry.heading,
+    status: drone.status,
+  };
+}
+
 export function DroneMarkerLayer() {
   const { mainMapRef } = useMapLibreContext();
-  const selectedDroneId = useDroneStore((state) => state.selectedDroneId);
 
-  // Refs for selected drone marker (with camera follow)
-  const selectedMarkerRef = useRef<maplibregl.Marker | null>(null);
-
-  // Refs for all other active drone markers (fleet view)
+  // ── All markers live in refs — zero React re-renders from telemetry ──
   const fleetMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const selectedMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const prevPositionsRef = useRef<Map<string, TrackedPosition>>(new Map());
 
-  // ─── Effect 1: Manage ALL active drone markers (fleet view) ───
+  // Camera follow state (all in refs to avoid re-renders)
+  const cameraStateRef = useRef({
+    lastUpdate: 0,
+    prevLat: 0,
+    prevLng: 0,
+    wasTracking: false,
+    userInteracting: false,
+    resumeTimer: null as ReturnType<typeof setTimeout> | null,
+    lastSelectedId: null as string | null,
+  });
+
+  // Collision state ref
+  const collisionIdsRef = useRef<Set<string>>(new Set());
+
+  // Create a MapLibre marker with terrain-correct alignment.
+  // Returns null if the drone's telemetry position is invalid (0,0).
+  const createMarker = useCallback(
+    (drone: Drone, map: maplibregl.Map): maplibregl.Marker | null => {
+      if (!isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)) {
+        return null; // Don't create marker at null-island
+      }
+      const color = getDroneColor(drone.status);
+      const el = createDroneMarkerEl(color, drone.name, drone.status);
+      const marker = new maplibregl.Marker({ element: el, ...MARKER_OPTS })
+        .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
+        .setRotation(drone.telemetry.heading)
+        .addTo(map);
+      return marker;
+    },
+    [],
+  );
+
+  // ── Single unified effect: imperative store subscription + RAF loop ──
   useEffect(() => {
     const map = mainMapRef.current;
     if (!map) return;
 
     ensureDronePulseCSS();
 
-    // Track collision state per drone
-    const collisionDroneIds = new Set<string>();
+    const camState = cameraStateRef.current;
 
+    // ── User interaction handlers (pause camera follow while panning) ──
+    const onInteractionStart = () => {
+      camState.userInteracting = true;
+      if (camState.resumeTimer) clearTimeout(camState.resumeTimer);
+    };
+    const onInteractionEnd = () => {
+      if (camState.resumeTimer) clearTimeout(camState.resumeTimer);
+      camState.resumeTimer = setTimeout(() => {
+        camState.userInteracting = false;
+      }, INTERACTION_PAUSE_MS);
+    };
+    map.on("mousedown", onInteractionStart);
+    map.on("touchstart", onInteractionStart);
+    map.on("dragstart", onInteractionStart);
+    map.on("rotatestart", onInteractionStart);
+    map.on("pitchstart", onInteractionStart);
+    map.on("mouseup", onInteractionEnd);
+    map.on("touchend", onInteractionEnd);
+    map.on("dragend", onInteractionEnd);
+    map.on("rotateend", onInteractionEnd);
+    map.on("pitchend", onInteractionEnd);
+
+    // ── Collision ring subscription ──
     const unsubCollision = subscribeCollisionPairs((pairs: CollisionPair[]) => {
       const newSet = new Set<string>();
       for (const p of pairs) {
@@ -179,119 +297,226 @@ export function DroneMarkerLayer() {
         newSet.add(p.droneB);
       }
 
-      // Toggle collision rings for fleet markers
+      // Toggle rings on fleet markers
       for (const [droneId, marker] of fleetMarkersRef.current) {
-        const wasInCollision = collisionDroneIds.has(droneId);
-        const isInCollision = newSet.has(droneId);
-        if (wasInCollision !== isInCollision) {
-          toggleCollisionRing(marker.getElement(), isInCollision);
-        }
-      }
-      // Also toggle for selected drone marker
-      if (selectedMarkerRef.current && selectedDroneId) {
-        const wasInCollision = collisionDroneIds.has(selectedDroneId);
-        const isInCollision = newSet.has(selectedDroneId);
-        if (wasInCollision !== isInCollision) {
-          toggleCollisionRing(
-            selectedMarkerRef.current.getElement(),
-            isInCollision,
-          );
-        }
+        const was = collisionIdsRef.current.has(droneId);
+        const is = newSet.has(droneId);
+        if (was !== is) toggleCollisionRing(marker.getElement(), is);
       }
 
-      collisionDroneIds.clear();
-      for (const id of newSet) collisionDroneIds.add(id);
+      // Toggle ring on selected marker
+      if (selectedMarkerRef.current && camState.lastSelectedId) {
+        const was = collisionIdsRef.current.has(camState.lastSelectedId);
+        const is = newSet.has(camState.lastSelectedId);
+        if (was !== is)
+          toggleCollisionRing(selectedMarkerRef.current.getElement(), is);
+      }
+
+      collisionIdsRef.current = newSet;
     });
 
-    // Throttled fleet update — coalesce rapid store changes into ~4Hz visual updates
+    // ── RAF-batched store subscription ──
     let rafId: number | null = null;
     let pendingState: ReturnType<typeof useDroneStore.getState> | null = null;
-    // Track previous positions to skip no-op updates
-    const prevPositions = new Map<
-      string,
-      { lat: number; lng: number; heading: number; status: string }
-    >();
 
-    function flushFleetUpdate() {
+    function flush() {
       rafId = null;
       const state = pendingState;
       if (!state || !map) return;
       pendingState = null;
 
-      const activeDrones = state.drones.filter(
-        (d) => ACTIVE_STATUSES.has(d.status) && d.id !== state.selectedDroneId,
-      );
+      const selectedId = state.selectedDroneId;
+      const prevPositions = prevPositionsRef.current;
 
-      const activeDroneIds = new Set(activeDrones.map((d) => d.id));
+      // ─── Handle selected drone change ───
+      if (selectedId !== camState.lastSelectedId) {
+        // Destroy old selected marker
+        if (selectedMarkerRef.current) {
+          selectedMarkerRef.current.remove();
+          selectedMarkerRef.current = null;
+        }
+        // Reset camera state
+        camState.wasTracking = false;
+        camState.prevLat = 0;
+        camState.prevLng = 0;
+        camState.lastSelectedId = selectedId;
 
-      // Remove markers for drones that are no longer active
+        // If the newly selected drone had a fleet marker, remove it
+        if (selectedId) {
+          const fm = fleetMarkersRef.current.get(selectedId);
+          if (fm) {
+            fm.remove();
+            fleetMarkersRef.current.delete(selectedId);
+          }
+        }
+
+        // Create new selected marker (only if position is valid)
+        if (selectedId) {
+          const drone = state.droneMap[selectedId];
+          if (drone) {
+            const marker = createMarker(drone, map);
+            selectedMarkerRef.current = marker;
+            if (marker && collisionIdsRef.current.has(selectedId)) {
+              toggleCollisionRing(marker.getElement(), true);
+            }
+            if (marker) {
+              prevPositions.set(selectedId, snapPosition(drone));
+            }
+          }
+        }
+      }
+
+      // ─── Update selected drone marker + camera (same RAF frame) ───
+      if (selectedId) {
+        const drone = state.droneMap[selectedId];
+        if (
+          drone &&
+          isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)
+        ) {
+          // Lazily create selected marker if it was deferred due to invalid position
+          if (!selectedMarkerRef.current) {
+            const marker = createMarker(drone, map);
+            selectedMarkerRef.current = marker;
+            if (marker) {
+              prevPositions.set(selectedId, snapPosition(drone));
+            }
+          }
+
+          if (
+            selectedMarkerRef.current &&
+            hasMoved(prevPositions.get(selectedId), drone)
+          ) {
+            const lngLat: [number, number] = [
+              drone.telemetry.longitude,
+              drone.telemetry.latitude,
+            ];
+
+            // Marker position + rotation in this frame
+            selectedMarkerRef.current.setLngLat(lngLat);
+            selectedMarkerRef.current.setRotation(drone.telemetry.heading);
+            updateDroneMarkerEl(
+              selectedMarkerRef.current.getElement(),
+              getDroneColor(drone.status),
+              drone.status,
+            );
+            prevPositions.set(selectedId, snapPosition(drone));
+
+            // Camera follow — batched in SAME RAF frame as marker update
+            if (drone.isTracking) {
+              const now = Date.now();
+              // Use drone's telemetry heading for bearing (not movement delta)
+              const targetBearing = drone.telemetry.heading;
+
+              if (!camState.wasTracking) {
+                // First frame of tracking: zoom in
+                camState.wasTracking = true;
+                camState.prevLat = drone.telemetry.latitude;
+                camState.prevLng = drone.telemetry.longitude;
+                camState.lastUpdate = now;
+                map.easeTo({
+                  center: lngLat,
+                  zoom: 16,
+                  bearing: targetBearing,
+                  pitch: 50,
+                  duration: 600,
+                  easing: (t: number) => t * (2 - t),
+                });
+              } else if (
+                !camState.userInteracting &&
+                now - camState.lastUpdate >= CAMERA_THROTTLE_MS
+              ) {
+                camState.lastUpdate = now;
+
+                camState.prevLat = drone.telemetry.latitude;
+                camState.prevLng = drone.telemetry.longitude;
+
+                // Shortest-path rotation to avoid spinning through 360°
+                const currentBearing = map.getBearing();
+                const bearing = shortestPathBearing(currentBearing, targetBearing);
+
+                map.easeTo({
+                  center: lngLat,
+                  bearing,
+                  pitch: 50,
+                  duration: 280,
+                  easing: (t: number) => t * (2 - t),
+                });
+              }
+            } else if (camState.wasTracking) {
+              // Tracking just stopped — reset view
+              camState.wasTracking = false;
+              camState.prevLat = 0;
+              camState.prevLng = 0;
+              map.easeTo({
+                center: lngLat,
+                zoom: 14,
+                bearing: 0,
+                pitch: 0,
+                duration: 600,
+              });
+            }
+          }
+        }
+      }
+
+      // ─── Update fleet markers (all active drones except selected) ───
+      const activeDrones: Drone[] = [];
+      for (const drone of state.drones) {
+        if (ACTIVE_STATUSES.has(drone.status) && drone.id !== selectedId) {
+          activeDrones.push(drone);
+        }
+      }
+      const activeIds = new Set(activeDrones.map((d) => d.id));
+
+      // Remove stale fleet markers
       for (const [droneId, marker] of fleetMarkersRef.current) {
-        if (!activeDroneIds.has(droneId)) {
+        if (!activeIds.has(droneId)) {
           marker.remove();
           fleetMarkersRef.current.delete(droneId);
           prevPositions.delete(droneId);
         }
       }
 
-      // Create or update markers for active drones
+      // Create or update fleet markers
       for (const drone of activeDrones) {
         const existing = fleetMarkersRef.current.get(drone.id);
-        const color = getDroneColor(drone.status);
-        const lngLat: [number, number] = [
-          drone.telemetry.longitude,
-          drone.telemetry.latitude,
-        ];
-
-        // Skip update if position/status hasn't meaningfully changed
-        const prev = prevPositions.get(drone.id);
-        const posChanged =
-          !prev ||
-          Math.abs(prev.lat - drone.telemetry.latitude) > 0.0000005 ||
-          Math.abs(prev.lng - drone.telemetry.longitude) > 0.0000005 ||
-          Math.abs(prev.heading - drone.telemetry.heading) > 0.5 ||
-          prev.status !== drone.status;
 
         if (existing) {
-          if (posChanged) {
-            existing.setLngLat(lngLat);
+          if (
+            hasMoved(prevPositions.get(drone.id), drone) &&
+            isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)
+          ) {
+            existing.setLngLat([
+              drone.telemetry.longitude,
+              drone.telemetry.latitude,
+            ]);
             existing.setRotation(drone.telemetry.heading);
-            updateDroneMarkerEl(existing.getElement(), color, drone.status);
+            updateDroneMarkerEl(
+              existing.getElement(),
+              getDroneColor(drone.status),
+              drone.status,
+            );
+            prevPositions.set(drone.id, snapPosition(drone));
           }
         } else {
-          // Create new marker
-          const el = createDroneMarkerEl(color, drone.name, drone.status);
-          const marker = new maplibregl.Marker({
-            element: el,
-            anchor: "center",
-            rotationAlignment: "map",
-          })
-            .setLngLat(lngLat)
-            .setRotation(drone.telemetry.heading)
-            .addTo(map);
-
-          // Add collision ring if needed
-          if (collisionDroneIds.has(drone.id)) {
-            toggleCollisionRing(el, true);
+          // Only create marker if position is valid
+          const marker = createMarker(drone, map);
+          if (marker) {
+            if (collisionIdsRef.current.has(drone.id)) {
+              toggleCollisionRing(marker.getElement(), true);
+            }
+            fleetMarkersRef.current.set(drone.id, marker);
+            prevPositions.set(drone.id, snapPosition(drone));
           }
-
-          fleetMarkersRef.current.set(drone.id, marker);
-        }
-
-        if (posChanged) {
-          prevPositions.set(drone.id, {
-            lat: drone.telemetry.latitude,
-            lng: drone.telemetry.longitude,
-            heading: drone.telemetry.heading,
-            status: drone.status,
-          });
         }
       }
     }
 
+    // Subscribe to store — coalesce into single RAF
     const unsub = useDroneStore.subscribe((state) => {
       pendingState = state;
       if (rafId === null) {
-        rafId = requestAnimationFrame(flushFleetUpdate);
+        rafId = requestAnimationFrame(flush);
       }
     });
 
@@ -299,224 +524,32 @@ export function DroneMarkerLayer() {
       unsub();
       unsubCollision();
       if (rafId !== null) cancelAnimationFrame(rafId);
-      for (const [, marker] of fleetMarkersRef.current) {
-        marker.remove();
-      }
+      if (camState.resumeTimer) clearTimeout(camState.resumeTimer);
+
+      // Clean up markers
+      for (const [, marker] of fleetMarkersRef.current) marker.remove();
       fleetMarkersRef.current.clear();
-    };
-  }, [mainMapRef, selectedDroneId]);
-
-  // ─── Effect 2: Create/destroy selected drone marker ───
-  useEffect(() => {
-    const map = mainMapRef.current;
-    if (!map) return;
-
-    ensureDronePulseCSS();
-
-    // Remove old selected marker
-    if (selectedMarkerRef.current) {
-      selectedMarkerRef.current.remove();
-      selectedMarkerRef.current = null;
-    }
-
-    if (!selectedDroneId) return;
-
-    // Remove fleet marker for this drone (it becomes the selected marker)
-    const fleetMarker = fleetMarkersRef.current.get(selectedDroneId);
-    if (fleetMarker) {
-      fleetMarker.remove();
-      fleetMarkersRef.current.delete(selectedDroneId);
-    }
-
-    const drone = useDroneStore
-      .getState()
-      .drones.find((d) => d.id === selectedDroneId);
-    if (!drone) return;
-
-    const color = getDroneColor(drone.status);
-    const el = createDroneMarkerEl(color, drone.name, drone.status);
-    selectedMarkerRef.current = new maplibregl.Marker({
-      element: el,
-      anchor: "center",
-      rotationAlignment: "map",
-    })
-      .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
-      .setRotation(drone.telemetry.heading)
-      .addTo(map);
-
-    return () => {
       if (selectedMarkerRef.current) {
         selectedMarkerRef.current.remove();
         selectedMarkerRef.current = null;
       }
+      prevPositionsRef.current.clear();
+
+      // Clean up map listeners
+      map.off("mousedown", onInteractionStart);
+      map.off("touchstart", onInteractionStart);
+      map.off("dragstart", onInteractionStart);
+      map.off("rotatestart", onInteractionStart);
+      map.off("pitchstart", onInteractionStart);
+      map.off("mouseup", onInteractionEnd);
+      map.off("touchend", onInteractionEnd);
+      map.off("dragend", onInteractionEnd);
+      map.off("rotateend", onInteractionEnd);
+      map.off("pitchend", onInteractionEnd);
+      map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
     };
-  }, [selectedDroneId, mainMapRef]);
+  }, [mainMapRef, createMarker]);
 
-  // ─── Effect 3: Update selected drone position + camera follow ───
-  useEffect(() => {
-    if (!selectedDroneId) return;
-
-    let lastCameraUpdate = 0;
-    let prevLat = 0;
-    let prevLng = 0;
-    let wasTracking = false;
-    // Track last rendered position to skip no-op marker updates
-    let lastRenderedLat = 0;
-    let lastRenderedLng = 0;
-    let lastRenderedHeading = 0;
-    let lastRenderedStatus = "";
-
-    // Track user interaction to pause camera follow while panning
-    let userInteracting = false;
-    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
-    const map = mainMapRef.current;
-
-    const onInteractionStart = () => {
-      userInteracting = true;
-      if (resumeTimer) clearTimeout(resumeTimer);
-    };
-    const onInteractionEnd = () => {
-      // Resume camera follow after a short delay so the map settles
-      if (resumeTimer) clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(() => {
-        userInteracting = false;
-      }, 1500);
-    };
-
-    if (map) {
-      map.on("mousedown", onInteractionStart);
-      map.on("touchstart", onInteractionStart);
-      map.on("mouseup", onInteractionEnd);
-      map.on("touchend", onInteractionEnd);
-    }
-
-    // RAF-throttled update for the selected drone
-    let rafId: number | null = null;
-    let pendingDrone: (typeof useDroneStore extends { getState: () => infer S }
-      ? S
-      : never)["drones"][number] | null = null;
-
-    function flushSelectedUpdate() {
-      rafId = null;
-      const drone = pendingDrone;
-      if (!drone || !selectedMarkerRef.current) return;
-      pendingDrone = null;
-
-      const lngLat: [number, number] = [
-        drone.telemetry.longitude,
-        drone.telemetry.latitude,
-      ];
-
-      // Only update marker if position/status meaningfully changed
-      const posChanged =
-        Math.abs(lastRenderedLat - drone.telemetry.latitude) > 0.0000005 ||
-        Math.abs(lastRenderedLng - drone.telemetry.longitude) > 0.0000005 ||
-        Math.abs(lastRenderedHeading - drone.telemetry.heading) > 0.5 ||
-        lastRenderedStatus !== drone.status;
-
-      if (posChanged) {
-        selectedMarkerRef.current.setLngLat(lngLat);
-        selectedMarkerRef.current.setRotation(drone.telemetry.heading);
-        updateDroneMarkerEl(
-          selectedMarkerRef.current.getElement(),
-          getDroneColor(drone.status),
-          drone.status,
-        );
-        lastRenderedLat = drone.telemetry.latitude;
-        lastRenderedLng = drone.telemetry.longitude;
-        lastRenderedHeading = drone.telemetry.heading;
-        lastRenderedStatus = drone.status;
-      }
-
-      if (drone.isTracking && map) {
-        const now = Date.now();
-
-        // First time tracking starts — set initial camera view with zoom
-        if (!wasTracking) {
-          wasTracking = true;
-          prevLat = drone.telemetry.latitude;
-          prevLng = drone.telemetry.longitude;
-          lastCameraUpdate = now;
-          map.easeTo({
-            center: lngLat,
-            zoom: 16,
-            bearing: map.getBearing(),
-            pitch: 50,
-            duration: 600,
-            easing: (t: number) => t * (2 - t),
-          });
-          return;
-        }
-
-        // Skip camera follow while user is panning/interacting
-        if (userInteracting) return;
-
-        // Skip if position hasn't moved enough for camera
-        if (!posChanged) return;
-
-        // Throttle follow camera (300ms — must be >= easeTo duration)
-        if (now - lastCameraUpdate < 300) return;
-        lastCameraUpdate = now;
-
-        // Compute bearing from previous position
-        const dLat = drone.telemetry.latitude - prevLat;
-        const dLng = drone.telemetry.longitude - prevLng;
-        const hasMoved = Math.abs(dLat) > 0.000001 || Math.abs(dLng) > 0.000001;
-        const hasPrev = prevLat !== 0 || prevLng !== 0;
-
-        let bearing = map.getBearing();
-        if (hasPrev && hasMoved) {
-          bearing = 90 - (Math.atan2(dLat, dLng) * 180) / Math.PI;
-        }
-
-        prevLat = drone.telemetry.latitude;
-        prevLng = drone.telemetry.longitude;
-
-        // Follow center + bearing + pitch — duration <= throttle to prevent overlap
-        map.easeTo({
-          center: lngLat,
-          bearing,
-          pitch: 50,
-          duration: 280,
-          easing: (t: number) => t * (2 - t),
-        });
-      } else if (wasTracking) {
-        wasTracking = false;
-        prevLat = 0;
-        prevLng = 0;
-        map?.easeTo({
-          center: lngLat,
-          zoom: 14,
-          bearing: 0,
-          pitch: 0,
-          duration: 600,
-        });
-      }
-    }
-
-    const unsub = useDroneStore.subscribe((state) => {
-      const drone = state.drones.find((d) => d.id === selectedDroneId);
-      if (!drone) return;
-      pendingDrone = drone;
-      if (rafId === null) {
-        rafId = requestAnimationFrame(flushSelectedUpdate);
-      }
-    });
-
-    return () => {
-      unsub();
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      if (resumeTimer) clearTimeout(resumeTimer);
-      const map = mainMapRef.current;
-      if (map) {
-        map.off("mousedown", onInteractionStart);
-        map.off("touchstart", onInteractionStart);
-        map.off("mouseup", onInteractionEnd);
-        map.off("touchend", onInteractionEnd);
-        map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
-      }
-    };
-  }, [selectedDroneId, mainMapRef]);
-
+  // Component renders nothing — all work is imperative
   return null;
 }
