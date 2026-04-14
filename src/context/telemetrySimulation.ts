@@ -5,6 +5,7 @@ import { useRouteStore } from "./routeStore";
 import { computeLineCoords } from "@/lib/pathInterpolation";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { checkDroneCollisions, type CollisionPair } from "@/lib/droneCollision";
+import { getMavLinkConvergenceSpeed } from "@/hooks/useMavLinkTelemetry";
 
 const BUILDING_CLEARANCE = 50; // metres above building rooftop — must match CesiumRouteLayer
 
@@ -446,9 +447,15 @@ function simulateDrone(
           dronePathProgress.set(drone.id, bestCum);
         }
 
-        // Advance along the path — use per-waypoint speed
+        // Advance along the path — use per-waypoint speed, but during
+        // MAVLink convergence force the simulation to match MAVLink's
+        // reported groundspeed so both systems move at the same velocity.
         let progress = dronePathProgress.get(drone.id)!;
-        telemetry.groundSpeed = speedAtDistance(densePath, progress);
+        const mavSpeedOverride = isMavLink ? getMavLinkConvergenceSpeed() : null;
+        telemetry.groundSpeed =
+          mavSpeedOverride !== null
+            ? mavSpeedOverride
+            : speedAtDistance(densePath, progress);
         progress += telemetry.groundSpeed * adjustedDeltaTime;
 
         // Clamp to total length

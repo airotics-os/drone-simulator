@@ -3,6 +3,37 @@ import { useEffect, useRef } from "react";
 import { useDroneStore, type DroneTelemetry } from "@/context/droneStore";
 import { setMavLinkWs } from "@/lib/mavlinkWs";
 
+// ── Convergence state: smooth handoff from Simulation → MAVLink ──
+// On the first valid MAVLink packet we compute the positional offset
+// between the current simulation position and the incoming MAVLink
+// position, then linearly bleed that offset to zero over
+// CONVERGENCE_FLUSHES flushes (2 s at 500 ms / flush).
+// During convergence the MAVLink groundspeed is also exported so the
+// simulation loop can match velocity, preventing inter-flush drift.
+
+interface ConvergenceEntry {
+  offsetLat: number;
+  offsetLng: number;
+  flushCount: number; // 0 on first flush, increments each flush
+  mavGroundSpeed: number;
+}
+
+const convergenceState = new Map<string, ConvergenceEntry>();
+const CONVERGENCE_FLUSHES = 4; // 4 × 500 ms = 2 s
+
+/** Returns the MAVLink groundspeed while convergence is active, or null.
+ *  Only returns a value when the reported speed is > 0 — SITL often
+ *  reports 0 during mode transitions (GUIDED → AUTO) and forcing the
+ *  simulation to 0 would freeze the drone. */
+export function getMavLinkConvergenceSpeed(): number | null {
+  for (const entry of convergenceState.values()) {
+    if (entry.flushCount <= CONVERGENCE_FLUSHES && entry.mavGroundSpeed > 0) {
+      return entry.mavGroundSpeed;
+    }
+  }
+  return null;
+}
+
 /**
  * Connects to the MAVLink WebSocket backend and feeds real SITL
  * telemetry into the user's active flying drone.
@@ -29,7 +60,7 @@ export function useMavLinkTelemetry() {
     // SITL often sends 0,0 or home-position during the handshake before
     // the actual GPS lock is established.
     const packetCountByDrone: Record<string, number> = {};
-    const HYDRATION_SKIP_COUNT = 3;
+    const HYDRATION_SKIP_COUNT = 20;
 
     const flushInterval = setInterval(() => {
       if (!latestTelemetry) return;
@@ -48,8 +79,13 @@ export function useMavLinkTelemetry() {
       const flyingDrone = store.drones.find(
         (d) => d.isTracking && d.currentMissionId && d.status === "flying",
       );
-      if (!flyingDrone) return;
+      if (!flyingDrone) {
+        // No flying drone — clear any stale convergence state
+        convergenceState.clear();
+        return;
+      }
 
+      const droneId = flyingDrone.id;
       const inLat = t.latitude as number;
       const inLng = t.longitude as number;
 
@@ -57,27 +93,74 @@ export function useMavLinkTelemetry() {
       if (!Number.isFinite(inLat) || !Number.isFinite(inLng)) return;
       if (inLat === 0 && inLng === 0) return;
 
-      // Snap-back detection: if the incoming position is >5km from the
-      // drone's current known position, it's likely SITL home coords
-      // arriving before the mission offset has been applied. Skip it.
       const curLat = flyingDrone.telemetry.latitude;
       const curLng = flyingDrone.telemetry.longitude;
-      if (curLat !== 0 && curLng !== 0 && inLat !== 0 && inLng !== 0) {
-        const dLat = Math.abs(inLat - curLat);
-        const dLng = Math.abs(inLng - curLng);
-        // ~0.045 degrees ≈ 5km — any jump larger than this in a single
-        // 500ms flush is physically impossible for a drone
-        if (dLat > 0.045 || dLng > 0.045) return;
+
+      // ── Convergence: smooth Simulation → MAVLink handoff ──
+      const mavSpeed = (t.groundSpeed as number) ?? 0;
+
+      if (!convergenceState.has(droneId)) {
+        // First valid MAVLink packet for this drone — compute the offset
+        // between where the simulation currently is and where MAVLink says
+        // the drone is, then start the convergence window.
+        convergenceState.set(droneId, {
+          offsetLat: curLat - inLat,
+          offsetLng: curLng - inLng,
+          flushCount: 0,
+          mavGroundSpeed: mavSpeed,
+        });
       }
 
-      // Use nullish coalescing (??) instead of || so that valid 0 values
-      // (e.g. heading=0, speed=0) are preserved rather than falling back
+      const conv = convergenceState.get(droneId)!;
+      conv.mavGroundSpeed = mavSpeed;
+
+      // blend goes 1 → 0 linearly over CONVERGENCE_FLUSHES
+      //   flush 0 → blend 1.0 (position stays at sim pos, no snap)
+      //   flush 1 → blend 0.75
+      //   flush 2 → blend 0.50
+      //   flush 3 → blend 0.25
+      //   flush 4+ → blend 0 (pure MAVLink)
+      const blend = Math.max(0, 1 - conv.flushCount / CONVERGENCE_FLUSHES);
+      conv.flushCount++;
+
+      const blendedLat = inLat + conv.offsetLat * blend;
+      const blendedLng = inLng + conv.offsetLng * blend;
+
+      // Snap-back detection — only after convergence is done.
+      // During convergence the blended position is always near curPos
+      // so this check is unnecessary and could false-positive on the
+      // raw MAVLink position being far from the sim position.
+      if (conv.flushCount > CONVERGENCE_FLUSHES) {
+        if (curLat !== 0 && curLng !== 0) {
+          const dLat = Math.abs(blendedLat - curLat);
+          const dLng = Math.abs(blendedLng - curLng);
+          // ~0.045 degrees ≈ 5km — any jump larger than this in a single
+          // 500ms flush is physically impossible for a drone
+          if (dLat > 0.045 || dLng > 0.045) return;
+        }
+      }
+
+      // Smooth altitude transitions to prevent vertical snapping
+      const MAX_ALT_STEP = 5; // max meters per flush (500ms)
+      const inAlt = (t.altitudeAGL as number) ?? flyingDrone.telemetry.altitude;
+      const inAltMSL = (t.altitudeMSL as number) ?? flyingDrone.telemetry.altitudeMSL;
+      const curAlt = flyingDrone.telemetry.altitude;
+      const curAltMSL = flyingDrone.telemetry.altitudeMSL;
+
+      const clampDelta = (from: number, to: number) => {
+        const delta = to - from;
+        if (Math.abs(delta) <= MAX_ALT_STEP) return to;
+        return from + Math.sign(delta) * MAX_ALT_STEP;
+      };
+
+      const smoothAlt = clampDelta(curAlt, inAlt);
+      const smoothAltMSL = clampDelta(curAltMSL, inAltMSL);
+
       store.updateDroneTelemetry(flyingDrone.id, {
-        latitude: inLat ?? flyingDrone.telemetry.latitude,
-        longitude: inLng ?? flyingDrone.telemetry.longitude,
-        altitude: (t.altitudeAGL as number) ?? flyingDrone.telemetry.altitude,
-        altitudeMSL:
-          (t.altitudeMSL as number) ?? flyingDrone.telemetry.altitudeMSL,
+        latitude: blendedLat,
+        longitude: blendedLng,
+        altitude: smoothAlt,
+        altitudeMSL: smoothAltMSL,
         heading: (t.heading as number) ?? 0,
         groundSpeed: (t.groundSpeed as number) ?? 0,
         verticalSpeed: (t.verticalSpeed as number) ?? 0,
@@ -173,6 +256,7 @@ export function useMavLinkTelemetry() {
     return () => {
       disposed = true;
       clearInterval(flushInterval);
+      convergenceState.clear();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       setMavLinkWs(null);
       if (wsRef.current) {

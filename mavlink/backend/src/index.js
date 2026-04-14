@@ -184,7 +184,7 @@ setInterval(() => {
 
   const readyDrones = {};
   for (const [sysId, state] of droneStates) {
-    if (state._hasPosition) {
+    if (state._hasPosition && state.latitude !== 0 && state.longitude !== 0) {
       readyDrones[sysId] = state;
     }
   }
