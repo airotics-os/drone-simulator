@@ -1,299 +1,230 @@
 /**
- * Minimal MAVLink v2 Parser
+ * MAVLink Parser (node-mavlink based)
  *
- * Extracts known message types from a raw MAVLink binary buffer.
- * This is a lightweight parser that handles the most common telemetry
- * messages without pulling in the full MAVLink code generation.
+ * Uses MavLinkPacketSplitter + MavLinkPacketParser from the node-mavlink
+ * library for CRC-validated parsing. Replaces the previous hand-rolled
+ * byte-scanning implementation.
  *
- * MAVLink v2 frame format:
- *   Byte 0:    0xFD (magic / start marker)
- *   Byte 1:    Payload length
- *   Byte 2:    Incompatibility flags
- *   Byte 3:    Compatibility flags
- *   Byte 4:    Packet sequence
- *   Byte 5:    System ID    ← identifies which drone
- *   Byte 6:    Component ID
- *   Byte 7-9:  Message ID   (3 bytes, little-endian)
- *   Byte 10+:  Payload
- *   Last 2:    CRC (excluded from parsing here)
- *
- * For production use, replace this with the `node-mavlink` library
- * which handles CRC validation, message signing, and all message types.
+ * Exports a stateful parser that accepts raw UDP buffers and emits
+ * parsed messages in the same { systemId, componentId, msgId, name, fields }
+ * shape the rest of the backend expects.
  */
 
-const MAVLINK_V2_MAGIC = 0xfd;
-const MAVLINK_V1_MAGIC = 0xfe;
+const { PassThrough } = require("stream");
+const {
+  MavLinkPacketSplitter,
+  MavLinkPacketParser,
+} = require("node-mavlink");
+const { minimal, common } = require("mavlink-mappings");
+
+// ── Message Registry ───────────────────────────────────────────
+// Merge minimal (Heartbeat) + common registries so every known
+// message ID resolves to its class constructor.
+const REGISTRY = { ...minimal.REGISTRY, ...common.REGISTRY };
+
+// Map of message class names we care about, used to normalize the
+// library's PascalCase names to the UPPER_SNAKE_CASE the rest of
+// our backend uses (e.g. "GlobalPositionInt" → "GLOBAL_POSITION_INT").
+const NAME_MAP = {
+  Heartbeat: "HEARTBEAT",
+  SysStatus: "SYS_STATUS",
+  Attitude: "ATTITUDE",
+  GlobalPositionInt: "GLOBAL_POSITION_INT",
+  GpsRawInt: "GPS_RAW_INT",
+  VfrHud: "VFR_HUD",
+  BatteryStatus: "BATTERY_STATUS",
+  RadioStatus: "RADIO_STATUS",
+  MissionRequest: "MISSION_REQUEST",
+  MissionRequestInt: "MISSION_REQUEST_INT",
+  MissionAck: "MISSION_ACK",
+  CommandAck: "COMMAND_ACK",
+  StatusText: "STATUSTEXT",
+};
+
+/**
+ * Convert a library-deserialized message object into the flat
+ * { name, fields } shape our backend expects.
+ */
+function toFields(name, data) {
+  switch (name) {
+    case "HEARTBEAT":
+      return {
+        custom_mode: data.customMode,
+        type: data.type,
+        autopilot: data.autopilot,
+        base_mode: data.baseMode,
+        system_status: data.systemStatus,
+        mavlink_version: data.mavlinkVersion,
+      };
+
+    case "SYS_STATUS":
+      return {
+        voltage_battery: data.voltageBattery, // mV
+        current_battery: data.currentBattery, // cA (10 × mA)
+        battery_remaining: data.batteryRemaining, // 0–100 %
+        drop_rate_comm: data.dropRateComm, // 0–10000 (0.01% units)
+        errors_comm: data.errorsComm,
+        load: data.load, // 0–1000 (0.1% units)
+      };
+
+    case "ATTITUDE":
+      return {
+        time_boot_ms: data.timeBootMs,
+        roll: data.roll,
+        pitch: data.pitch,
+        yaw: data.yaw,
+        rollspeed: data.rollspeed,
+        pitchspeed: data.pitchspeed,
+        yawspeed: data.yawspeed,
+      };
+
+    case "GLOBAL_POSITION_INT":
+      return {
+        time_boot_ms: data.timeBootMs,
+        lat: data.lat,
+        lon: data.lon,
+        alt: data.alt,
+        relative_alt: data.relativeAlt,
+        vx: data.vx,
+        vy: data.vy,
+        vz: data.vz,
+        hdg: data.hdg,
+      };
+
+    case "GPS_RAW_INT":
+      return {
+        time_usec: data.timeUsec,
+        fix_type: data.fixType,
+        lat: data.lat,
+        lon: data.lon,
+        alt: data.alt,
+        eph: data.eph,
+        epv: data.epv,
+        vel: data.vel,
+        cog: data.cog,
+        satellites_visible: data.satellitesVisible,
+      };
+
+    case "VFR_HUD":
+      return {
+        airspeed: data.airspeed,
+        groundspeed: data.groundspeed,
+        alt: data.alt,
+        climb: data.climb,
+        heading: data.heading,
+        throttle: data.throttle,
+      };
+
+    case "BATTERY_STATUS":
+      return {
+        current_consumed: data.currentConsumed,
+        energy_consumed: data.energyConsumed,
+        temperature: data.temperature,
+        voltages: data.voltages,
+        current_battery: data.currentBattery,
+        id: data.id,
+        battery_function: data.batteryFunction,
+        type: data.type,
+        battery_remaining: data.batteryRemaining,
+      };
+
+    case "RADIO_STATUS":
+      return {
+        rxerrors: data.rxerrors,
+        fixed: data.fixed,
+        rssi: data.rssi,
+        remrssi: data.remrssi,
+        txbuf: data.txbuf,
+        noise: data.noise,
+        remnoise: data.remnoise,
+      };
+
+    case "MISSION_REQUEST":
+      return {
+        seq: data.seq,
+        target_system: data.targetSystem,
+        target_component: data.targetComponent,
+      };
+
+    case "MISSION_REQUEST_INT":
+      return {
+        seq: data.seq,
+        target_system: data.targetSystem,
+        target_component: data.targetComponent,
+        mission_type: data.missionType ?? 0,
+      };
+
+    case "MISSION_ACK":
+      return {
+        target_system: data.targetSystem,
+        target_component: data.targetComponent,
+        type: data.type ?? 0,
+        mission_type: data.missionType ?? 0,
+      };
+
+    case "COMMAND_ACK":
+      return {
+        command: data.command,
+        result: data.result,
+      };
+
+    case "STATUSTEXT":
+      return {
+        severity: data.severity,
+        text: data.text?.replace(/\0+$/, "") ?? "",
+      };
+
+    default:
+      return null;
+  }
+}
 
 /**
  * Parse all MAVLink messages from a raw UDP buffer.
  * Returns an array of { systemId, componentId, msgId, name, fields }.
+ *
+ * Uses node-mavlink's splitter + parser pipeline with CRC validation.
+ * Corrupted packets are silently dropped by the splitter.
  */
 function parseMavlink(buf) {
   const messages = [];
-  let offset = 0;
 
-  while (offset < buf.length) {
-    const magic = buf[offset];
+  // Create a one-shot stream pipeline for this buffer.
+  // The splitter validates CRC and splits into individual packets;
+  // the parser converts raw buffers into MavLinkPacket objects.
+  const input = new PassThrough();
+  const splitter = new MavLinkPacketSplitter();
+  const parser = new MavLinkPacketParser();
 
-    if (magic === MAVLINK_V2_MAGIC && offset + 10 <= buf.length) {
-      const payloadLen = buf[offset + 1];
-      const frameLen = 12 + payloadLen; // header(10) + payload + crc(2)
+  // Synchronous collection — streams run in object mode and flush
+  // immediately for a single buffer write.
+  parser.on("data", (packet) => {
+    const msgId = packet.header.msgid;
+    const MsgClass = REGISTRY[msgId];
+    if (!MsgClass) return;
 
-      if (offset + frameLen > buf.length) break;
+    const className = MsgClass.name;
+    const name = NAME_MAP[className];
+    if (!name) return;
 
-      const systemId = buf[offset + 5];
-      const componentId = buf[offset + 6];
-      const msgId =
-        buf[offset + 7] | (buf[offset + 8] << 8) | (buf[offset + 9] << 16);
+    const data = packet.protocol.data(packet.payload, MsgClass);
+    const fields = toFields(name, data);
+    if (!fields) return;
 
-      const payload = buf.slice(offset + 10, offset + 10 + payloadLen);
-      const parsed = parsePayload(msgId, payload);
+    messages.push({
+      systemId: packet.header.sysid,
+      componentId: packet.header.compid,
+      msgId,
+      name,
+      fields,
+    });
+  });
 
-      if (parsed) {
-        messages.push({ systemId, componentId, msgId, ...parsed });
-      }
-
-      offset += frameLen;
-    } else if (magic === MAVLINK_V1_MAGIC && offset + 6 <= buf.length) {
-      // MAVLink v1 frame: magic(1) + len(1) + seq(1) + sysid(1) + compid(1) + msgid(1) + payload + crc(2)
-      const payloadLen = buf[offset + 1];
-      const frameLen = 8 + payloadLen;
-
-      if (offset + frameLen > buf.length) break;
-
-      const systemId = buf[offset + 3];
-      const componentId = buf[offset + 4];
-      const msgId = buf[offset + 5];
-
-      const payload = buf.slice(offset + 6, offset + 6 + payloadLen);
-      const parsed = parsePayload(msgId, payload);
-
-      if (parsed) {
-        messages.push({ systemId, componentId, msgId, ...parsed });
-      }
-
-      offset += frameLen;
-    } else {
-      offset++;
-    }
-  }
+  input.pipe(splitter).pipe(parser);
+  input.write(buf);
+  input.end();
 
   return messages;
-}
-
-/**
- * Parse a MAVLink payload by message ID.
- * Returns { name, fields } or null for unknown messages.
- */
-function parsePayload(msgId, payload) {
-  switch (msgId) {
-    // ── HEARTBEAT (#0) ────────────────────────────────────────
-    case 0: {
-      if (payload.length < 9) return null;
-      return {
-        name: "HEARTBEAT",
-        fields: {
-          custom_mode: payload.readUInt32LE(0),
-          type: payload[4],
-          autopilot: payload[5],
-          base_mode: payload[6],
-          system_status: payload[7],
-          mavlink_version: payload[8],
-        },
-      };
-    }
-
-    // ── ATTITUDE (#30) ────────────────────────────────────────
-    case 30: {
-      if (payload.length < 28) return null;
-      return {
-        name: "ATTITUDE",
-        fields: {
-          time_boot_ms: payload.readUInt32LE(0),
-          roll: payload.readFloatLE(4),
-          pitch: payload.readFloatLE(8),
-          yaw: payload.readFloatLE(12),
-          rollspeed: payload.readFloatLE(16),
-          pitchspeed: payload.readFloatLE(20),
-          yawspeed: payload.readFloatLE(24),
-        },
-      };
-    }
-
-    // ── GLOBAL_POSITION_INT (#33) ─────────────────────────────
-    case 33: {
-      if (payload.length < 28) return null;
-      return {
-        name: "GLOBAL_POSITION_INT",
-        fields: {
-          time_boot_ms: payload.readUInt32LE(0),
-          lat: payload.readInt32LE(4),
-          lon: payload.readInt32LE(8),
-          alt: payload.readInt32LE(12),
-          relative_alt: payload.readInt32LE(16),
-          vx: payload.readInt16LE(20),
-          vy: payload.readInt16LE(22),
-          vz: payload.readInt16LE(24),
-          hdg: payload.readUInt16LE(26),
-        },
-      };
-    }
-
-    // ── GPS_RAW_INT (#24) ─────────────────────────────────────
-    case 24: {
-      if (payload.length < 30) return null;
-      return {
-        name: "GPS_RAW_INT",
-        fields: {
-          time_usec: payload.readBigUInt64LE(0),
-          fix_type: payload[28],
-          lat: payload.readInt32LE(8),
-          lon: payload.readInt32LE(12),
-          alt: payload.readInt32LE(16),
-          eph: payload.readUInt16LE(20),
-          epv: payload.readUInt16LE(22),
-          vel: payload.readUInt16LE(24),
-          cog: payload.readUInt16LE(26),
-          satellites_visible: payload[29],
-        },
-      };
-    }
-
-    // ── VFR_HUD (#74) ─────────────────────────────────────────
-    case 74: {
-      if (payload.length < 20) return null;
-      return {
-        name: "VFR_HUD",
-        fields: {
-          airspeed: payload.readFloatLE(0),
-          groundspeed: payload.readFloatLE(4),
-          alt: payload.readFloatLE(8),
-          climb: payload.readFloatLE(12),
-          heading: payload.readInt16LE(16),
-          throttle: payload.readUInt16LE(18),
-        },
-      };
-    }
-
-    // ── BATTERY_STATUS (#147) ─────────────────────────────────
-    case 147: {
-      if (payload.length < 36) return null;
-      const voltages = [];
-      for (let i = 0; i < 10; i++) {
-        voltages.push(payload.readUInt16LE(10 + i * 2));
-      }
-      return {
-        name: "BATTERY_STATUS",
-        fields: {
-          current_consumed: payload.readInt32LE(0),
-          energy_consumed: payload.readInt32LE(4),
-          temperature: payload.readInt16LE(8),
-          voltages,
-          current_battery: payload.readInt16LE(30),
-          id: payload[32],
-          battery_function: payload[33],
-          type: payload[34],
-          battery_remaining: payload[35],
-        },
-      };
-    }
-
-    // ── RADIO_STATUS (#109) ───────────────────────────────────
-    case 109: {
-      if (payload.length < 9) return null;
-      return {
-        name: "RADIO_STATUS",
-        fields: {
-          rxerrors: payload.readUInt16LE(0),
-          fixed: payload.readUInt16LE(2),
-          rssi: payload[4],
-          remrssi: payload[5],
-          txbuf: payload[6],
-          noise: payload[7],
-          remnoise: payload[8],
-        },
-      };
-    }
-
-    // ── MISSION_REQUEST (#40) ───────────────────────────────────
-    case 40: {
-      if (payload.length < 4) return null;
-      return {
-        name: "MISSION_REQUEST",
-        fields: {
-          seq: payload.readUInt16LE(0),
-          target_system: payload[2],
-          target_component: payload[3],
-        },
-      };
-    }
-
-    // ── MISSION_REQUEST_INT (#51) ────────────────────────────────
-    case 51: {
-      if (payload.length < 4) return null;
-      return {
-        name: "MISSION_REQUEST_INT",
-        fields: {
-          seq: payload.readUInt16LE(0),
-          target_system: payload[2],
-          target_component: payload[3],
-          mission_type: payload.length > 4 ? payload[4] : 0,
-        },
-      };
-    }
-
-    // ── MISSION_ACK (#47) ─────────────────────────────────────
-    case 47: {
-      if (payload.length < 2) return null;
-      return {
-        name: "MISSION_ACK",
-        fields: {
-          target_system: payload[0],
-          target_component: payload[1],
-          type: payload.length > 2 ? payload[2] : 0, // 0 = MAV_MISSION_ACCEPTED (may be truncated by v2)
-          mission_type: payload.length > 3 ? payload[3] : 0,
-        },
-      };
-    }
-
-    // ── COMMAND_ACK (#77) ─────────────────────────────────────
-    case 77: {
-      if (payload.length < 3) return null;
-      return {
-        name: "COMMAND_ACK",
-        fields: {
-          command: payload.readUInt16LE(0),
-          result: payload[2],
-        },
-      };
-    }
-
-    // ── STATUSTEXT (#253) ──────────────────────────────────────
-    case 253: {
-      if (payload.length < 2) return null;
-      const severity = payload[0];
-      const textBuf = payload.slice(1);
-      const text = textBuf.toString("ascii").replace(/\0+$/, "");
-      return {
-        name: "STATUSTEXT",
-        fields: { severity, text },
-      };
-    }
-
-    default:
-      // Log unknown message IDs for debugging (only uncommon ones)
-      if (
-        ![
-          0, 24, 27, 30, 33, 35, 36, 42, 62, 65, 74, 109, 116, 125, 136, 147,
-          150, 152, 163, 165, 178, 182, 193, 226, 230, 241, 242,
-        ].includes(msgId)
-      ) {
-        console.log(
-          `[PARSE] Unknown message ID: ${msgId}, payload length: ${payload.length}`,
-        );
-      }
-      return null;
-  }
 }
 
 module.exports = { parseMavlink };

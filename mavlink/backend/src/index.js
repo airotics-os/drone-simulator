@@ -21,6 +21,7 @@ const {
   sendSetModeCmd,
   sendArm,
   sendMissionStart,
+  buildHeartbeat,
   delay,
 } = require("./mavlinkCommands");
 const flightLog = require("./flightLogger");
@@ -103,6 +104,7 @@ udpSocket.on("message", (buf, rinfo) => {
       if (
         ![
           "HEARTBEAT",
+          "SYS_STATUS",
           "GLOBAL_POSITION_INT",
           "ATTITUDE",
           "VFR_HUD",
@@ -154,6 +156,37 @@ udpSocket.on("message", (buf, rinfo) => {
 udpSocket.bind(MAVLINK_PORT, "0.0.0.0", () => {
   console.log(`[UDP] Listening for MAVLink on port ${MAVLINK_PORT}`);
 });
+
+// ── GCS Heartbeat (1 Hz) ───────────────────────────────────────
+// Send a GCS heartbeat to the drone at 1 Hz (sysid 255, compid 0)
+// to prevent GCS failsafe triggers on the autopilot.
+setInterval(() => {
+  if (!sitlAddress) return;
+  const hb = buildHeartbeat();
+  udpSocket.send(hb, sitlPort, sitlAddress);
+}, 1000);
+
+// ── Heartbeat Watchdog (1 Hz) ──────────────────────────────────
+// If no HEARTBEAT is received from a drone for 5 seconds, assume the
+// MAVLink connection is lost. Reset _hasPosition so the telemetry
+// broadcast stops sending stale coordinates, forcing the UI to wait
+// for a fresh GPS fix before showing the drone again.
+const HEARTBEAT_TIMEOUT_MS = 5000;
+setInterval(() => {
+  const now = Date.now();
+  for (const [sysId, state] of droneStates) {
+    if (
+      state._lastHeartbeat > 0 &&
+      state._hasPosition &&
+      now - state._lastHeartbeat > HEARTBEAT_TIMEOUT_MS
+    ) {
+      state._hasPosition = false;
+      console.warn(
+        `[MAV] System ${sysId}: no heartbeat for ${HEARTBEAT_TIMEOUT_MS}ms — position invalidated`,
+      );
+    }
+  }
+}, 1000);
 
 // ── WebSocket Server ────────────────────────────────────────────
 
@@ -213,8 +246,22 @@ async function handleCommand(cmd) {
   try {
     switch (cmd.type) {
       case "ARM_AND_START": {
+        // 0. Set telemetry source on the logger FIRST — before any arm
+        //    attempt, so that when the HEARTBEAT armed bit flips and
+        //    flightLogger.startFlight() fires, it already knows this
+        //    flight is MAVLink-driven (→ "mav-" prefix + source field).
+        flightLog.setTelemetrySource(sysId, "mavlink");
+
         flightLog.onCommand(sysId, "ARM_AND_START", {
           waypointCount: cmd.waypoints?.length || 0,
+        });
+
+        // Notify frontend to switch this drone's telemetry source to MAVLink.
+        // The frontend simulation loop will stop overwriting position/speed
+        // for this drone, letting MAVLink telemetry drive the map marker.
+        broadcastEvent("set_telemetry_source", {
+          systemId: sysId,
+          source: "mavlink",
         });
 
         // Capture SITL's physical position BEFORE resetting state, so we can
@@ -375,10 +422,31 @@ function broadcastEvent(type, data) {
 
 function applyMessage(state, msg) {
   switch (msg.name) {
-    case "HEARTBEAT":
+    case "HEARTBEAT": {
       state.flightMode = mapFlightMode(msg.fields.custom_mode);
+      const wasArmed = state.isArmed;
       state.isArmed = (msg.fields.base_mode & 0x80) !== 0;
+      state._lastHeartbeat = Date.now();
+      // Detect disarm transition → finalize log, THEN hand back to simulation.
+      // Order matters: endFlight() must run while the logger still thinks
+      // source="mavlink" so the FLIGHT_SUMMARY event is correctly tagged.
+      if (wasArmed && !state.isArmed) {
+        // The logger's onTelemetryUpdate() will detect the disarm and call
+        // endFlight() on the next tick. Force it now so the summary is
+        // written before we flip the source.
+        flightLog.onTelemetryUpdate(state.systemId, state);
+
+        missionOffsets.delete(state.systemId);
+        broadcastEvent("set_telemetry_source", {
+          systemId: state.systemId,
+          source: "simulation",
+        });
+        console.log(
+          `[MAV] System ${state.systemId} disarmed — telemetry source → simulation`,
+        );
+      }
       break;
+    }
 
     case "GLOBAL_POSITION_INT": {
       let lat = msg.fields.lat / 1e7;
@@ -396,7 +464,12 @@ function applyMessage(state, msg) {
       state.altitudeAGL = msg.fields.relative_alt / 1000;
       state.heading = msg.fields.hdg / 100;
       state.verticalSpeed = msg.fields.vz / 100;
-      state._hasPosition = true;
+      // Only mark position as valid once we have a 3D GPS fix.
+      // This prevents broadcasting "jumping" coordinates before
+      // the SITL has a stable GPS lock (fix_type >= 3).
+      if (state.gpsFixType >= 3) {
+        state._hasPosition = true;
+      }
       break;
     }
 
@@ -412,9 +485,35 @@ function applyMessage(state, msg) {
       state.throttle = msg.fields.throttle;
       break;
 
+    case "SYS_STATUS":
+      // SYS_STATUS (#1) is sent at 1 Hz and often arrives before the first
+      // BATTERY_STATUS. It carries coarser battery data but is reliable.
+      // Only apply if BATTERY_STATUS hasn't provided a value yet (percent == -1)
+      // or if BATTERY_STATUS is stale. SYS_STATUS values:
+      //   voltage_battery: mV → V  (divide by 1000)
+      //   current_battery: cA → A  (divide by 100)
+      //   battery_remaining: 0–100 %  (already a percentage)
+      if (state.batteryPercent < 0 && msg.fields.battery_remaining >= 0) {
+        state.batteryPercent = msg.fields.battery_remaining;
+      }
+      if (state.batteryVoltage === 0 && msg.fields.voltage_battery > 0) {
+        state.batteryVoltage = msg.fields.voltage_battery / 1000;
+      }
+      if (state.batteryCurrent === 0 && msg.fields.current_battery > 0) {
+        state.batteryCurrent = msg.fields.current_battery / 100;
+      }
+      break;
+
     case "BATTERY_STATUS":
-      state.batteryPercent = msg.fields.battery_remaining;
-      state.batteryVoltage = msg.fields.voltages?.[0] / 1000 || 0;
+      // BATTERY_STATUS (#147) is the authoritative battery source.
+      //   battery_remaining: 0–100 %  (already a percentage, -1 if unknown)
+      //   voltages[0]: mV → V  (divide by 1000)
+      //   current_battery: cA → A  (divide by 100)
+      //   temperature: cdegC → degC  (divide by 100)
+      if (msg.fields.battery_remaining >= 0) {
+        state.batteryPercent = msg.fields.battery_remaining;
+      }
+      state.batteryVoltage = msg.fields.voltages?.[0] / 1000 || state.batteryVoltage;
       state.batteryCurrent = msg.fields.current_battery / 100;
       state.batteryTemperature = msg.fields.temperature / 100;
       break;
@@ -422,11 +521,17 @@ function applyMessage(state, msg) {
     case "GPS_RAW_INT":
       state.gpsSatellites = msg.fields.satellites_visible;
       state.gpsHDOP = msg.fields.eph / 100;
+      state.gpsFixType = msg.fields.fix_type;
       state.gpsStatus = mapGpsFixType(msg.fields.fix_type);
       break;
 
     case "RADIO_STATUS":
+      // RADIO_STATUS (#109) rssi is 0–254 (unitless scale).
+      // Convert to percentage for UI display, and store raw value
+      // for accurate dBm logging. 254 = max signal.
       state.signalStrength = Math.round((msg.fields.rssi / 254) * 100);
+      state.rssiRaw = msg.fields.rssi; // 0–254 raw for log accuracy
+      state.noiseRaw = msg.fields.noise; // background noise level
       break;
   }
 }
@@ -454,12 +559,16 @@ function createEmptyTelemetry(sysId) {
     gpsSatellites: 0,
     gpsHDOP: 99,
     gpsStatus: "no_fix",
+    gpsFixType: 0, // raw fix_type from GPS_RAW_INT (need >= 3 for 3D fix)
     signalStrength: 0,
+    rssiRaw: 0, // raw 0–254 RADIO_STATUS rssi
+    noiseRaw: 0, // raw background noise level
     flightMode: "UNKNOWN",
     isArmed: false,
     throttle: 0,
     _lastUpdate: 0,
-    _hasPosition: false, // true after first GLOBAL_POSITION_INT
+    _lastHeartbeat: 0, // timestamp of last HEARTBEAT — used for connection-loss detection
+    _hasPosition: false, // true after first GLOBAL_POSITION_INT with 3D fix
   };
 }
 

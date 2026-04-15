@@ -31,6 +31,11 @@ if (!fs.existsSync(LOGS_DIR)) {
 
 const activeLogs = new Map();
 
+// Per-system telemetry source: "simulation" | "mavlink".
+// Set by index.js BEFORE the arm sequence so that startFlight()
+// picks up the correct source when the HEARTBEAT armed bit flips.
+const telemetrySources = new Map();
+
 // ── Haversine distance (meters) ────────────────────────────────
 
 function haversineDistance(lat1, lon1, lat2, lon2) {
@@ -167,6 +172,22 @@ function onMissionUploaded(sysId, waypoints) {
 }
 
 /**
+ * Set the telemetry source for a system BEFORE the arm sequence.
+ * Must be called before the HEARTBEAT armed bit triggers startFlight().
+ */
+function setTelemetrySource(sysId, source) {
+  telemetrySources.set(sysId, source);
+  console.log(`[FLIGHT-LOG] Telemetry source for system ${sysId} → ${source}`);
+}
+
+/**
+ * Get the current telemetry source for a system.
+ */
+function getTelemetrySource(sysId) {
+  return telemetrySources.get(sysId) || "simulation";
+}
+
+/**
  * Check if a flight is currently being logged for this system.
  */
 function isLogging(sysId) {
@@ -177,8 +198,11 @@ function isLogging(sysId) {
 
 function startFlight(sysId, state) {
   const now = Date.now();
+  const source = getTelemetrySource(sysId);
+  const prefix = source === "mavlink" ? "mav" : "sim";
   const log = {
-    flightId: `flight-${fileTimestamp()}-sys${sysId}`,
+    flightId: `${prefix}-${fileTimestamp()}-sys${sysId}`,
+    source,
     systemId: sysId,
     startTime: ts(),
     endTime: null,
@@ -265,6 +289,17 @@ function endFlight(sysId, state) {
     altitude: state.altitudeAGL,
   };
 
+  // Emit a FLIGHT_SUMMARY event BEFORE DISARM so the last seconds of
+  // flight are captured under the correct source tag.
+  log.events.push({
+    time: ts(),
+    elapsed: durationSec,
+    type: "FLIGHT_SUMMARY",
+    detail: `source=${log.source}, distance=${log.summary.totalDistance}m, ` +
+      `maxAlt=${log.summary.maxAltitudeAGL}m, avgSpeed=${log.summary.avgGroundSpeed}m/s, ` +
+      `modes=[${log.summary.flightModes.join(",")}]`,
+  });
+
   log.events.push({
     time: ts(),
     elapsed: durationSec,
@@ -296,6 +331,8 @@ function endFlight(sysId, state) {
   }
 
   activeLogs.delete(sysId);
+  // Reset source — next flight will need an explicit setTelemetrySource() call
+  telemetrySources.delete(sysId);
 }
 
 function sampleTelemetry(log, state) {
@@ -320,6 +357,8 @@ function sampleTelemetry(log, state) {
     gpsStatus: state.gpsStatus,
     gpsHDOP: +state.gpsHDOP.toFixed(2),
     signalStrength: state.signalStrength,
+    rssiRaw: state.rssiRaw ?? 0,
+    noiseRaw: state.noiseRaw ?? 0,
     flightMode: state.flightMode,
   };
 
@@ -378,6 +417,8 @@ module.exports = {
   onCommand,
   onCommandAck,
   onMissionUploaded,
+  setTelemetrySource,
+  getTelemetrySource,
   isLogging,
   LOGS_DIR,
 };

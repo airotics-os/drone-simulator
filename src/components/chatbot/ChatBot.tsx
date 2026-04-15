@@ -465,6 +465,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               totalFlightTime: 0,
               totalFlights: 0,
               collisionRadius: 5,
+              telemetrySource: "simulation",
             };
             useDroneStore.getState().addDrone(newDrone);
             return `Drone "${newDrone.name}" (${newDrone.model}) added with ID ${newDrone.id}.`;

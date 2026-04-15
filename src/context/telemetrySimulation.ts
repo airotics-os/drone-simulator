@@ -751,6 +751,11 @@ export function useTelemetrySimulation() {
           return;
         if (!drone.isTracking) return;
 
+        // When MAVLink is driving this drone, skip simulation entirely.
+        // The useMavLinkTelemetry hook writes position/speed directly
+        // from SITL telemetry — simulation would overwrite and cause flicker.
+        if (drone.telemetrySource === "mavlink") return;
+
         // Safety check: skip simulation if the drone's route has collision
         if (drone.status === "flying" && drone.currentMissionId) {
           const mission = missions.find((m) => m.id === drone.currentMissionId);

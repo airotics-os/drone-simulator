@@ -1,9 +1,8 @@
 /**
- * MAVLink Command Encoder & Mission Uploader
+ * MAVLink Command Encoder & Mission Uploader (node-mavlink based)
  *
- * Encodes outbound MAVLink v2 messages and manages the stateful
- * mission upload protocol. All functions accept a UDP socket and
- * target address to send encoded packets.
+ * Uses message classes from mavlink-mappings and serialization from
+ * node-mavlink. Replaces the previous hand-rolled CRC / frame builder.
  *
  * ┌──────────┐  JSON cmd   ┌────────────┐  MAVLink/UDP  ┌──────────┐
  * │ Frontend │ ──────────► │  Backend   │ ──────────►  │  SITL /  │
@@ -11,29 +10,35 @@
  * └──────────┘             └────────────┘              └──────────┘
  */
 
+const {
+  MavLinkProtocolV1,
+  MavLinkProtocolV2,
+} = require("node-mavlink");
+const { minimal, common } = require("mavlink-mappings");
+
 // ── MAVLink Constants ──────────────────────────────────────────
 
 const MAV_CMD = {
-  NAV_WAYPOINT: 16,
-  NAV_LOITER_UNLIM: 17,
-  NAV_RETURN_TO_LAUNCH: 20,
-  NAV_LAND: 21,
-  NAV_TAKEOFF: 22,
-  DO_CHANGE_SPEED: 178,
-  DO_SET_HOME: 179,
-  COMPONENT_ARM_DISARM: 400,
-  MISSION_START: 300,
+  NAV_WAYPOINT: common.MavCmd.NAV_WAYPOINT,           // 16
+  NAV_LOITER_UNLIM: common.MavCmd.NAV_LOITER_UNLIM,   // 17
+  NAV_RETURN_TO_LAUNCH: common.MavCmd.NAV_RETURN_TO_LAUNCH, // 20
+  NAV_LAND: common.MavCmd.NAV_LAND,                   // 21
+  NAV_TAKEOFF: common.MavCmd.NAV_TAKEOFF,             // 22
+  DO_CHANGE_SPEED: common.MavCmd.DO_CHANGE_SPEED,     // 178
+  DO_SET_HOME: common.MavCmd.DO_SET_HOME,              // 179
+  COMPONENT_ARM_DISARM: common.MavCmd.COMPONENT_ARM_DISARM, // 400
+  MISSION_START: common.MavCmd.MISSION_START,          // 300
 };
 
 const MSG_ID = {
-  SET_MODE: 11,
-  MISSION_ITEM: 39,
-  MISSION_COUNT: 44,
-  MISSION_ACK: 47,
-  MISSION_REQUEST_INT: 51,
-  MISSION_ITEM_INT: 73,
-  COMMAND_LONG: 76,
-  COMMAND_ACK: 77,
+  SET_MODE: common.SetMode.MSG_ID,           // 11
+  MISSION_ITEM: common.MissionItem.MSG_ID,   // 39
+  MISSION_COUNT: common.MissionCount.MSG_ID, // 44
+  MISSION_ACK: common.MissionAck.MSG_ID,     // 47
+  MISSION_REQUEST_INT: common.MissionRequestInt.MSG_ID, // 51
+  MISSION_ITEM_INT: common.MissionItemInt.MSG_ID,       // 73
+  COMMAND_LONG: common.CommandLong.MSG_ID,   // 76
+  COMMAND_ACK: common.CommandAck.MSG_ID,     // 77
 };
 
 const COPTER_MODE = {
@@ -45,20 +50,14 @@ const COPTER_MODE = {
   AUTO: 3,
 };
 
-// MAVLink v2 CRC_EXTRA seed per message ID (from mavlink generator)
-const CRC_EXTRA = {
-  [MSG_ID.SET_MODE]: 89,
-  [MSG_ID.MISSION_ITEM]: 254,
-  [MSG_ID.MISSION_COUNT]: 221,
-  [MSG_ID.MISSION_ITEM_INT]: 38,
-  [MSG_ID.COMMAND_LONG]: 152,
-};
-
-const MAV_FRAME_GLOBAL_RELATIVE_ALT_INT = 6;
-
 // GCS system/component IDs
 const GCS_SYSTEM_ID = 255;
 const GCS_COMPONENT_ID = 190;
+
+// ── Protocol instances (handle CRC + framing automatically) ────
+
+const protoV1 = new MavLinkProtocolV1(GCS_SYSTEM_ID, GCS_COMPONENT_ID);
+const protoV2 = new MavLinkProtocolV2(GCS_SYSTEM_ID, GCS_COMPONENT_ID);
 
 let _seq = 0;
 function nextSeq() {
@@ -66,172 +65,95 @@ function nextSeq() {
   return _seq;
 }
 
-// ── CRC (X.25 with CRC_EXTRA) ─────────────────────────────────
+// ── Message Builders ──────────────────────────────────────────
 
-function crcAccumulate(byte, crc) {
-  const tmp = (byte ^ (crc & 0xff)) & 0xff;
-  const tmp2 = (tmp ^ ((tmp << 4) & 0xff)) & 0xff;
-  return ((crc >> 8) ^ (tmp2 << 8) ^ (tmp2 << 3) ^ (tmp2 >> 4)) & 0xffff;
+function buildSetMode(targetSystem, customMode) {
+  const msg = new common.SetMode();
+  msg.targetSystem = targetSystem;
+  msg.baseMode =
+    minimal.MavModeFlag.CUSTOM_MODE_ENABLED |
+    minimal.MavModeFlag.SAFETY_ARMED;
+  msg.customMode = customMode;
+  return protoV2.serialize(msg, nextSeq());
 }
 
-function crcCalculate(buf, crcExtra) {
-  let crc = 0xffff;
-  for (let i = 0; i < buf.length; i++) {
-    crc = crcAccumulate(buf[i], crc);
-  }
-  crc = crcAccumulate(crcExtra, crc);
-  return crc;
+function buildCommandLong(targetSystem, command, params) {
+  const msg = new common.CommandLong();
+  msg.targetSystem = targetSystem;
+  msg.targetComponent = 1; // autopilot
+  msg.command = command;
+  msg.confirmation = 0;
+  msg.param1 = params[0] ?? 0;
+  msg.param2 = params[1] ?? 0;
+  msg.param3 = params[2] ?? 0;
+  msg.param4 = params[3] ?? 0;
+  msg.param5 = params[4] ?? 0;
+  msg.param6 = params[5] ?? 0;
+  msg.param7 = params[6] ?? 0;
+  return protoV2.serialize(msg, nextSeq());
 }
 
-// ── MAVLink v1 Frame Builder ───────────────────────────────────
+function buildMissionCount(targetSystem, count) {
+  const msg = new common.MissionCount();
+  msg.targetSystem = targetSystem;
+  msg.targetComponent = 1;
+  msg.count = count;
+  return protoV1.serialize(msg, nextSeq());
+}
+
+function buildMissionItemInt(targetSystem, item) {
+  const msg = new common.MissionItemInt();
+  msg.targetSystem = targetSystem;
+  msg.targetComponent = 1;
+  msg.seq = item.seq;
+  msg.frame = item.frame ?? 3; // MAV_FRAME_GLOBAL_RELATIVE_ALT
+  msg.command = item.command;
+  msg.current = item.current ?? 0;
+  msg.autocontinue = item.autocontinue ?? 1;
+  msg.param1 = item.param1 ?? 0;
+  msg.param2 = item.param2 ?? 0;
+  msg.param3 = item.param3 ?? 0;
+  msg.param4 = item.param4 ?? 0;
+  msg.x = item.x;
+  msg.y = item.y;
+  msg.z = item.z;
+  return protoV1.serialize(msg, nextSeq());
+}
+
+function buildMissionItem(targetSystem, item) {
+  const msg = new common.MissionItem();
+  msg.targetSystem = targetSystem;
+  msg.targetComponent = 1;
+  msg.seq = item.seq;
+  msg.frame = item.frame ?? 3;
+  msg.command = item.command;
+  msg.current = item.current ?? 0;
+  msg.autocontinue = item.autocontinue ?? 1;
+  msg.param1 = item.param1 ?? 0;
+  msg.param2 = item.param2 ?? 0;
+  msg.param3 = item.param3 ?? 0;
+  msg.param4 = item.param4 ?? 0;
+  msg.x = item.x / 1e7; // float degrees (not int×1e7)
+  msg.y = item.y / 1e7;
+  msg.z = item.z;
+  return protoV1.serialize(msg, nextSeq());
+}
 
 /**
- * Build a MAVLink v1 binary frame (0xFE magic).
- * Used for mission protocol — proven to work with ArduPilot SITL.
- *
- * v1 header: magic(1) + len(1) + seq(1) + sysid(1) + compid(1) + msgid(1) = 6 bytes
+ * Build a GCS heartbeat message (System ID 255, Component ID 0).
+ * Sent at 1 Hz to prevent GCS failsafes.
  */
-function buildFrameV1(msgId, payload) {
-  const payloadLen = payload.length;
-  const header = Buffer.alloc(6);
-
-  header[0] = 0xfe; // v1 magic
-  header[1] = payloadLen;
-  header[2] = nextSeq();
-  header[3] = GCS_SYSTEM_ID;
-  header[4] = GCS_COMPONENT_ID;
-  header[5] = msgId & 0xff;
-
-  // CRC covers header[1..5] + payload + CRC_EXTRA
-  const crcBuf = Buffer.concat([header.slice(1), payload]);
-  const extra = CRC_EXTRA[msgId];
-  if (extra === undefined) {
-    throw new Error(`No CRC_EXTRA for message ID ${msgId}`);
-  }
-  const crc = crcCalculate(crcBuf, extra);
-
-  const crcBytes = Buffer.alloc(2);
-  crcBytes.writeUInt16LE(crc, 0);
-
-  return Buffer.concat([header, payload, crcBytes]);
-}
-
-// ── MAVLink v2 Frame Builder ───────────────────────────────────
-
-/**
- * Build a MAVLink v2 binary frame (0xFD magic).
- * Used for SET_MODE and COMMAND_LONG — verified working.
- */
-function buildFrame(msgId, payload, targetSystem) {
-  const payloadLen = payload.length;
-  const header = Buffer.alloc(10);
-
-  header[0] = 0xfd; // magic
-  header[1] = payloadLen;
-  header[2] = 0; // incompat flags
-  header[3] = 0; // compat flags
-  header[4] = nextSeq();
-  header[5] = GCS_SYSTEM_ID;
-  header[6] = GCS_COMPONENT_ID;
-  header[7] = msgId & 0xff;
-  header[8] = (msgId >> 8) & 0xff;
-  header[9] = (msgId >> 16) & 0xff;
-
-  // CRC covers header[1..9] + payload
-  const crcBuf = Buffer.concat([header.slice(1), payload]);
-  const extra = CRC_EXTRA[msgId];
-  if (extra === undefined) {
-    throw new Error(`No CRC_EXTRA for message ID ${msgId}`);
-  }
-  const crc = crcCalculate(crcBuf, extra);
-
-  const crcBytes = Buffer.alloc(2);
-  crcBytes.writeUInt16LE(crc, 0);
-
-  return Buffer.concat([header, payload, crcBytes]);
-}
-
-// ── Message Encoders ───────────────────────────────────────────
-
-function encodeSetMode(targetSystem, customMode) {
-  // SET_MODE (#11): uint32 custom_mode, uint8 target_system, uint8 base_mode
-  const payload = Buffer.alloc(6);
-  payload.writeUInt32LE(customMode, 0);
-  payload[4] = targetSystem;
-  payload[5] = 0x01 | 0x80; // MAV_MODE_FLAG_CUSTOM_MODE_ENABLED | SAFETY_ARMED
-  return buildFrame(MSG_ID.SET_MODE, payload);
-}
-
-function encodeCommandLong(targetSystem, command, params) {
-  // COMMAND_LONG (#76): 7 floats + target_system + target_component + command + confirmation
-  const payload = Buffer.alloc(33);
-  payload.writeFloatLE(params[0] ?? 0, 0);
-  payload.writeFloatLE(params[1] ?? 0, 4);
-  payload.writeFloatLE(params[2] ?? 0, 8);
-  payload.writeFloatLE(params[3] ?? 0, 12);
-  payload.writeFloatLE(params[4] ?? 0, 16);
-  payload.writeFloatLE(params[5] ?? 0, 20);
-  payload.writeFloatLE(params[6] ?? 0, 24);
-  payload.writeUInt16LE(command, 28);
-  payload[30] = targetSystem;
-  payload[31] = 1; // target_component (autopilot)
-  payload[32] = 0; // confirmation
-  return buildFrame(MSG_ID.COMMAND_LONG, payload);
-}
-
-function encodeMissionCount(targetSystem, count) {
-  // MISSION_COUNT (#44) v1: uint16 count, uint8 target_system, uint8 target_component
-  const payload = Buffer.alloc(4);
-  payload.writeUInt16LE(count, 0);
-  payload[2] = targetSystem;
-  payload[3] = 1; // target_component
-  return buildFrameV1(MSG_ID.MISSION_COUNT, payload);
-}
-
-function encodeMissionItemInt(targetSystem, item) {
-  // MISSION_ITEM_INT (#73) v1 wire order (sorted by type size):
-  //   param1..4 (float×4), x (int32), y (int32), z (float),
-  //   seq (uint16), command (uint16),
-  //   target_system, target_component, frame, current, autocontinue (uint8×5)
-  const payload = Buffer.alloc(37);
-  payload.writeFloatLE(item.param1 ?? 0, 0);
-  payload.writeFloatLE(item.param2 ?? 0, 4);
-  payload.writeFloatLE(item.param3 ?? 0, 8);
-  payload.writeFloatLE(item.param4 ?? 0, 12);
-  payload.writeInt32LE(item.x, 16);
-  payload.writeInt32LE(item.y, 20);
-  payload.writeFloatLE(item.z, 24);
-  payload.writeUInt16LE(item.seq, 28);
-  payload.writeUInt16LE(item.command, 30);
-  payload[32] = targetSystem;
-  payload[33] = 1; // target_component
-  payload[34] = item.frame ?? 3; // MAV_FRAME_GLOBAL_RELATIVE_ALT
-  payload[35] = item.current ?? 0;
-  payload[36] = item.autocontinue ?? 1;
-  return buildFrameV1(MSG_ID.MISSION_ITEM_INT, payload);
-}
-
-function encodeMissionItem(targetSystem, item) {
-  // MISSION_ITEM (#39) v1 wire order (sorted by type size):
-  //   param1..4 (float×4), x (float), y (float), z (float),
-  //   seq (uint16), command (uint16),
-  //   target_system, target_component, frame, current, autocontinue (uint8×5)
-  const payload = Buffer.alloc(37);
-  payload.writeFloatLE(item.param1 ?? 0, 0);
-  payload.writeFloatLE(item.param2 ?? 0, 4);
-  payload.writeFloatLE(item.param3 ?? 0, 8);
-  payload.writeFloatLE(item.param4 ?? 0, 12);
-  payload.writeFloatLE(item.x / 1e7, 16); // float degrees (not int×1e7)
-  payload.writeFloatLE(item.y / 1e7, 20);
-  payload.writeFloatLE(item.z, 24);
-  payload.writeUInt16LE(item.seq, 28);
-  payload.writeUInt16LE(item.command, 30);
-  payload[32] = targetSystem;
-  payload[33] = 1; // target_component
-  payload[34] = item.frame ?? 3;
-  payload[35] = item.current ?? 0;
-  payload[36] = item.autocontinue ?? 1;
-  return buildFrameV1(MSG_ID.MISSION_ITEM, payload);
+function buildHeartbeat() {
+  const msg = new minimal.Heartbeat();
+  msg.type = minimal.MavType.GCS;           // 6
+  msg.autopilot = minimal.MavAutopilot.INVALID; // 8
+  msg.baseMode = 0;
+  msg.customMode = 0;
+  msg.systemStatus = 0;
+  msg.mavlinkVersion = 3;
+  // Heartbeat uses sysid=255, compid=0 per requirement
+  const hbProto = new MavLinkProtocolV2(255, 0);
+  return hbProto.serialize(msg, nextSeq());
 }
 
 // ── Waypoint Conversion ────────────────────────────────────────
@@ -339,7 +261,7 @@ class MissionUploader {
       });
 
       // Send MISSION_COUNT to start the upload
-      const frame = encodeMissionCount(systemId, items.length);
+      const frame = buildMissionCount(systemId, items.length);
       udpSocket.send(frame, port, address);
       console.log(
         `[CMD] Mission upload started: ${items.length} items → system ${systemId}`,
@@ -358,8 +280,8 @@ class MissionUploader {
     if (seq < state.items.length) {
       const item = state.items[seq];
       const frame = useIntFormat
-        ? encodeMissionItemInt(systemId, item)
-        : encodeMissionItem(systemId, item);
+        ? buildMissionItemInt(systemId, item)
+        : buildMissionItem(systemId, item);
       udpSocket.send(frame, port, address);
       const fmt = useIntFormat ? "INT" : "FLOAT";
       if (seq === 0 || seq === state.items.length - 1 || seq % 20 === 0) {
@@ -404,13 +326,13 @@ function sendSetModeCmd(udpSocket, address, port, systemId, modeName) {
     console.warn(`[CMD] Unknown mode: ${modeName}`);
     return;
   }
-  const frame = encodeSetMode(systemId, mode);
+  const frame = buildSetMode(systemId, mode);
   udpSocket.send(frame, port, address);
   console.log(`[CMD] SET_MODE → ${modeName} (${mode}) → system ${systemId}`);
 }
 
 function sendArm(udpSocket, address, port, systemId) {
-  const frame = encodeCommandLong(
+  const frame = buildCommandLong(
     systemId,
     MAV_CMD.COMPONENT_ARM_DISARM,
     [1, 0, 0, 0, 0, 0, 0],
@@ -420,7 +342,7 @@ function sendArm(udpSocket, address, port, systemId) {
 }
 
 function sendDisarm(udpSocket, address, port, systemId) {
-  const frame = encodeCommandLong(
+  const frame = buildCommandLong(
     systemId,
     MAV_CMD.COMPONENT_ARM_DISARM,
     [0, 0, 0, 0, 0, 0, 0],
@@ -430,7 +352,7 @@ function sendDisarm(udpSocket, address, port, systemId) {
 }
 
 function sendMissionStart(udpSocket, address, port, systemId) {
-  const frame = encodeCommandLong(
+  const frame = buildCommandLong(
     systemId,
     MAV_CMD.MISSION_START,
     [0, 0, 0, 0, 0, 0, 0],
@@ -455,5 +377,6 @@ module.exports = {
   sendArm,
   sendDisarm,
   sendMissionStart,
+  buildHeartbeat,
   delay,
 };

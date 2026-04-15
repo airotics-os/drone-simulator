@@ -143,6 +143,7 @@ export interface Drone {
   collisionRadius: number; // safety buffer in meters for drone-to-drone collision detection
   isSelected: boolean;
   isTracking: boolean;
+  telemetrySource: "simulation" | "mavlink";
 }
 
 // Alert structure
@@ -302,7 +303,7 @@ export const useDroneStore = create<DroneStore>()(
           // Drone actions
           addDrone: (drone) =>
             set((state) => {
-              const d = { ...drone, isSelected: false, isTracking: false };
+              const d = { ...drone, isSelected: false, isTracking: false, telemetrySource: "simulation" as const };
               return {
                 drones: [...state.drones, d],
                 droneMap: { ...state.droneMap, [d.id]: d },
@@ -804,6 +805,20 @@ export const useDroneStore = create<DroneStore>()(
             missions: [],
             cctvDroneIds: [],
           }),
+          merge: (persisted: unknown, current: DroneStore) => {
+            const p = persisted as Partial<DroneStore>;
+            // Always reset telemetrySource to "simulation" on page load.
+            // This is runtime state — a stale "mavlink" value from a prior
+            // session would permanently block the simulation loop and freeze
+            // the drone. The MAVLink hook re-establishes the source via
+            // convergence when the SITL is actually armed and streaming.
+            const drones: Drone[] = (p.drones ?? current.drones).map((d) => ({
+              ...d,
+              telemetrySource: "simulation" as Drone["telemetrySource"],
+            }));
+            const droneMap = Object.fromEntries(drones.map((d) => [d.id, d]));
+            return { ...current, ...p, drones, droneMap };
+          },
         },
       ),
     ),

@@ -2496,6 +2496,7 @@ export default function MissionsPage() {
       totalFlightTime: 0,
       totalFlights: 0,
       collisionRadius: 50,
+      telemetrySource: "simulation",
     });
 
     setDroneForm(emptyDroneForm);

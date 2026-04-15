@@ -94,3 +94,11 @@ You can also quick-test the WebSocket from your browser console:
 new WebSocket("ws://localhost:3001").onmessage = e => console.log(JSON.parse(e.data))
 
 If you see telemetry JSON flowing, both are working.
+
+Open your frontend in the browser, press F12 → Console tab, paste:
+
+const ws = new WebSocket('ws://localhost:3001');
+ws.onmessage = (e) => {
+const msg = JSON.parse(e.data);
+if (msg.type === 'telemetry') console.table(msg.drones['1']);
+};
