@@ -328,34 +328,36 @@ export const useDroneStore = create<DroneStore>()(
             const incomingLat = telemetry.latitude;
             const incomingLng = telemetry.longitude;
 
-            // Guard 1: reject null-island (0,0) coordinates — these come from
-            // uninitialized backend state before GLOBAL_POSITION_INT arrives.
-            if (
-              incomingLat !== undefined &&
-              incomingLng !== undefined &&
-              incomingLat === 0 &&
-              incomingLng === 0
-            ) {
-              return;
-            }
+            // Strip bad positional data but keep non-positional telemetry
+            // (speed, battery, GPS, attitude) so the HUD stays alive.
+            let safeTelemetry = telemetry;
 
-            // Guard 2: reject coordinates that exactly match the drone's
-            // homeLocation — SITL often sends its anchored home position
-            // during handshake or when disarmed, causing snap-back.
-            if (
-              incomingLat !== undefined &&
-              incomingLng !== undefined &&
-              Math.abs(incomingLat - existing.homeLocation.latitude) < 1e-7 &&
-              Math.abs(incomingLng - existing.homeLocation.longitude) < 1e-7
-            ) {
-              return;
+            const hasPosition =
+              incomingLat !== undefined && incomingLng !== undefined;
+
+            // Guard 1: reject null-island (0,0) coordinates
+            const isNullIsland =
+              hasPosition && incomingLat === 0 && incomingLng === 0;
+
+            // Guard 2: reject coordinates that exactly match homeLocation
+            const isHomeSnap =
+              hasPosition &&
+              Math.abs(incomingLat! - existing.homeLocation.latitude) < 1e-7 &&
+              Math.abs(incomingLng! - existing.homeLocation.longitude) < 1e-7;
+
+            if (isNullIsland || isHomeSnap) {
+              // Drop only position fields; keep everything else
+              const { latitude, longitude, altitude, altitudeMSL, ...rest } =
+                telemetry;
+              safeTelemetry = rest;
+              if (Object.keys(safeTelemetry).length === 0) return;
             }
 
             const updated: Drone = {
               ...existing,
               telemetry: {
                 ...existing.telemetry,
-                ...telemetry,
+                ...safeTelemetry,
                 timestamp: Date.now(),
               },
             };

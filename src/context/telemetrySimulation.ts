@@ -1102,7 +1102,7 @@ export function useFormattedTelemetry(droneId: string | null) {
     },
     battery: {
       percent: `${telemetry.batteryPercent.toFixed(0)}%`,
-      voltage: `${telemetry.batteryVoltage.toFixed(1)}V`,
+      voltage: `${telemetry.batteryVoltage.toFixed(2)}V`,
       current: `${telemetry.batteryCurrent.toFixed(1)}A`,
       temp: `${telemetry.batteryTemperature.toFixed(0)}°C`,
       flightTime: formatDuration(telemetry.estimatedFlightTime),
