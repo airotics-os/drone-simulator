@@ -384,7 +384,7 @@ function simulateDrone(
         if (mission.waypoints.length <= 1) {
           const targetWp = mission.waypoints[0];
           if (targetWp) {
-            telemetry.groundSpeed = targetWp.speed ?? DEFAULT_SPEED;
+            telemetry.groundSpeed = (targetWp.speed ?? DEFAULT_SPEED) + (Math.random() * 0.4 - 0.2);
             const targetHeading = calculateHeading(
               telemetry.latitude,
               telemetry.longitude,
@@ -456,6 +456,8 @@ function simulateDrone(
           mavSpeedOverride !== null
             ? mavSpeedOverride
             : speedAtDistance(densePath, progress);
+        // Add slight random variance so the HUD never shows a perfect constant
+        telemetry.groundSpeed += (Math.random() * 0.4 - 0.2);
         progress += telemetry.groundSpeed * adjustedDeltaTime;
 
         // Clamp to total length
@@ -531,7 +533,7 @@ function simulateDrone(
       telemetry.yaw = telemetry.heading;
 
       // Increase speed when returning
-      telemetry.groundSpeed = Math.min(telemetry.groundSpeed + 0.5, 20);
+      telemetry.groundSpeed = Math.min(telemetry.groundSpeed + 0.5, 20) + (Math.random() * 0.4 - 0.2);
 
       const newPos = movePosition(
         telemetry.latitude,

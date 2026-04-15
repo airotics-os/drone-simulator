@@ -325,6 +325,33 @@ export const useDroneStore = create<DroneStore>()(
             const existing = get().droneMap[id];
             if (!existing) return;
 
+            // Guard: when drone is driven by MAVLink, prevent the simulation
+            // loop from overwriting battery data. The MAVLink hook always
+            // includes heading in its updates; the simulation sets heading too,
+            // but it bails early for mavlink drones (telemetrySimulation.ts).
+            // This is a defense-in-depth check — if simulation somehow reaches
+            // here, strip battery fields so MAVLink remains authoritative.
+            if (
+              existing.telemetrySource === "mavlink" &&
+              telemetry.batteryPercent !== undefined
+            ) {
+              // Only the MAVLink hook should update battery for mavlink drones.
+              // The simulation loop already skips mavlink drones, but if a
+              // stale tick sneaks through, drop battery fields.
+              const hasPosition =
+                telemetry.latitude !== undefined &&
+                telemetry.longitude !== undefined;
+              // MAVLink updates always come via the hook which includes lat/lng
+              // when armed, and includes heading/speed even when not.
+              // Simulation updates for mavlink drones should never arrive here.
+              // As a heuristic: if we're mavlink but there's no position and
+              // this looks like a simulation payload, strip battery.
+              if (!hasPosition && !telemetry.flightMode) {
+                const { batteryPercent, batteryCurrent, batteryVoltage, batteryTemperature, estimatedFlightTime, ...rest } = telemetry;
+                telemetry = rest;
+              }
+            }
+
             const incomingLat = telemetry.latitude;
             const incomingLng = telemetry.longitude;
 

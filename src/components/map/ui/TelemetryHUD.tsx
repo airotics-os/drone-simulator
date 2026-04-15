@@ -283,6 +283,7 @@ export function TelemetryHUD() {
     (m) => m.id === selectedDrone.currentMissionId,
   );
   const rawTelemetry = selectedDrone.telemetry;
+  const isMavlink = selectedDrone.telemetrySource === "mavlink";
 
   return (
     <div className="bg-card/95 backdrop-blur-md border border-border rounded-lg overflow-hidden">
@@ -302,10 +303,17 @@ export function TelemetryHUD() {
               </p>
             </div>
           </div>
-          <div
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border whitespace-nowrap flex-shrink-0 ${getStatusBg(selectedDrone.status)} ${getStatusColor(selectedDrone.status)}`}
-          >
-            {selectedDrone.status}
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {isMavlink && (
+              <div className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-cyan-500/20 border border-cyan-500/40 text-cyan-400">
+                MAV
+              </div>
+            )}
+            <div
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border whitespace-nowrap ${getStatusBg(selectedDrone.status)} ${getStatusColor(selectedDrone.status)}`}
+            >
+              {selectedDrone.status}
+            </div>
           </div>
         </div>
       </div>
@@ -372,7 +380,8 @@ export function TelemetryHUD() {
           </div>
         </div>
 
-        {/* Velocity */}
+        {/* Velocity — when MAVLink is active, read raw telemetry stream
+            to show live SITL values with full precision (noisy, not smoothed) */}
         <div className="space-y-1">
           <div className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
             <Gauge className="w-3 h-3" /> {t("telemetry.velocity")}
@@ -381,7 +390,9 @@ export function TelemetryHUD() {
             <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">GND:</span>
               <span className="text-foreground">
-                {telemetry.velocity.groundSpeed}
+                {isMavlink
+                  ? `${rawTelemetry.groundSpeed.toFixed(2)} m/s`
+                  : telemetry.velocity.groundSpeed}
               </span>
             </div>
             <div className="flex justify-between items-center whitespace-nowrap">
@@ -394,25 +405,35 @@ export function TelemetryHUD() {
                 ) : (
                   <ChevronDown className="w-3 h-3" />
                 )}
-                {telemetry.velocity.verticalSpeed}
+                {isMavlink
+                  ? `${rawTelemetry.verticalSpeed >= 0 ? "+" : ""}${rawTelemetry.verticalSpeed.toFixed(2)} m/s`
+                  : telemetry.velocity.verticalSpeed}
               </span>
             </div>
             <div className="flex justify-between whitespace-nowrap">
               <span className="text-muted-foreground">AIR:</span>
               <span className="text-foreground">
-                {telemetry.velocity.airSpeed}
+                {isMavlink
+                  ? `${rawTelemetry.airSpeed.toFixed(2)} m/s`
+                  : telemetry.velocity.airSpeed}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Battery */}
+        {/* Battery — MAVLink: read raw stream values for live drain visibility */}
         <div className="col-span-2">
           <BatteryIndicator
             percent={rawTelemetry.batteryPercent}
-            voltage={telemetry.battery.voltage}
-            current={telemetry.battery.current}
-            temp={telemetry.battery.temp}
+            voltage={isMavlink
+              ? `${rawTelemetry.batteryVoltage.toFixed(2)}V`
+              : telemetry.battery.voltage}
+            current={isMavlink
+              ? `${rawTelemetry.batteryCurrent.toFixed(1)}A`
+              : telemetry.battery.current}
+            temp={isMavlink
+              ? `${rawTelemetry.batteryTemperature.toFixed(0)}°C`
+              : telemetry.battery.temp}
             flightTime={telemetry.battery.flightTime}
           />
         </div>

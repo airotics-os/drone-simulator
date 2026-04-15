@@ -218,8 +218,24 @@ console.log(`[WS] WebSocket server running on port ${WS_PORT}`);
 // Broadcast telemetry at 4 Hz (smooth enough, less frontend load)
 // Only include drones that have received at least one GLOBAL_POSITION_INT
 // to prevent broadcasting uninitialized 0,0 coordinates after ARM_AND_START reset.
+//
+// Physics-based battery drain: apply a throttle-dependent load factor so
+// full-throttle maneuvers (takeoff) drain faster than idle hover.
+// DRAIN_CONSTANT tunes how aggressively throttle burns battery (%/s at 100% throttle).
+const DRAIN_CONSTANT = 0.008; // ~0.8% per second at full throttle → ~2% drop in a 2.5s takeoff climb
+const BROADCAST_DT = 0.25; // seconds between broadcasts (4 Hz)
+
 setInterval(() => {
   if (wss.clients.size === 0) return;
+
+  // Apply throttle-based load factor to battery for each armed drone
+  for (const [, state] of droneStates) {
+    if (state.isArmed && state.batteryPercent > 0) {
+      const throttleFraction = (state.throttle || 0) / 100; // 0–1
+      const drain = throttleFraction * DRAIN_CONSTANT * BROADCAST_DT;
+      state.batteryPercent = Math.max(0, state.batteryPercent - drain);
+    }
+  }
 
   const readyDrones = {};
   for (const [sysId, state] of droneStates) {
