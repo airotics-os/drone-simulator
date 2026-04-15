@@ -133,36 +133,17 @@ NEXT_PUBLIC_MAVLINK_WS_URL=ws://localhost:3001
 
 ---
 
-## Step 5: Fix Critical Code Gaps
+## Step 5: Fix Remaining Code Gaps
 
-The following changes are **required** before flying a real drone. The current code was built for a reliable Docker network — real radio links are lossy and unreliable.
+Some critical gaps have already been fixed. The remaining items below are **required** before flying a real drone.
 
-### 5.1 — Add CRC Validation (Required)
+### 5.1 — CRC Validation (Done)
 
-**Problem:** The custom parser (`mavlinkParser.js`) never validates checksums. Over a radio link, corrupted packets will be parsed as bad telemetry.
+The parser (`mavlinkParser.js`) now uses `node-mavlink`'s `MavLinkPacketSplitter` and `MavLinkPacketParser` with automatic CRC validation. Corrupted packets are silently dropped. No action needed.
 
-**Fix:** Replace the hand-rolled parser with `node-mavlink` (already in `package.json`):
+### 5.2 — GCS Heartbeat (Done)
 
-```bash
-cd mavlink/backend
-npm install   # node-mavlink is already listed as a dependency
-```
-
-Then update `index.js` to use the library's parser instead of the custom one.
-
-### 5.2 — Add GCS Heartbeat (Required)
-
-**Problem:** The backend never sends a heartbeat. Real autopilots expect a GCS heartbeat every 1 second — without it, GCS failsafe triggers and the drone returns to launch.
-
-**Fix:** Add a 1Hz heartbeat to `index.js`:
-
-```js
-// Send GCS heartbeat every 1 second
-setInterval(() => {
-  const heartbeat = encodeHeartbeat(); // MAV_TYPE_GCS = 6
-  cmdSocket.send(heartbeat, SITL_CMD_PORT, SITL_CMD_HOST);
-}, 1000);
-```
+The backend sends a MAVLink GCS heartbeat (`MAV_TYPE_GCS`, sysid 255) at 1 Hz via `buildHeartbeat()` in `index.js`. This prevents GCS failsafe triggers on real autopilots. No action needed.
 
 ### 5.3 — Add Mission Upload Retries (Required)
 
@@ -278,8 +259,8 @@ Follow this order strictly. **Never skip a phase.**
 | -------------- | ------------------------- | ----------------------------------------------- |
 | Start command  | `docker compose up`       | `mavproxy.py --master=COM3 ...` + `npm run dev` |
 | Connection     | Docker network (reliable) | Radio link (lossy)                              |
-| CRC validation | Not needed (localhost)    | **Required**                                    |
-| GCS heartbeat  | Not needed                | **Required**                                    |
+| CRC validation | Automatic (node-mavlink)  | Automatic (node-mavlink)                        |
+| GCS heartbeat  | 1 Hz (built-in)           | 1 Hz (built-in)                                 |
 | Failsafes      | Not critical              | **Critical**                                    |
 | RC transmitter | Not needed                | **Required for safety**                         |
 | GPS            | Simulated                 | Real GPS module needed                          |
