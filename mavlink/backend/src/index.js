@@ -81,6 +81,7 @@ cmdSocket.on("message", (buf) => {
       broadcastCommandAck(msg.systemId, msg.fields.command, msg.fields.result);
     } else if (msg.name === "STATUSTEXT") {
       console.log(`[SITL] ${msg.fields.text}`);
+      broadcastStatusText(msg.systemId, msg.fields.severity, msg.fields.text);
     }
   }
 });
@@ -135,6 +136,11 @@ udpSocket.on("message", (buf, rinfo) => {
     }
     if (msg.name === "COMMAND_ACK") {
       broadcastCommandAck(sysId, msg.fields.command, msg.fields.result);
+      continue;
+    }
+    if (msg.name === "STATUSTEXT") {
+      console.log(`[SITL] ${msg.fields.text}`);
+      broadcastStatusText(sysId, msg.fields.severity, msg.fields.text);
       continue;
     }
 
@@ -312,24 +318,76 @@ async function handleCommand(cmd) {
           await delay(500);
         }
 
-        // 2. Set GUIDED mode → arm (with retries) → switch to AUTO → start mission
-        sendSetModeCmd(cmdSocket, host, port, sysId, "GUIDED");
-        await delay(2000);
+        // 2. Wait for GPS 3D fix before attempting anything
+        const GPS_TIMEOUT_MS = 30000;
+        const GPS_POLL_MS = 500;
+        const gpsStart = Date.now();
+        broadcastEvent("arm_status", { systemId: sysId, stage: "waiting_gps" });
+        console.log(`[CMD] Waiting for GPS 3D fix (timeout ${GPS_TIMEOUT_MS / 1000}s)...`);
 
-        // Retry ARM up to 5 times — SITL EKF needs time to initialize
+        while (Date.now() - gpsStart < GPS_TIMEOUT_MS) {
+          const gs = droneStates.get(sysId);
+          if (gs && gs.gpsFixType >= 3) {
+            console.log(`[CMD] GPS 3D fix acquired (fix_type=${gs.gpsFixType}, sats=${gs.gpsSatellites})`);
+            break;
+          }
+          await delay(GPS_POLL_MS);
+        }
+        {
+          const gs = droneStates.get(sysId);
+          if (!gs || gs.gpsFixType < 3) {
+            const msg = `GPS 3D fix not acquired within ${GPS_TIMEOUT_MS / 1000}s (fix_type=${gs?.gpsFixType ?? 0})`;
+            console.error(`[CMD] ${msg}`);
+            broadcastEvent("arm_status", { systemId: sysId, stage: "gps_timeout", message: msg });
+            throw new Error(msg);
+          }
+        }
+
+        // 3. Set GUIDED mode and wait for confirmation
+        broadcastEvent("arm_status", { systemId: sysId, stage: "setting_mode", mode: "GUIDED" });
+        sendSetModeCmd(cmdSocket, host, port, sysId, "GUIDED");
+
+        const MODE_TIMEOUT_MS = 5000;
+        const MODE_POLL_MS = 200;
+        const modeStart = Date.now();
+        while (Date.now() - modeStart < MODE_TIMEOUT_MS) {
+          const ms = droneStates.get(sysId);
+          if (ms && ms.flightMode === "GUIDED") {
+            console.log(`[CMD] GUIDED mode confirmed`);
+            break;
+          }
+          await delay(MODE_POLL_MS);
+        }
+        await delay(500);
+
+        // 4. Arm with retries — use force on attempt 3+
+        broadcastEvent("arm_status", { systemId: sysId, stage: "arming" });
         for (let attempt = 1; attempt <= 5; attempt++) {
-          sendArm(cmdSocket, host, port, sysId);
+          const useForce = attempt >= 3;
+          sendArm(cmdSocket, host, port, sysId, { force: useForce });
           await delay(3000);
           const state = droneStates.get(sysId);
           if (state && state.isArmed) {
-            console.log(`[CMD] Armed on attempt ${attempt}`);
+            console.log(`[CMD] Armed on attempt ${attempt}${useForce ? " (force)" : ""}`);
+            broadcastEvent("arm_status", { systemId: sysId, stage: "armed", attempt });
             break;
           }
           console.log(
-            `[CMD] ARM attempt ${attempt} — not armed yet, retrying...`,
+            `[CMD] ARM attempt ${attempt} — not armed yet, retrying${useForce ? " with force" : ""}...`,
           );
         }
 
+        {
+          const state = droneStates.get(sysId);
+          if (!state || !state.isArmed) {
+            const msg = "Failed to arm after 5 attempts";
+            console.error(`[CMD] ${msg}`);
+            broadcastEvent("arm_status", { systemId: sysId, stage: "arm_failed", message: msg });
+            throw new Error(msg);
+          }
+        }
+
+        // 5. Switch to AUTO and start mission
         sendSetModeCmd(cmdSocket, host, port, sysId, "AUTO");
         await delay(500);
         sendMissionStart(cmdSocket, host, port, sysId);
@@ -407,6 +465,10 @@ function broadcastCommandAck(systemId, command, result) {
     result,
     resultName: name,
   });
+}
+
+function broadcastStatusText(systemId, severity, text) {
+  broadcastEvent("status_text", { systemId, severity, text });
 }
 
 function broadcastEvent(type, data) {

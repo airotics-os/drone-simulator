@@ -331,14 +331,15 @@ function sendSetModeCmd(udpSocket, address, port, systemId, modeName) {
   console.log(`[CMD] SET_MODE → ${modeName} (${mode}) → system ${systemId}`);
 }
 
-function sendArm(udpSocket, address, port, systemId) {
+function sendArm(udpSocket, address, port, systemId, { force = false } = {}) {
+  const param2 = force ? 21196 : 0;
   const frame = buildCommandLong(
     systemId,
     MAV_CMD.COMPONENT_ARM_DISARM,
-    [1, 0, 0, 0, 0, 0, 0],
+    [1, param2, 0, 0, 0, 0, 0],
   );
   udpSocket.send(frame, port, address);
-  console.log(`[CMD] ARM → system ${systemId}`);
+  console.log(`[CMD] ARM → system ${systemId}${force ? " (force)" : ""}`);
 }
 
 function sendDisarm(udpSocket, address, port, systemId) {
