@@ -21,11 +21,13 @@ export function useMavLinkCommands() {
         latitude: wp.latitude,
         longitude: wp.longitude,
         altitude: wp.altitude,
+        mslAltitude: wp.mslAltitude,
         holdTime: wp.holdTime ?? 0,
         speed: wp.speed,
         action: wp.action,
         waypointAction: wp.waypointAction,
         yaw: wp.yaw,
+        gimbalPitch: wp.gimbalPitch,
       })),
     });
   }

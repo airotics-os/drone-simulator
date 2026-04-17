@@ -546,6 +546,11 @@ function FlightLogDetail({
               icon={<ArrowUp className="w-4 h-4" />}
             />
             <StatCard
+              label="Max Altitude MSL"
+              value={`${s.maxAltitudeMSL.toFixed(1)}m`}
+              icon={<ArrowUp className="w-4 h-4" />}
+            />
+            <StatCard
               label="Max Ground Speed"
               value={`${s.maxGroundSpeed.toFixed(1)} m/s`}
               icon={<Gauge className="w-4 h-4" />}
@@ -729,6 +734,7 @@ function FlightLogDetail({
                   <th className="text-right py-2 px-2">Lat</th>
                   <th className="text-right py-2 px-2">Lon</th>
                   <th className="text-right py-2 px-2">Alt AGL</th>
+                  <th className="text-right py-2 px-2">Alt MSL</th>
                   <th className="text-right py-2 px-2">Heading</th>
                   <th className="text-right py-2 px-2">GndSpd</th>
                   <th className="text-right py-2 px-2">VSpd</th>
@@ -753,6 +759,7 @@ function FlightLogDetail({
                     <td className="py-1.5 px-2 text-right">{t.latitude}</td>
                     <td className="py-1.5 px-2 text-right">{t.longitude}</td>
                     <td className="py-1.5 px-2 text-right">{t.altitudeAGL}m</td>
+                    <td className="py-1.5 px-2 text-right">{t.altitudeMSL}m</td>
                     <td className="py-1.5 px-2 text-right">{t.heading}°</td>
                     <td className="py-1.5 px-2 text-right">
                       {t.groundSpeed}

@@ -7,8 +7,6 @@ import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { checkDroneCollisions, type CollisionPair } from "@/lib/droneCollision";
 import { getMavLinkConvergenceSpeed } from "@/hooks/useMavLinkTelemetry";
 
-const BUILDING_CLEARANCE = 50; // metres above building rooftop — must match CesiumRouteLayer
-
 // When MAVLink is the telemetry source, SITL controls the drone — skip simulation overrides
 const isMavLink =
   typeof process !== "undefined" &&
@@ -205,18 +203,18 @@ function buildDensePath(mission: Mission): DensePath {
     originalWaypoints: orderedWps.map((wp, oi) => {
       const origIdx = wpOrder[oi];
       const routeWp = matchedRoute?.waypoints[origIdx];
-      const surfaceH = routeWp?.surfaceHeight ?? 0;
-      const baseMsl = wp.mslAltitude ?? routeWp?.mslAltitude ?? wp.altitude;
-      // Ensure altitude clears building rooftops
-      const safeMsl =
-        surfaceH > 0
-          ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE)
-          : baseMsl;
+      // Use the route's user-set MSL directly; fall back to mission MSL, then
+      // derive from elevation + AGL. No clearance bump — fly exactly what the
+      // route specifies (collision check gates takeoff separately).
+      const mslAltitude =
+        routeWp?.mslAltitude ??
+        wp.mslAltitude ??
+        (routeWp?.elevation ?? 0) + wp.altitude;
       return {
         latitude: wp.latitude,
         longitude: wp.longitude,
         altitude: wp.altitude,
-        mslAltitude: safeMsl,
+        mslAltitude,
         speed: wp.speed,
       };
     }),

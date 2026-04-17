@@ -21,11 +21,18 @@ const { minimal, common } = require("mavlink-mappings");
 const MAV_CMD = {
   NAV_WAYPOINT: common.MavCmd.NAV_WAYPOINT,           // 16
   NAV_LOITER_UNLIM: common.MavCmd.NAV_LOITER_UNLIM,   // 17
+  NAV_LOITER_TIME: common.MavCmd.NAV_LOITER_TIME,     // 19
   NAV_RETURN_TO_LAUNCH: common.MavCmd.NAV_RETURN_TO_LAUNCH, // 20
   NAV_LAND: common.MavCmd.NAV_LAND,                   // 21
   NAV_TAKEOFF: common.MavCmd.NAV_TAKEOFF,             // 22
+  CONDITION_YAW: common.MavCmd.CONDITION_YAW,         // 115
   DO_CHANGE_SPEED: common.MavCmd.DO_CHANGE_SPEED,     // 178
   DO_SET_HOME: common.MavCmd.DO_SET_HOME,              // 179
+  DO_DIGICAM_CONTROL: common.MavCmd.DO_DIGICAM_CONTROL,       // 203
+  DO_MOUNT_CONTROL: common.MavCmd.DO_MOUNT_CONTROL,           // 205
+  IMAGE_START_CAPTURE: common.MavCmd.IMAGE_START_CAPTURE,     // 2000
+  VIDEO_START_CAPTURE: common.MavCmd.VIDEO_START_CAPTURE,     // 2500
+  VIDEO_STOP_CAPTURE: common.MavCmd.VIDEO_STOP_CAPTURE,       // 2501
   COMPONENT_ARM_DISARM: common.MavCmd.COMPONENT_ARM_DISARM, // 400
   MISSION_START: common.MavCmd.MISSION_START,          // 300
 };
@@ -158,22 +165,58 @@ function buildHeartbeat() {
 
 // ── Waypoint Conversion ────────────────────────────────────────
 
+// Default acceptance radius in metres — how close the drone must get
+// to a waypoint before advancing. 2 m is tight enough for delivery
+// accuracy while avoiding stuck-in-loiter on GPS noise.
+const DEFAULT_ACCEPT_RADIUS = 2;
+
+/**
+ * Helper: push a DO_* command item (no position, frame 3).
+ * These are inline mission commands executed between NAV items.
+ */
+function pushDoItem(items, seqRef, command, p1, p2, p3, p4) {
+  items.push({
+    seq: seqRef.v++,
+    command,
+    frame: 3, // MAV_FRAME_GLOBAL_RELATIVE_ALT (required even for DO_ items)
+    x: 0,
+    y: 0,
+    z: 0,
+    param1: p1 ?? 0,
+    param2: p2 ?? 0,
+    param3: p3 ?? 0,
+    param4: p4 ?? 0,
+    current: 0,
+    autocontinue: 1,
+  });
+}
+
 /**
  * Convert app waypoints to MAVLink mission items.
  *
- * Input:  [{ latitude, longitude, altitude, speed, holdTime, waypointAction }]
+ * Supports per-waypoint: altitude, speed, holdTime, yaw, gimbalPitch,
+ * and camera actions (photo, video_start, video_stop).
+ *
+ * Mission item sequence for each waypoint with all options:
+ *   [DO_CHANGE_SPEED] → [CONDITION_YAW] → [DO_MOUNT_CONTROL] →
+ *   NAV_WAYPOINT / NAV_LOITER_TIME / NAV_TAKEOFF / NAV_LAND →
+ *   [IMAGE_START_CAPTURE / VIDEO_START_CAPTURE / VIDEO_STOP_CAPTURE]
+ *
+ * Input:  [{ latitude, longitude, altitude, speed, holdTime,
+ *            waypointAction, action, yaw, gimbalPitch }]
  * Output: [{ seq, command, frame, x, y, z, param1..4, current, autocontinue }]
  */
 function convertWaypoints(waypoints) {
   if (!waypoints || waypoints.length === 0) return [];
 
   const items = [];
-  let seq = 0;
+  const seqRef = { v: 0 }; // mutable counter shared with pushDoItem
+  let prevSpeed = null;
 
   // Item 0: home/planned-home position (ArduPilot convention)
   const home = waypoints[0];
   items.push({
-    seq: seq++,
+    seq: seqRef.v++,
     command: MAV_CMD.NAV_WAYPOINT,
     frame: 0, // MAV_FRAME_GLOBAL (home must be absolute)
     x: Math.round(home.latitude * 1e7),
@@ -187,34 +230,132 @@ function convertWaypoints(waypoints) {
     autocontinue: 1,
   });
 
-  // Remaining items: NAV commands only (keep it simple)
   for (let i = 0; i < waypoints.length; i++) {
     const wp = waypoints[i];
     const lat = Math.round(wp.latitude * 1e7);
     const lon = Math.round(wp.longitude * 1e7);
-    const alt = wp.altitude ?? 50;
+    // Prefer MSL (absolute altitude) when the route specifies it; otherwise
+    // use AGL relative to home. frame 0 = MAV_FRAME_GLOBAL (MSL),
+    // frame 3 = MAV_FRAME_GLOBAL_RELATIVE_ALT (AGL).
+    const hasMsl = typeof wp.mslAltitude === "number";
+    const alt = hasMsl ? wp.mslAltitude : (wp.altitude ?? 50);
+    const navFrame = hasMsl ? 0 : 3;
+    const isTakeoff = wp.waypointAction === "Takeoff" || i === 0;
+    const isLand = wp.waypointAction === "Landed" || wp.action === "land";
 
-    let command = MAV_CMD.NAV_WAYPOINT;
-    if (wp.waypointAction === "Takeoff" || i === 0) {
-      command = MAV_CMD.NAV_TAKEOFF;
-    } else if (wp.waypointAction === "Landed" || wp.action === "land") {
-      command = MAV_CMD.NAV_LAND;
+    // ── DO_CHANGE_SPEED: insert before NAV item when speed changes ──
+    // param1=1 (ground speed), param2=speed m/s, param3=-1 (no throttle change)
+    const wpSpeed = wp.speed ?? null;
+    if (wpSpeed != null && wpSpeed > 0 && wpSpeed !== prevSpeed) {
+      pushDoItem(items, seqRef, MAV_CMD.DO_CHANGE_SPEED, 1, wpSpeed, -1, 0);
+      prevSpeed = wpSpeed;
     }
 
-    items.push({
-      seq: seq++,
-      command,
-      frame: 3, // MAV_FRAME_GLOBAL_RELATIVE_ALT (standard for missions)
-      x: lat,
-      y: lon,
-      z: alt,
-      param1: wp.holdTime ?? 0,
-      param2: 0,
-      param3: 0,
-      param4: 0,
-      current: i === 0 ? 1 : 0,
-      autocontinue: 1,
-    });
+    // ── CONDITION_YAW: set heading before arriving at waypoint ──
+    // param1=angle (deg), param2=angular speed (deg/s, 0=default),
+    // param3=direction (1=CW, -1=CCW), param4=0=absolute / 1=relative
+    const wpYaw = wp.yaw ?? null;
+    if (wpYaw != null && !isTakeoff && !isLand) {
+      pushDoItem(items, seqRef, MAV_CMD.CONDITION_YAW, wpYaw, 0, 1, 0);
+    }
+
+    // ── DO_MOUNT_CONTROL: set gimbal pitch before arriving ──
+    // param1=pitch (deg, negative = tilt down), param2=roll, param3=yaw
+    const gpitch = wp.gimbalPitch ?? null;
+    if (gpitch != null && !isTakeoff && !isLand) {
+      pushDoItem(items, seqRef, MAV_CMD.DO_MOUNT_CONTROL, gpitch, 0, 0, 0);
+    }
+
+    // ── Primary NAV item ──
+    let command = MAV_CMD.NAV_WAYPOINT;
+    const holdTime = wp.holdTime ?? 0;
+
+    if (isTakeoff) {
+      // NAV_TAKEOFF: param1=pitch (min pitch for fixed-wing, 0 for copter),
+      // param4=yaw angle, param7(z)=altitude
+      command = MAV_CMD.NAV_TAKEOFF;
+      items.push({
+        seq: seqRef.v++,
+        command,
+        frame: navFrame,
+        x: lat,
+        y: lon,
+        z: alt,
+        param1: 0,                          // min pitch (copter ignores)
+        param2: 0,
+        param3: 0,
+        param4: wpYaw ?? 0,                 // desired yaw at takeoff
+        current: i === 0 ? 1 : 0,
+        autocontinue: 1,
+      });
+    } else if (isLand) {
+      // NAV_LAND: param4=yaw angle, z=altitude (0 = ground).
+      // Land targets the ground regardless of MSL, so force relative frame.
+      command = MAV_CMD.NAV_LAND;
+      items.push({
+        seq: seqRef.v++,
+        command,
+        frame: 3,
+        x: lat,
+        y: lon,
+        z: 0,                               // land to ground
+        param1: 0,                           // abort alt (0=disabled)
+        param2: 0,                           // land mode (0=normal)
+        param3: 0,
+        param4: wpYaw ?? 0,                 // desired yaw at landing
+        current: 0,
+        autocontinue: 1,
+      });
+    } else if (holdTime > 0) {
+      // NAV_LOITER_TIME: more reliable for copters than NAV_WAYPOINT param1
+      // param1=time (s), param3=radius (0=hover in place), param4=yaw heading
+      command = MAV_CMD.NAV_LOITER_TIME;
+      items.push({
+        seq: seqRef.v++,
+        command,
+        frame: navFrame,
+        x: lat,
+        y: lon,
+        z: alt,
+        param1: holdTime,                    // seconds to loiter
+        param2: 0,
+        param3: 0,                           // radius (0 = hover)
+        param4: wpYaw != null ? wpYaw : 0,  // heading while loitering
+        current: 0,
+        autocontinue: 1,
+      });
+    } else {
+      // NAV_WAYPOINT: param1=holdTime, param2=acceptance radius,
+      // param3=pass-through (0=stop), param4=desired yaw (0=auto)
+      items.push({
+        seq: seqRef.v++,
+        command: MAV_CMD.NAV_WAYPOINT,
+        frame: navFrame,
+        x: lat,
+        y: lon,
+        z: alt,
+        param1: 0,                           // hold time (0 — use LOITER_TIME for holds)
+        param2: DEFAULT_ACCEPT_RADIUS,       // acceptance radius (m)
+        param3: 0,                           // 0 = stop at WP (no fly-through)
+        param4: wpYaw != null ? wpYaw : 0,  // desired yaw (0 = face next WP)
+        current: i === 0 ? 1 : 0,
+        autocontinue: 1,
+      });
+    }
+
+    // ── Camera actions: insert AFTER the NAV item ──
+    // Executed upon reaching the waypoint.
+    if (wp.action === "photo") {
+      // IMAGE_START_CAPTURE: param1=interval (0=single), param2=count (1),
+      // param3=sequence number (0=auto)
+      pushDoItem(items, seqRef, MAV_CMD.IMAGE_START_CAPTURE, 0, 1, 0, 0);
+    } else if (wp.action === "video_start") {
+      // VIDEO_START_CAPTURE: param1=camera id (0=all)
+      pushDoItem(items, seqRef, MAV_CMD.VIDEO_START_CAPTURE, 0, 0, 0, 0);
+    } else if (wp.action === "video_stop") {
+      // VIDEO_STOP_CAPTURE: param1=camera id (0=all)
+      pushDoItem(items, seqRef, MAV_CMD.VIDEO_STOP_CAPTURE, 0, 0, 0, 0);
+    }
   }
 
   return items;

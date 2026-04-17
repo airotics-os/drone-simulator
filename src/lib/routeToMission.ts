@@ -6,8 +6,6 @@ import {
   computeSurveySpacing,
 } from "@/lib/survey";
 
-const BUILDING_CLEARANCE = 50;
-
 type MissionShapeType = "point" | "line" | "circle" | "polygon" | "curve";
 
 export interface ConvertedMission {
@@ -74,16 +72,14 @@ export function convertRouteToMission(route: {
   }
 
   const waypoints: Waypoint[] = route.waypoints.map((wp, i) => {
-    const baseMsl = wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
-    const surfaceH = wp.surfaceHeight ?? 0;
-    const safeMsl =
-      surfaceH > 0 ? Math.max(baseMsl, surfaceH + BUILDING_CLEARANCE) : baseMsl;
+    const mslAltitude =
+      wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
     return {
       id: `wp-fr-${now}-${i}`,
       latitude: wp.latitude,
       longitude: wp.longitude,
       altitude: wp.altitude,
-      mslAltitude: safeMsl,
+      mslAltitude,
       speed: wp.speed,
       holdTime: wp.holdTime,
       action: (i === route.waypoints.length - 1 ? "hover" : "none") as
