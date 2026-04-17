@@ -540,7 +540,12 @@ function applyMessage(state, msg) {
       state.longitude = lon;
       state.altitudeMSL = msg.fields.alt / 1000;
       state.altitudeAGL = msg.fields.relative_alt / 1000;
-      state.heading = msg.fields.hdg / 100;
+      // hdg is centidegrees (0..35999). UINT16_MAX (65535) signals
+      // "heading unavailable" per the MAVLink spec — keep the prior
+      // value in that case rather than writing 655.35° garbage.
+      if (msg.fields.hdg !== 65535) {
+        state.heading = msg.fields.hdg / 100;
+      }
       state.verticalSpeed = msg.fields.vz / 100;
       // Only mark position as valid once we have a 3D GPS fix.
       // This prevents broadcasting "jumping" coordinates before

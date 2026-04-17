@@ -57,8 +57,12 @@ function createDroneMarkerEl(
   wrapper.appendChild(lbl);
 
   const iconBox = document.createElement("div");
+  iconBox.className = "drone-icon-box";
+  // transition-transform duration-200 ease-linear: 200 ms < 250 ms inter-packet
+  // gap, so each rotation completes before the next 4 Hz packet arrives. A
+  // longer transition would stack and cause the icon to "vibrate".
   iconBox.style.cssText =
-    "width:36px;height:36px;position:relative;display:flex;align-items:center;justify-content:center;";
+    "width:36px;height:36px;position:relative;display:flex;align-items:center;justify-content:center;transition:transform 200ms linear;will-change:transform;";
 
   const isActive = ACTIVE_STATUSES.has(status);
   if (isActive) {
@@ -101,6 +105,32 @@ function createDroneMarkerEl(
   wrapper.appendChild(badge);
 
   return wrapper;
+}
+
+/** Per-icon cumulative rotation store. Keyed on the icon-box element so the
+ *  entry is GC'd automatically when the marker is removed from the DOM. */
+const iconRotationState = new WeakMap<HTMLElement, number>();
+
+/** Shortest signed angular delta from `from` to `to`, in range (-180, 180]. */
+function shortestHeadingDelta(from: number, to: number): number {
+  return (((to - from) % 360) + 540) % 360 - 180;
+}
+
+/** Rotate only the inner icon-box. The wrapper still translates instantly
+ *  via MapLibre; the icon's rotation glides smoothly via CSS transition.
+ *
+ *  Angular-unwrap: we feed the CSS a monotonically-accumulating angle
+ *  (prev + shortest delta) instead of the raw 0–360 value. Without this the
+ *  browser would spin the long way when heading crosses north (e.g. 358°→2°
+ *  would animate as a -356° rotation instead of +4°). */
+function setIconHeading(el: HTMLElement, heading: number) {
+  const iconBox = el.querySelector(".drone-icon-box") as HTMLElement | null;
+  if (!iconBox) return;
+  const prev = iconRotationState.get(iconBox);
+  const next =
+    prev === undefined ? heading : prev + shortestHeadingDelta(prev, heading);
+  iconRotationState.set(iconBox, next);
+  iconBox.style.transform = `rotate(${next}deg)`;
 }
 
 function updateDroneMarkerEl(el: HTMLElement, color: string, status: string) {
@@ -265,8 +295,9 @@ export function DroneMarkerLayer() {
       const el = createDroneMarkerEl(color, drone.name, drone.status);
       const marker = new maplibregl.Marker({ element: el, ...MARKER_OPTS })
         .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
-        .setRotation(drone.telemetry.heading)
+        .setRotation(0)
         .addTo(map);
+      setIconHeading(el, drone.telemetry.heading);
       return marker;
     },
     [],
@@ -407,11 +438,14 @@ export function DroneMarkerLayer() {
               drone.telemetry.latitude,
             ];
 
-            // Marker position + rotation in this frame
+            // Marker position + rotation in this frame.
+            // Position is translated instantly by MapLibre; rotation is
+            // applied to the inner icon-box (CSS transition smooths it).
             selectedMarkerRef.current.setLngLat(lngLat);
-            selectedMarkerRef.current.setRotation(drone.telemetry.heading);
+            const selEl = selectedMarkerRef.current.getElement();
+            setIconHeading(selEl, drone.telemetry.heading);
             updateDroneMarkerEl(
-              selectedMarkerRef.current.getElement(),
+              selEl,
               getDroneColor(drone.status),
               drone.status,
             );
@@ -509,9 +543,10 @@ export function DroneMarkerLayer() {
               drone.telemetry.longitude,
               drone.telemetry.latitude,
             ]);
-            existing.setRotation(drone.telemetry.heading);
+            const existingEl = existing.getElement();
+            setIconHeading(existingEl, drone.telemetry.heading);
             updateDroneMarkerEl(
-              existing.getElement(),
+              existingEl,
               getDroneColor(drone.status),
               drone.status,
             );

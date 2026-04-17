@@ -4,22 +4,29 @@ import { useDroneStore, type DroneTelemetry } from "@/context/droneStore";
 import { setMavLinkWs } from "@/lib/mavlinkWs";
 
 // ── Convergence state: smooth handoff from Simulation → MAVLink ──
-// On the first valid MAVLink packet we compute the positional offset
-// between the current simulation position and the incoming MAVLink
-// position, then linearly bleed that offset to zero over
-// CONVERGENCE_FLUSHES flushes (2 s at 500 ms / flush).
+// On the first valid MAVLink packet we compute the positional AND
+// heading offset between the current simulation state and the
+// incoming MAVLink state, then linearly bleed both offsets to zero
+// over CONVERGENCE_FLUSHES flushes (2 s at 100 ms / flush).
 // During convergence the MAVLink groundspeed is also exported so the
 // simulation loop can match velocity, preventing inter-flush drift.
 
 interface ConvergenceEntry {
   offsetLat: number;
   offsetLng: number;
+  offsetHeading: number; // shortest-path delta in degrees, range [-180, 180]
   flushCount: number; // 0 on first flush, increments each flush
   mavGroundSpeed: number;
 }
 
 const convergenceState = new Map<string, ConvergenceEntry>();
-const CONVERGENCE_FLUSHES = 4; // 4 × 500 ms = 2 s
+const CONVERGENCE_FLUSHES = 20; // 20 × 100 ms = 2 s
+
+/** Shortest signed angular delta from `from` to `to`, in range (-180, 180]. */
+function shortestHeadingDelta(from: number, to: number): number {
+  const d = (((to - from) % 360) + 540) % 360 - 180;
+  return d;
+}
 
 /** Returns the MAVLink groundspeed while convergence is active, or null.
  *  Only returns a value when the reported speed is > 0 — SITL often
@@ -93,8 +100,9 @@ export function useMavLinkTelemetry() {
       // these WITH fromMavLink=true so they pass the store guard, but the
       // simulation also keeps writing position — both coexist until
       // convergence completes and we flip the source flag.
+      const rawHeading = (t.heading as number) ?? 0;
       const instrumentUpdate: Partial<DroneTelemetry> = {
-        heading: (t.heading as number) ?? 0,
+        heading: rawHeading,
         groundSpeed: (t.groundSpeed as number) ?? 0,
         verticalSpeed: (t.verticalSpeed as number) ?? 0,
         airSpeed: (t.airSpeed as number) ?? 0,
@@ -150,6 +158,10 @@ export function useMavLinkTelemetry() {
           convergenceState.set(droneId, {
             offsetLat: curLat - inLat,
             offsetLng: curLng - inLng,
+            offsetHeading: shortestHeadingDelta(
+              rawHeading,
+              targetDrone.telemetry.heading,
+            ),
             flushCount: 0,
             mavGroundSpeed: mavSpeed,
           });
@@ -163,6 +175,16 @@ export function useMavLinkTelemetry() {
 
         const blendedLat = inLat + conv.offsetLat * blend;
         const blendedLng = inLng + conv.offsetLng * blend;
+
+        // Heading lerp: blend the captured simulation→MAVLink heading
+        // offset toward zero over the convergence window. The offset is
+        // already the shortest signed delta, so the blend is monotonic in
+        // "unwrapped" space — we normalize to 0–360 here only because the
+        // store stores a compass-style heading; the marker's setIconHeading
+        // re-unwraps it into a continuous CSS rotation on the other side.
+        const blendedHeading =
+          ((rawHeading + conv.offsetHeading * blend) % 360 + 360) % 360;
+        instrumentUpdate.heading = blendedHeading;
 
         // Snap-back detection — only after convergence is done
         let positionValid = true;
@@ -209,8 +231,24 @@ export function useMavLinkTelemetry() {
         }
       }
 
+      // ── Heading deadzone: suppress sub-1° updates ──
+      // SITL yaw noise commonly jitters by a few tenths of a degree while
+      // flying straight. Feeding those micro-updates to the CSS transition
+      // makes the icon visibly "shiver". Anything under the deadzone is
+      // dropped; real turns (>=1°) still pass through instantly.
+      if (instrumentUpdate.heading !== undefined) {
+        const currentHeading = targetDrone.telemetry.heading;
+        const delta = shortestHeadingDelta(
+          instrumentUpdate.heading,
+          currentHeading,
+        );
+        if (Math.abs(delta) < 1.0) {
+          delete instrumentUpdate.heading;
+        }
+      }
+
       store.updateDroneTelemetry(droneId, instrumentUpdate);
-    }, 500);
+    }, 100);
 
     function connect() {
       if (disposed) return;
