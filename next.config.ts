@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   basePath: "",
   assetPrefix: "/",
+  // Emit a self-contained server bundle under .next/standalone. Drops a
+  // lot of on-disk noise that Railway copies between build/runtime layers,
+  // and avoids odd start failures with the default `next start`.
+  output: "standalone",
   // Route Cesium through Next.js's SWC transpile pipeline. Without this,
   // the default bundler inlines Cesium's embedded WASM as a template
   // literal containing invalid octal escapes like `\00`, which causes a

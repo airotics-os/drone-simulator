@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.up.railway.app/railpack.schema.json",
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "pnpm build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/"
+  },
+  "deploy": {
+    "startCommand": "node .next/standalone/server.js",
+    "healthcheckPath": "/",
+    "healthcheckTimeout": 300,
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 3
+  }
+}
