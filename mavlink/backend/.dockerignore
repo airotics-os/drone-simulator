@@ -1,2 +1,6 @@
-node_modules
-npm-debug.log
+__pycache__
+*.pyc
+*.pyo
+.venv
+.pytest_cache
+flight-logs

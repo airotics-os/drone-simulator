@@ -1,46 +1,27 @@
-# ── Node.js MAVLink Backend (TypeScript) ──────────────────────
-# Lightweight Node.js service that:
-#   1. Connects to ArduPilot SITL via MAVLink UDP
-#   2. Parses MAVLink messages (HEARTBEAT, GPS, ATTITUDE, etc.)
-#   3. Broadcasts parsed telemetry over WebSocket to the frontend
-#
-# Multi-stage build: compile TS with full devDeps, then ship a lean
-# runtime image with only production deps and the compiled `dist/`.
+# ── Python MAVLink Backend ────────────────────────────────────
+# Service responsibilities:
+#   1. Speak MAVLink over UDP to ArduPilot SITL (pymavlink)
+#   2. Parse telemetry into per-drone state
+#   3. Serve a WebSocket on :3001 for the Next.js frontend
+#   4. Relay frontend commands back to SITL (arm, mode, mission upload)
 
-# ── Build stage ───────────────────────────────────────────────
-FROM node:20 AS builder
-WORKDIR /app
+FROM python:3.12-slim
 
-RUN npm config set registry https://registry.npmjs.org/ \
- && npm config set fetch-retries 5 \
- && npm config set fetch-retry-mintimeout 20000 \
- && npm config set fetch-retry-maxtimeout 120000
-
-COPY package.json package-lock.json* ./
-RUN npm install
-
-COPY tsconfig.json ./
-COPY src/ ./src/
-RUN npm run build
-
-# ── Runtime stage ─────────────────────────────────────────────
-FROM node:20
 WORKDIR /app
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm config set registry https://registry.npmjs.org/ \
- && npm config set fetch-retries 5 \
- && npm config set fetch-retry-mintimeout 20000 \
- && npm config set fetch-retry-maxtimeout 120000
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
 
-COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
-COPY --from=builder /app/dist ./dist
+COPY *.py ./
 
 EXPOSE 3001
 
-CMD ["node", "dist/index.js"]
+CMD ["python", "main.py"]

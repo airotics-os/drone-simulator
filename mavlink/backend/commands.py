@@ -1,0 +1,392 @@
+"""MAVLink command builders + mission upload state machine.
+
+All functions here produce packed MAVLink byte buffers ready to be sent
+over UDP. The caller owns the `mav` state (for sequence numbers + CRC)
+and the outbound address.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+from pymavlink.dialects.v20 import common as mavlink2
+
+from models import MissionItem, Waypoint
+
+log = logging.getLogger("mavlink.commands")
+
+# ── MAV_CMD IDs we actually emit ───────────────────────────────────────
+MAV_CMD_NAV_WAYPOINT = 16
+MAV_CMD_NAV_LOITER_TIME = 19
+MAV_CMD_NAV_LAND = 21
+MAV_CMD_NAV_TAKEOFF = 22
+MAV_CMD_CONDITION_YAW = 115
+MAV_CMD_DO_CHANGE_SPEED = 178
+MAV_CMD_DO_MOUNT_CONTROL = 205
+MAV_CMD_COMPONENT_ARM_DISARM = 400
+MAV_CMD_MISSION_START = 300
+MAV_CMD_IMAGE_START_CAPTURE = 2000
+MAV_CMD_VIDEO_START_CAPTURE = 2500
+MAV_CMD_VIDEO_STOP_CAPTURE = 2501
+
+# ArduCopter custom mode numbers (HEARTBEAT.custom_mode values)
+COPTER_MODES: dict[str, int] = {
+    "STABILIZE": 0,
+    "ACRO": 1,
+    "ALT_HOLD": 2,
+    "AUTO": 3,
+    "GUIDED": 4,
+    "LOITER": 5,
+    "RTL": 6,
+    "LAND": 9,
+}
+
+# MAV_MODE_FLAG bits
+_BASE_MODE_CUSTOM_MODE_ENABLED = 1
+_BASE_MODE_SAFETY_ARMED = 128
+
+# Default acceptance radius (m) at each waypoint — tight enough for
+# delivery accuracy without getting stuck on GPS noise.
+DEFAULT_ACCEPT_RADIUS_M = 2.0
+
+# Type alias: a function that transmits a packed MAVLink frame.
+SendFn = Callable[[bytes], None]
+
+
+# ── Low-level packet builders ──────────────────────────────────────────
+
+def _pack(mav: mavlink2.MAVLink, msg, *, v1: bool = False) -> bytes:
+    """Pack a MAVLink message. v1=True forces protocol v1 (mission items)."""
+    return msg.pack(mav, force_mavlink1=v1)
+
+
+def build_heartbeat(mav: mavlink2.MAVLink) -> bytes:
+    """GCS heartbeat (sysid=255, compid=190). Sent at 1 Hz."""
+    msg = mavlink2.MAVLink_heartbeat_message(
+        type=mavlink2.MAV_TYPE_GCS,
+        autopilot=mavlink2.MAV_AUTOPILOT_INVALID,
+        base_mode=0,
+        custom_mode=0,
+        system_status=0,
+        mavlink_version=3,
+    )
+    return _pack(mav, msg)
+
+
+def build_set_mode(mav: mavlink2.MAVLink, target_system: int, custom_mode: int) -> bytes:
+    msg = mavlink2.MAVLink_set_mode_message(
+        target_system=target_system,
+        base_mode=_BASE_MODE_CUSTOM_MODE_ENABLED | _BASE_MODE_SAFETY_ARMED,
+        custom_mode=custom_mode,
+    )
+    return _pack(mav, msg)
+
+
+def build_command_long(
+    mav: mavlink2.MAVLink,
+    target_system: int,
+    command: int,
+    params: tuple[float, float, float, float, float, float, float],
+) -> bytes:
+    msg = mavlink2.MAVLink_command_long_message(
+        target_system=target_system,
+        target_component=1,
+        command=command,
+        confirmation=0,
+        param1=params[0],
+        param2=params[1],
+        param3=params[2],
+        param4=params[3],
+        param5=params[4],
+        param6=params[5],
+        param7=params[6],
+    )
+    return _pack(mav, msg)
+
+
+def build_mission_count(mav: mavlink2.MAVLink, target_system: int, count: int) -> bytes:
+    msg = mavlink2.MAVLink_mission_count_message(
+        target_system=target_system,
+        target_component=1,
+        count=count,
+        mission_type=0,
+    )
+    return _pack(mav, msg, v1=True)
+
+
+def build_mission_item_int(
+    mav: mavlink2.MAVLink,
+    target_system: int,
+    item: MissionItem,
+) -> bytes:
+    msg = mavlink2.MAVLink_mission_item_int_message(
+        target_system=target_system,
+        target_component=1,
+        seq=item.seq,
+        frame=item.frame,
+        command=item.command,
+        current=item.current,
+        autocontinue=item.autocontinue,
+        param1=item.param1,
+        param2=item.param2,
+        param3=item.param3,
+        param4=item.param4,
+        x=int(item.x),
+        y=int(item.y),
+        z=item.z,
+        mission_type=0,
+    )
+    return _pack(mav, msg, v1=True)
+
+
+def build_mission_item(
+    mav: mavlink2.MAVLink,
+    target_system: int,
+    item: MissionItem,
+) -> bytes:
+    """Float-degree variant for legacy MISSION_ITEM requests."""
+    msg = mavlink2.MAVLink_mission_item_message(
+        target_system=target_system,
+        target_component=1,
+        seq=item.seq,
+        frame=item.frame,
+        command=item.command,
+        current=item.current,
+        autocontinue=item.autocontinue,
+        param1=item.param1,
+        param2=item.param2,
+        param3=item.param3,
+        param4=item.param4,
+        x=item.x / 1e7,
+        y=item.y / 1e7,
+        z=item.z,
+        mission_type=0,
+    )
+    return _pack(mav, msg, v1=True)
+
+
+# ── High-level command helpers ─────────────────────────────────────────
+
+def send_set_mode(mav, send: SendFn, system_id: int, mode_name: str) -> bool:
+    mode = COPTER_MODES.get(mode_name)
+    if mode is None:
+        log.warning("Unknown mode: %s", mode_name)
+        return False
+    send(build_set_mode(mav, system_id, mode))
+    log.info("SET_MODE → %s (%d) → system %d", mode_name, mode, system_id)
+    return True
+
+
+def send_arm(mav, send: SendFn, system_id: int, *, force: bool = False) -> None:
+    magic = 21196 if force else 0
+    send(build_command_long(mav, system_id, MAV_CMD_COMPONENT_ARM_DISARM,
+                            (1.0, float(magic), 0, 0, 0, 0, 0)))
+    log.info("ARM → system %d%s", system_id, " (force)" if force else "")
+
+
+def send_disarm(mav, send: SendFn, system_id: int) -> None:
+    send(build_command_long(mav, system_id, MAV_CMD_COMPONENT_ARM_DISARM,
+                            (0, 0, 0, 0, 0, 0, 0)))
+    log.info("DISARM → system %d", system_id)
+
+
+def send_mission_start(mav, send: SendFn, system_id: int) -> None:
+    send(build_command_long(mav, system_id, MAV_CMD_MISSION_START,
+                            (0, 0, 0, 0, 0, 0, 0)))
+    log.info("MISSION_START → system %d", system_id)
+
+
+# ── Waypoint → MissionItem conversion ──────────────────────────────────
+
+def _do_item(seq: int, command: int, *params: float) -> MissionItem:
+    p = list(params) + [0.0] * (4 - len(params))
+    return MissionItem(
+        seq=seq, command=command, frame=3,
+        x=0, y=0, z=0,
+        param1=p[0], param2=p[1], param3=p[2], param4=p[3],
+        current=0, autocontinue=1,
+    )
+
+
+def convert_waypoints(waypoints: list[Waypoint]) -> list[MissionItem]:
+    """Lower user waypoints into a MAVLink mission item sequence.
+
+    Emits DO_CHANGE_SPEED, CONDITION_YAW, DO_MOUNT_CONTROL pre-conditions
+    where specified, then the NAV_* item (TAKEOFF/LAND/LOITER_TIME/
+    WAYPOINT), then optional camera actions.
+    """
+    if not waypoints:
+        return []
+
+    items: list[MissionItem] = []
+    seq = 0
+    prev_speed: Optional[float] = None
+
+    # Item 0: ArduPilot convention — home/planned home (absolute frame).
+    home = waypoints[0]
+    items.append(MissionItem(
+        seq=seq, command=MAV_CMD_NAV_WAYPOINT, frame=0,
+        x=round(home.latitude * 1e7),
+        y=round(home.longitude * 1e7),
+        z=0, current=0, autocontinue=1,
+    ))
+    seq += 1
+
+    for i, wp in enumerate(waypoints):
+        lat = round(wp.latitude * 1e7)
+        lon = round(wp.longitude * 1e7)
+        has_msl = wp.mslAltitude is not None
+        alt = wp.mslAltitude if has_msl else (wp.altitude if wp.altitude is not None else 50)
+        nav_frame = 0 if has_msl else 3
+        is_takeoff = wp.waypointAction == "Takeoff" or i == 0
+        is_land = wp.waypointAction == "Landed" or wp.action == "land"
+
+        # DO_CHANGE_SPEED — before NAV item when speed changes.
+        # param1=1 (ground), param2=m/s, param3=-1 (no throttle change).
+        if wp.speed is not None and wp.speed > 0 and wp.speed != prev_speed:
+            items.append(_do_item(seq, MAV_CMD_DO_CHANGE_SPEED, 1, wp.speed, -1, 0))
+            seq += 1
+            prev_speed = wp.speed
+
+        # CONDITION_YAW — set heading before arriving.
+        # param1=angle, param2=deg/s (0=default), param3=1 CW, param4=0 absolute
+        if wp.yaw is not None and not is_takeoff and not is_land:
+            items.append(_do_item(seq, MAV_CMD_CONDITION_YAW, wp.yaw, 0, 1, 0))
+            seq += 1
+
+        # DO_MOUNT_CONTROL — gimbal pitch. param1=pitch, param2=roll, param3=yaw.
+        if wp.gimbalPitch is not None and not is_takeoff and not is_land:
+            items.append(_do_item(seq, MAV_CMD_DO_MOUNT_CONTROL, wp.gimbalPitch, 0, 0, 0))
+            seq += 1
+
+        # Primary NAV item.
+        if is_takeoff:
+            items.append(MissionItem(
+                seq=seq, command=MAV_CMD_NAV_TAKEOFF, frame=nav_frame,
+                x=lat, y=lon, z=alt,
+                param4=wp.yaw or 0,
+                current=1 if i == 0 else 0, autocontinue=1,
+            ))
+        elif is_land:
+            items.append(MissionItem(
+                seq=seq, command=MAV_CMD_NAV_LAND, frame=3,
+                x=lat, y=lon, z=0,
+                param4=wp.yaw or 0,
+                current=0, autocontinue=1,
+            ))
+        elif wp.holdTime and wp.holdTime > 0:
+            items.append(MissionItem(
+                seq=seq, command=MAV_CMD_NAV_LOITER_TIME, frame=nav_frame,
+                x=lat, y=lon, z=alt,
+                param1=wp.holdTime,
+                param4=wp.yaw if wp.yaw is not None else 0,
+                current=0, autocontinue=1,
+            ))
+        else:
+            items.append(MissionItem(
+                seq=seq, command=MAV_CMD_NAV_WAYPOINT, frame=nav_frame,
+                x=lat, y=lon, z=alt,
+                param1=0,
+                param2=DEFAULT_ACCEPT_RADIUS_M,
+                param4=wp.yaw if wp.yaw is not None else 0,
+                current=1 if i == 0 else 0, autocontinue=1,
+            ))
+        seq += 1
+
+        # Camera actions — executed upon reaching the waypoint.
+        if wp.action == "photo":
+            items.append(_do_item(seq, MAV_CMD_IMAGE_START_CAPTURE, 0, 1, 0, 0))
+            seq += 1
+        elif wp.action == "video_start":
+            items.append(_do_item(seq, MAV_CMD_VIDEO_START_CAPTURE, 0, 0, 0, 0))
+            seq += 1
+        elif wp.action == "video_stop":
+            items.append(_do_item(seq, MAV_CMD_VIDEO_STOP_CAPTURE, 0, 0, 0, 0))
+            seq += 1
+
+    return items
+
+
+# ── Mission upload state machine ───────────────────────────────────────
+
+class MissionUploader:
+    """Drives the MAVLink mission upload protocol for one system at a time.
+
+        GCS → MISSION_COUNT →
+        Drone → MISSION_REQUEST_INT(seq) →
+        GCS → MISSION_ITEM_INT(seq) → … →
+        Drone → MISSION_ACK
+    """
+
+    def __init__(self) -> None:
+        self._pending: dict[int, _Upload] = {}
+
+    def is_uploading(self, system_id: int) -> bool:
+        return system_id in self._pending
+
+    async def upload(
+        self,
+        mav,
+        send: SendFn,
+        system_id: int,
+        items: list[MissionItem],
+        *,
+        timeout: float = 15.0,
+    ) -> None:
+        if not items:
+            return
+        future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._pending[system_id] = _Upload(items=items, future=future)
+
+        send(build_mission_count(mav, system_id, len(items)))
+        log.info("Mission upload started: %d items → system %d", len(items), system_id)
+
+        try:
+            await asyncio.wait_for(future, timeout=timeout)
+        finally:
+            self._pending.pop(system_id, None)
+
+    def handle_request(
+        self,
+        mav,
+        send: SendFn,
+        system_id: int,
+        seq: int,
+        *,
+        use_int: bool = True,
+    ) -> None:
+        upload = self._pending.get(system_id)
+        if not upload:
+            return
+        if seq >= len(upload.items):
+            log.warning("Requested seq %d out of range (%d items)", seq, len(upload.items))
+            return
+        item = upload.items[seq]
+        payload = (build_mission_item_int(mav, system_id, item)
+                   if use_int else
+                   build_mission_item(mav, system_id, item))
+        send(payload)
+        if seq == 0 or seq == len(upload.items) - 1 or seq % 20 == 0:
+            fmt = "INT" if use_int else "FLOAT"
+            log.info("Sent mission item %d/%d (cmd=%d, %s)",
+                     seq, len(upload.items), item.command, fmt)
+
+    def handle_ack(self, system_id: int, ack_type: int) -> None:
+        upload = self._pending.get(system_id)
+        if not upload or upload.future.done():
+            return
+        if ack_type == 0:
+            log.info("Mission upload accepted by system %d", system_id)
+            upload.future.set_result(None)
+        else:
+            log.warning("Mission upload rejected by system %d: type=%d", system_id, ack_type)
+            upload.future.set_exception(RuntimeError(f"Mission rejected ({ack_type})"))
+
+
+@dataclass
+class _Upload:
+    items: list[MissionItem]
+    future: asyncio.Future[None]

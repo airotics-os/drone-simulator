@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   # ── ArduPilot SITL Simulator ───────────────────────────────────
   sitl:
@@ -24,7 +22,7 @@ services:
     networks:
       - mavnet
 
-  # ── Node.js MAVLink Backend ────────────────────────────────────
+  # ── Python MAVLink Backend ─────────────────────────────────────
   backend:
     build:
       context: ./backend
@@ -37,7 +35,6 @@ services:
       - WS_PORT=3001
       - SITL_CMD_HOST=sitl
       - SITL_CMD_PORT=14560
-      - NODE_ENV=production
     depends_on:
       - sitl
     networks:
