@@ -54,6 +54,13 @@ function LayoutInner({
       <head>
         <title>{t("app.title")}</title>
         <meta name="description" content={t("app.description")} />
+        {/* Cesium is served as an external from /public/Cesium and
+            exposed as window.Cesium. The `cesium` npm package is aliased
+            to this global by webpack externals in next.config.ts —
+            required to avoid the bundler inlining its embedded WASM as
+            an invalid-octal-escape template literal. */}
+        <link rel="stylesheet" href="/Cesium/Widgets/widgets.css" />
+        <script src="/Cesium/Cesium.js" async={false} defer={false} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}

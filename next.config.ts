@@ -8,11 +8,25 @@ const nextConfig: NextConfig = {
   // lot of on-disk noise that Railway copies between build/runtime layers,
   // and avoids odd start failures with the default `next start`.
   output: "standalone",
-  // Route Cesium through Next.js's SWC transpile pipeline. Without this,
-  // the default bundler inlines Cesium's embedded WASM as a template
-  // literal containing invalid octal escapes like `\00`, which causes a
-  // parse-time SyntaxError in prod.
-  transpilePackages: ["cesium"],
+  // Cesium ships a prebuilt bundle with embedded WASM. When that gets
+  // included in the server chunks, Next.js's bundler emits invalid
+  // octal escapes (\00...) and SSR data collection crashes with a
+  // SyntaxError. Route it out of the server graph — Cesium is strictly
+  // client-only anyway (needs document/canvas).
+  serverExternalPackages: ["cesium"],
+  // Client-side: skip bundling Cesium entirely. It's loaded in the
+  // browser as a <script> tag from /public/Cesium/Cesium.js (done in
+  // src/app/layout.tsx) and exposed as window.Cesium. Otherwise the
+  // bundler produces the same invalid-octal-escape chunk as above.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  webpack: (config: any) => {
+    if (Array.isArray(config.externals)) {
+      config.externals.push({ cesium: "Cesium" });
+    } else {
+      config.externals = { ...(config.externals || {}), cesium: "Cesium" };
+    }
+    return config;
+  },
   // Emit source maps in prod so runtime errors in the deployed bundle
   // can be traced back to the original TS source.
   productionBrowserSourceMaps: true,
