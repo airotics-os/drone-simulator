@@ -22,6 +22,7 @@ from websockets.asyncio.server import ServerConnection, serve
 
 import commands
 import flight_logger as flog
+from broadcast_filter import BroadcastFilter
 from models import MissionOffset, Waypoint
 
 if TYPE_CHECKING:
@@ -47,6 +48,7 @@ class WsServer:
         self.port = port
         self._clients: set[ServerConnection] = set()
         self._broadcast_task: asyncio.Task | None = None
+        self._filter = BroadcastFilter()
 
     async def start(self) -> None:
         self._broadcast_task = asyncio.create_task(self._broadcast_loop())
@@ -92,6 +94,10 @@ class WsServer:
         """Fire-and-forget scheduling of a broadcast."""
         asyncio.create_task(self.broadcast({"type": event_type, **fields}))
 
+    def on_disarm(self, system_id: int) -> None:
+        """Drop smoothing state so the next arm cycle starts fresh."""
+        self._filter.drop(system_id)
+
     def broadcast_command_ack(self, system_id: int, command: int, result: int) -> None:
         name = _ACK_NAMES.get(result, f"UNKNOWN({result})")
         log.info("ACK CMD %d → %s (sys %d)", command, name, system_id)
@@ -122,8 +128,9 @@ class WsServer:
                         0.0, state.batteryPercent - throttle * _DRAIN_CONSTANT * _BROADCAST_DT
                     )
 
+            now_ms = time.time() * 1000
             drones = {
-                sys_id: state.to_wire()
+                sys_id: self._filter.condition(state, now_ms)
                 for sys_id, state in self.bridge.drones.items()
                 if state.has_position and state.latitude and state.longitude
             }
@@ -132,7 +139,7 @@ class WsServer:
 
             await self.broadcast({
                 "type": "telemetry",
-                "timestamp": int(time.time() * 1000),
+                "timestamp": int(now_ms),
                 "drones": drones,
             })
 
@@ -191,6 +198,7 @@ class WsServer:
         sitl_lon = prev.longitude if prev else 0.0
 
         b.reset_drone(sys_id)
+        self._filter.drop(sys_id)
 
         # 1. Upload mission if provided
         if waypoints:

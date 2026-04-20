@@ -160,6 +160,7 @@ class Bridge:
         if disarmed:
             self.offsets.pop(sys_id, None)
             if self.server is not None:
+                self.server.on_disarm(sys_id)
                 self.server.broadcast_event(
                     "set_telemetry_source", systemId=sys_id, source="simulation",
                 )
