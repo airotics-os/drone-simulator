@@ -505,7 +505,9 @@ function FlightLogDetail({
                 {formatDate(log.startTime)}
                 {log.droneName && ` · ${log.droneName}`}
                 {" · "}
-                {log.source === "simulation" ? "Simulation" : `System ID ${log.systemId}`}
+                {log.source === "simulation"
+                  ? "Simulation"
+                  : `System ID ${log.systemId}`}
               </p>
             </div>
           </div>
@@ -576,9 +578,7 @@ function FlightLogDetail({
             />
             <StatCard
               label="Battery Used"
-              value={
-                s.batteryUsed != null ? `${s.batteryUsed}%` : "N/A"
-              }
+              value={s.batteryUsed != null ? `${s.batteryUsed}%` : "N/A"}
               sub={
                 s.startBattery >= 0
                   ? `${s.startBattery}% → ${s.endBattery ?? "?"}%`
@@ -761,9 +761,7 @@ function FlightLogDetail({
                     <td className="py-1.5 px-2 text-right">{t.altitudeAGL}m</td>
                     <td className="py-1.5 px-2 text-right">{t.altitudeMSL}m</td>
                     <td className="py-1.5 px-2 text-right">{t.heading}°</td>
-                    <td className="py-1.5 px-2 text-right">
-                      {t.groundSpeed}
-                    </td>
+                    <td className="py-1.5 px-2 text-right">{t.groundSpeed}</td>
                     <td className="py-1.5 px-2 text-right">
                       {t.verticalSpeed}
                     </td>
@@ -870,9 +868,7 @@ function CollapsibleSection({
         )}
       </button>
       {expanded && (
-        <div className="px-5 pb-5 border-t border-white/5 pt-4">
-          {children}
-        </div>
+        <div className="px-5 pb-5 border-t border-white/5 pt-4">{children}</div>
       )}
     </div>
   );

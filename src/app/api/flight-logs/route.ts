@@ -2,12 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 
-const LOGS_DIR = path.join(
-  process.cwd(),
-  "mavlink",
-  "backend",
-  "flight-logs",
-);
+const LOGS_DIR = path.join(process.cwd(), "mavlink", "backend", "flight-logs");
 
 /**
  * GET /api/flight-logs
@@ -71,10 +66,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ logs });
   } catch {
-    return NextResponse.json(
-      { error: "Failed to list logs" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to list logs" }, { status: 500 });
   }
 }
 
@@ -89,7 +81,10 @@ export async function GET(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id");
   if (!id) {
-    return NextResponse.json({ error: "Missing id parameter" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Missing id parameter" },
+      { status: 400 },
+    );
   }
 
   const safe = id.replace(/[^a-zA-Z0-9_-]/g, "");
@@ -148,9 +143,6 @@ export async function POST(req: NextRequest) {
     fs.writeFileSync(filepath, JSON.stringify(body, null, 2), "utf-8");
     return NextResponse.json({ ok: true, flightId: safe });
   } catch {
-    return NextResponse.json(
-      { error: "Failed to write log" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to write log" }, { status: 500 });
   }
 }

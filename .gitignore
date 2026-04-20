@@ -3,7 +3,7 @@
 # dependencies
 /node_modules
 **/node_modules
-**/flight-logs
+/mavlink/backend/flight-logs/
 /.pnp
 .pnp.*
 .yarn/*
