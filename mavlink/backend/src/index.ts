@@ -4,18 +4,12 @@
  * Connects to ArduPilot SITL over UDP, parses MAVLink messages,
  * broadcasts structured telemetry JSON to all connected WebSocket
  * clients, and relays flight commands from the frontend to the drone.
- *
- * ┌──────────┐  MAVLink/UDP  ┌────────────┐  JSON/WS  ┌──────────┐
- * │  SITL    │ ◄───────────► │  This Svc  │ ◄───────► │ Frontend │
- * │ (Drone)  │  telemetry +  │  :3001     │           │ (Next.js)│
- * └──────────┘  mission proto └────────────┘           └──────────┘
  */
 
-const dgram = require("dgram");
-const { WebSocketServer } = require("ws");
-const { parseMavlink } = require("./mavlinkParser");
-const {
-  MSG_ID,
+import * as dgram from "dgram";
+import { WebSocketServer, WebSocket } from "ws";
+import { parseMavlink } from "./mavlinkParser";
+import {
   MissionUploader,
   convertWaypoints,
   sendSetModeCmd,
@@ -23,47 +17,51 @@ const {
   sendMissionStart,
   buildHeartbeat,
   delay,
-} = require("./mavlinkCommands");
-const flightLog = require("./flightLogger");
+} from "./mavlinkCommands";
+import * as flightLog from "./flightLogger";
+import type {
+  DroneTelemetry,
+  FrontendCommand,
+  ParsedMavMessage,
+  Waypoint,
+} from "./types";
 
 // ── Config ──────────────────────────────────────────────────────
 const MAVLINK_PORT = parseInt(process.env.MAVLINK_PORT || "14550", 10);
 const WS_PORT = parseInt(process.env.WS_PORT || "3001", 10);
-const SITL_CMD_HOST = process.env.SITL_CMD_HOST || "sitl"; // SITL container hostname
+const SITL_CMD_HOST = process.env.SITL_CMD_HOST || "sitl";
 const SITL_CMD_PORT = parseInt(process.env.SITL_CMD_PORT || "14560", 10);
 
 // ── State ───────────────────────────────────────────────────────
 
-// Accumulated telemetry per drone, keyed by system ID
-const droneStates = new Map();
+const droneStates = new Map<number, DroneTelemetry>();
 
-// Per-mission coordinate translation offsets, keyed by system ID.
-// Allows SITL (anchored at a fixed physical home) to fly any user-defined
-// route in place: waypoints are translated to SITL's physical space before
-// upload, and telemetry is translated back to the route's space before
-// broadcast. Shape and distances are preserved; only absolute position shifts.
-//   { dLat, dLon } such that:
-//     sitlCoord = userCoord - offset
-//     userCoord = sitlCoord + offset
-const missionOffsets = new Map();
+interface MissionOffset {
+  dLat: number;
+  dLon: number;
+}
+const missionOffsets = new Map<number, MissionOffset>();
 
-// SITL address for telemetry replies (captured from incoming)
-let sitlAddress = null;
-let sitlPort = null;
+interface BroadcastFilter {
+  ts: number;
+  latitude: number;
+  longitude: number;
+  heading: number;
+  groundSpeed: number;
+}
+const broadcastFilters = new Map<number, BroadcastFilter>();
 
-// Mission upload state machine
+let sitlAddress: string | null = null;
+let sitlPort: number | null = null;
+
 const missionUploader = new MissionUploader();
 
 // ── UDP Sockets ─────────────────────────────────────────────────
 
-// Telemetry receiver (from MAVProxy --out)
 const udpSocket = dgram.createSocket("udp4");
-
-// Command sender (to SITL's dedicated command input port)
 const cmdSocket = dgram.createSocket("udp4");
 
-// Also parse any responses that come back on the command socket
-cmdSocket.on("message", (buf) => {
+cmdSocket.on("message", (buf: Buffer) => {
   const messages = parseMavlink(buf);
   for (const msg of messages) {
     if (msg.name === "MISSION_REQUEST_INT" || msg.name === "MISSION_REQUEST") {
@@ -72,23 +70,30 @@ cmdSocket.on("message", (buf) => {
         SITL_CMD_HOST,
         SITL_CMD_PORT,
         msg.systemId,
-        msg.fields.seq,
+        msg.fields.seq as number,
         true,
       );
     } else if (msg.name === "MISSION_ACK") {
-      missionUploader.handleAck(msg.systemId, msg.fields.type);
+      missionUploader.handleAck(msg.systemId, msg.fields.type as number);
     } else if (msg.name === "COMMAND_ACK") {
-      broadcastCommandAck(msg.systemId, msg.fields.command, msg.fields.result);
+      broadcastCommandAck(
+        msg.systemId,
+        msg.fields.command as number,
+        msg.fields.result as number,
+      );
     } else if (msg.name === "STATUSTEXT") {
       console.log(`[SITL] ${msg.fields.text}`);
-      broadcastStatusText(msg.systemId, msg.fields.severity, msg.fields.text);
+      broadcastStatusText(
+        msg.systemId,
+        msg.fields.severity as number,
+        msg.fields.text as string,
+      );
     }
   }
 });
-cmdSocket.bind(0); // ephemeral port
+cmdSocket.bind(0);
 
-udpSocket.on("message", (buf, rinfo) => {
-  // Capture SITL address from first packet so we can send commands back
+udpSocket.on("message", (buf: Buffer, rinfo: dgram.RemoteInfo) => {
   if (!sitlAddress) {
     sitlAddress = rinfo.address;
     sitlPort = rinfo.port;
@@ -100,7 +105,6 @@ udpSocket.on("message", (buf, rinfo) => {
   for (const msg of messages) {
     const sysId = msg.systemId;
 
-    // Debug: log mission-related messages
     if (missionUploader.isUploading(sysId) && msg.name) {
       if (
         ![
@@ -121,9 +125,7 @@ udpSocket.on("message", (buf, rinfo) => {
       }
     }
 
-    // Route mission protocol messages to the uploader
-    // Note: mission responses are handled on cmdSocket only (see cmdSocket.on("message"))
-    // to avoid duplicate responses from both sockets
+    // Mission responses are handled on cmdSocket only to avoid duplicates.
     if (msg.name === "MISSION_REQUEST_INT" || msg.name === "MISSION_REQUEST") {
       console.log(
         `[UDP-TEL] Ignoring ${msg.name} on telemetry socket (handled on cmdSocket)`,
@@ -131,30 +133,36 @@ udpSocket.on("message", (buf, rinfo) => {
       continue;
     }
     if (msg.name === "MISSION_ACK") {
-      missionUploader.handleAck(sysId, msg.fields.type);
+      missionUploader.handleAck(sysId, msg.fields.type as number);
       continue;
     }
     if (msg.name === "COMMAND_ACK") {
-      broadcastCommandAck(sysId, msg.fields.command, msg.fields.result);
+      broadcastCommandAck(
+        sysId,
+        msg.fields.command as number,
+        msg.fields.result as number,
+      );
       continue;
     }
     if (msg.name === "STATUSTEXT") {
       console.log(`[SITL] ${msg.fields.text}`);
-      broadcastStatusText(sysId, msg.fields.severity, msg.fields.text);
+      broadcastStatusText(
+        sysId,
+        msg.fields.severity as number,
+        msg.fields.text as string,
+      );
       continue;
     }
 
-    // Telemetry messages
     if (!droneStates.has(sysId)) {
       droneStates.set(sysId, createEmptyTelemetry(sysId));
       console.log(`[MAV] New drone detected: system ID ${sysId}`);
     }
 
-    const state = droneStates.get(sysId);
+    const state = droneStates.get(sysId)!;
     applyMessage(state, msg);
     state._lastUpdate = Date.now();
 
-    // Feed telemetry to flight logger (detects arm/disarm + samples)
     flightLog.onTelemetryUpdate(sysId, state);
   }
 });
@@ -164,19 +172,13 @@ udpSocket.bind(MAVLINK_PORT, "0.0.0.0", () => {
 });
 
 // ── GCS Heartbeat (1 Hz) ───────────────────────────────────────
-// Send a GCS heartbeat to the drone at 1 Hz (sysid 255, compid 0)
-// to prevent GCS failsafe triggers on the autopilot.
 setInterval(() => {
-  if (!sitlAddress) return;
+  if (!sitlAddress || sitlPort === null) return;
   const hb = buildHeartbeat();
   udpSocket.send(hb, sitlPort, sitlAddress);
 }, 1000);
 
 // ── Heartbeat Watchdog (1 Hz) ──────────────────────────────────
-// If no HEARTBEAT is received from a drone for 5 seconds, assume the
-// MAVLink connection is lost. Reset _hasPosition so the telemetry
-// broadcast stops sending stale coordinates, forcing the UI to wait
-// for a fresh GPS fix before showing the drone again.
 const HEARTBEAT_TIMEOUT_MS = 5000;
 setInterval(() => {
   const now = Date.now();
@@ -198,14 +200,17 @@ setInterval(() => {
 
 const wss = new WebSocketServer({ port: WS_PORT });
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws: WebSocket) => {
   console.log("[WS] Client connected");
 
   ws.on("close", () => console.log("[WS] Client disconnected"));
 
-  ws.on("message", (data) => {
+  ws.on("message", (data: Buffer | ArrayBuffer | Buffer[]) => {
     try {
-      const cmd = JSON.parse(data.toString());
+      const text = Array.isArray(data)
+        ? Buffer.concat(data).toString()
+        : data.toString();
+      const cmd = JSON.parse(text) as FrontendCommand;
       handleCommand(cmd);
     } catch {
       // Ignore malformed messages
@@ -215,32 +220,175 @@ wss.on("connection", (ws) => {
 
 console.log(`[WS] WebSocket server running on port ${WS_PORT}`);
 
-// Broadcast telemetry at 4 Hz (smooth enough, less frontend load)
-// Only include drones that have received at least one GLOBAL_POSITION_INT
-// to prevent broadcasting uninitialized 0,0 coordinates after ARM_AND_START reset.
-//
-// Physics-based battery drain: apply a throttle-dependent load factor so
-// full-throttle maneuvers (takeoff) drain faster than idle hover.
-// DRAIN_CONSTANT tunes how aggressively throttle burns battery (%/s at 100% throttle).
-const DRAIN_CONSTANT = 0.008; // ~0.8% per second at full throttle → ~2% drop in a 2.5s takeoff climb
-const BROADCAST_DT = 0.25; // seconds between broadcasts (4 Hz)
+// Broadcast telemetry at 4 Hz — physics-based battery drain applies a
+// throttle-dependent load factor so full-throttle maneuvers drain faster.
+const DRAIN_CONSTANT = 0.008;
+const BROADCAST_DT = 0.25;
+const POS_FILTER_ALPHA = 0.45;
+const HEADING_FILTER_ALPHA = 0.4;
+const SPEED_FILTER_ALPHA = 0.35;
+const POS_DEADBAND_M = 0.8;
+const LOW_SPEED_GLITCH_MPS = 0.3;
+const MOVING_SPEED_MPS = 1.5;
+const PREV_SPEED_HOLD_MPS = 2.5;
+const MAX_ACCEL_MPS2 = 6;
+const MAX_DECEL_MPS2 = 8;
+const MAX_POS_JUMP_M = 50;
+
+function haversineMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function shortestHeadingDelta(from: number, to: number): number {
+  return ((((to - from) % 360) + 540) % 360) - 180;
+}
+
+function conditionTelemetryForBroadcast(
+  sysId: number,
+  state: DroneTelemetry,
+  nowMs: number,
+): DroneTelemetry {
+  if (
+    !state ||
+    !state._hasPosition ||
+    state.latitude === 0 ||
+    state.longitude === 0
+  ) {
+    return state;
+  }
+
+  const raw = state;
+  const prev = broadcastFilters.get(sysId);
+  if (!prev) {
+    broadcastFilters.set(sysId, {
+      ts: nowMs,
+      latitude: raw.latitude,
+      longitude: raw.longitude,
+      heading: raw.heading || 0,
+      groundSpeed: Math.max(0, raw.groundSpeed || 0),
+    });
+    return { ...raw };
+  }
+
+  const dtSec = Math.max(0.05, (nowMs - prev.ts) / 1000);
+  const rawStepM = haversineMeters(
+    prev.latitude,
+    prev.longitude,
+    raw.latitude,
+    raw.longitude,
+  );
+
+  let latitude = raw.latitude;
+  let longitude = raw.longitude;
+  if (rawStepM < POS_DEADBAND_M) {
+    latitude = prev.latitude;
+    longitude = prev.longitude;
+  } else if (rawStepM > MAX_POS_JUMP_M) {
+    latitude = prev.latitude;
+    longitude = prev.longitude;
+  } else {
+    latitude =
+      prev.latitude + (raw.latitude - prev.latitude) * POS_FILTER_ALPHA;
+    longitude =
+      prev.longitude + (raw.longitude - prev.longitude) * POS_FILTER_ALPHA;
+  }
+
+  let heading = Number.isFinite(raw.heading) ? raw.heading : prev.heading;
+  const hd = shortestHeadingDelta(prev.heading, heading);
+  if (Math.abs(hd) < 1.0) {
+    heading = prev.heading;
+  } else {
+    heading = (prev.heading + hd * HEADING_FILTER_ALPHA + 360) % 360;
+  }
+
+  const observedStepM = haversineMeters(
+    prev.latitude,
+    prev.longitude,
+    latitude,
+    longitude,
+  );
+  const observedSpeed = observedStepM / dtSec;
+  const rawGroundSpeed = Math.max(0, Number(raw.groundSpeed) || 0);
+  let speedCandidate = rawGroundSpeed;
+
+  if (
+    rawGroundSpeed < LOW_SPEED_GLITCH_MPS &&
+    observedSpeed > MOVING_SPEED_MPS &&
+    prev.groundSpeed > PREV_SPEED_HOLD_MPS
+  ) {
+    speedCandidate = observedSpeed;
+  } else if (rawGroundSpeed > 0.1 && observedSpeed > 0.1) {
+    speedCandidate = rawGroundSpeed * 0.65 + observedSpeed * 0.35;
+  }
+
+  if (
+    speedCandidate < LOW_SPEED_GLITCH_MPS &&
+    prev.groundSpeed > PREV_SPEED_HOLD_MPS
+  ) {
+    speedCandidate = prev.groundSpeed;
+  }
+
+  const maxRise = MAX_ACCEL_MPS2 * dtSec;
+  const maxDrop = MAX_DECEL_MPS2 * dtSec;
+  speedCandidate = Math.min(
+    prev.groundSpeed + maxRise,
+    Math.max(prev.groundSpeed - maxDrop, speedCandidate),
+  );
+
+  const groundSpeed = Math.max(
+    0,
+    prev.groundSpeed + (speedCandidate - prev.groundSpeed) * SPEED_FILTER_ALPHA,
+  );
+  const airSpeed = Math.max(groundSpeed, Number(raw.airSpeed) || 0);
+
+  broadcastFilters.set(sysId, {
+    ts: nowMs,
+    latitude,
+    longitude,
+    heading,
+    groundSpeed,
+  });
+
+  return {
+    ...raw,
+    latitude,
+    longitude,
+    heading,
+    groundSpeed,
+    airSpeed,
+  };
+}
 
 setInterval(() => {
   if (wss.clients.size === 0) return;
+  const nowMs = Date.now();
 
-  // Apply throttle-based load factor to battery for each armed drone
   for (const [, state] of droneStates) {
     if (state.isArmed && state.batteryPercent > 0) {
-      const throttleFraction = (state.throttle || 0) / 100; // 0–1
+      const throttleFraction = (state.throttle || 0) / 100;
       const drain = throttleFraction * DRAIN_CONSTANT * BROADCAST_DT;
       state.batteryPercent = Math.max(0, state.batteryPercent - drain);
     }
   }
 
-  const readyDrones = {};
+  const readyDrones: Record<number, DroneTelemetry> = {};
   for (const [sysId, state] of droneStates) {
     if (state._hasPosition && state.latitude !== 0 && state.longitude !== 0) {
-      readyDrones[sysId] = state;
+      readyDrones[sysId] = conditionTelemetryForBroadcast(sysId, state, nowMs);
     }
   }
   if (Object.keys(readyDrones).length === 0) return;
@@ -258,7 +406,7 @@ setInterval(() => {
 
 // ── Command Handler ─────────────────────────────────────────────
 
-async function handleCommand(cmd) {
+async function handleCommand(cmd: FrontendCommand): Promise<void> {
   const sysId = cmd.systemId || 1;
   const host = SITL_CMD_HOST;
   const port = SITL_CMD_PORT;
@@ -268,40 +416,33 @@ async function handleCommand(cmd) {
   try {
     switch (cmd.type) {
       case "ARM_AND_START": {
-        // 0. Set telemetry source on the logger FIRST — before any arm
-        //    attempt, so that when the HEARTBEAT armed bit flips and
-        //    flightLogger.startFlight() fires, it already knows this
-        //    flight is MAVLink-driven (→ "mav-" prefix + source field).
+        // Set telemetry source FIRST so startFlight() sees it when the
+        // HEARTBEAT armed bit flips.
         flightLog.setTelemetrySource(sysId, "mavlink");
 
         flightLog.onCommand(sysId, "ARM_AND_START", {
           waypointCount: cmd.waypoints?.length || 0,
         });
 
-        // Notify frontend to switch this drone's telemetry source to MAVLink.
-        // The frontend simulation loop will stop overwriting position/speed
-        // for this drone, letting MAVLink telemetry drive the map marker.
         broadcastEvent("set_telemetry_source", {
           systemId: sysId,
           source: "mavlink",
         });
 
-        // Capture SITL's physical position BEFORE resetting state, so we can
-        // compute a translation offset that maps the user's route onto SITL's
-        // coordinate space. This lets SITL fly any user-defined route in place.
+        // Capture SITL's physical position BEFORE resetting state so we
+        // can compute a translation offset that maps the user's route
+        // onto SITL's coordinate space.
         const prevState = droneStates.get(sysId);
         const sitlLat = prevState?.latitude ?? 0;
         const sitlLon = prevState?.longitude ?? 0;
+        broadcastFilters.delete(sysId);
 
-        // Reset telemetry state for fresh flight
         droneStates.set(sysId, createEmptyTelemetry(sysId));
 
         // 1. Upload mission waypoints
         if (cmd.waypoints && cmd.waypoints.length > 0) {
-          // Compute translation offset from the first user waypoint to SITL's
-          // current home. SITL must have reported at least one position fix.
           const firstWp = cmd.waypoints[0];
-          let routeWaypoints = cmd.waypoints;
+          let routeWaypoints: Waypoint[] = cmd.waypoints;
           if (
             Number.isFinite(sitlLat) &&
             Number.isFinite(sitlLon) &&
@@ -315,7 +456,6 @@ async function handleCommand(cmd) {
                 `(user first wp ${firstWp.latitude.toFixed(5)},${firstWp.longitude.toFixed(5)} → ` +
                 `SITL ${sitlLat.toFixed(5)},${sitlLon.toFixed(5)})`,
             );
-            // Translate all waypoints into SITL's physical space.
             routeWaypoints = cmd.waypoints.map((wp) => ({
               ...wp,
               latitude: wp.latitude - dLat,
@@ -334,17 +474,21 @@ async function handleCommand(cmd) {
           await delay(500);
         }
 
-        // 2. Wait for GPS 3D fix before attempting anything
+        // 2. Wait for GPS 3D fix
         const GPS_TIMEOUT_MS = 30000;
         const GPS_POLL_MS = 500;
         const gpsStart = Date.now();
         broadcastEvent("arm_status", { systemId: sysId, stage: "waiting_gps" });
-        console.log(`[CMD] Waiting for GPS 3D fix (timeout ${GPS_TIMEOUT_MS / 1000}s)...`);
+        console.log(
+          `[CMD] Waiting for GPS 3D fix (timeout ${GPS_TIMEOUT_MS / 1000}s)...`,
+        );
 
         while (Date.now() - gpsStart < GPS_TIMEOUT_MS) {
           const gs = droneStates.get(sysId);
           if (gs && gs.gpsFixType >= 3) {
-            console.log(`[CMD] GPS 3D fix acquired (fix_type=${gs.gpsFixType}, sats=${gs.gpsSatellites})`);
+            console.log(
+              `[CMD] GPS 3D fix acquired (fix_type=${gs.gpsFixType}, sats=${gs.gpsSatellites})`,
+            );
             break;
           }
           await delay(GPS_POLL_MS);
@@ -354,13 +498,21 @@ async function handleCommand(cmd) {
           if (!gs || gs.gpsFixType < 3) {
             const msg = `GPS 3D fix not acquired within ${GPS_TIMEOUT_MS / 1000}s (fix_type=${gs?.gpsFixType ?? 0})`;
             console.error(`[CMD] ${msg}`);
-            broadcastEvent("arm_status", { systemId: sysId, stage: "gps_timeout", message: msg });
+            broadcastEvent("arm_status", {
+              systemId: sysId,
+              stage: "gps_timeout",
+              message: msg,
+            });
             throw new Error(msg);
           }
         }
 
-        // 3. Set GUIDED mode and wait for confirmation
-        broadcastEvent("arm_status", { systemId: sysId, stage: "setting_mode", mode: "GUIDED" });
+        // 3. Set GUIDED mode
+        broadcastEvent("arm_status", {
+          systemId: sysId,
+          stage: "setting_mode",
+          mode: "GUIDED",
+        });
         sendSetModeCmd(cmdSocket, host, port, sysId, "GUIDED");
 
         const MODE_TIMEOUT_MS = 5000;
@@ -384,8 +536,14 @@ async function handleCommand(cmd) {
           await delay(3000);
           const state = droneStates.get(sysId);
           if (state && state.isArmed) {
-            console.log(`[CMD] Armed on attempt ${attempt}${useForce ? " (force)" : ""}`);
-            broadcastEvent("arm_status", { systemId: sysId, stage: "armed", attempt });
+            console.log(
+              `[CMD] Armed on attempt ${attempt}${useForce ? " (force)" : ""}`,
+            );
+            broadcastEvent("arm_status", {
+              systemId: sysId,
+              stage: "armed",
+              attempt,
+            });
             break;
           }
           console.log(
@@ -398,7 +556,11 @@ async function handleCommand(cmd) {
           if (!state || !state.isArmed) {
             const msg = "Failed to arm after 5 attempts";
             console.error(`[CMD] ${msg}`);
-            broadcastEvent("arm_status", { systemId: sysId, stage: "arm_failed", message: msg });
+            broadcastEvent("arm_status", {
+              systemId: sysId,
+              stage: "arm_failed",
+              message: msg,
+            });
             throw new Error(msg);
           }
         }
@@ -450,19 +612,24 @@ async function handleCommand(cmd) {
         console.warn(`[CMD] Unknown command type: ${cmd.type}`);
     }
   } catch (err) {
-    console.error(`[CMD] Error executing ${cmd.type}:`, err.message);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[CMD] Error executing ${cmd.type}:`, message);
     broadcastEvent("command_error", {
       command: cmd.type,
       systemId: sysId,
-      error: err.message,
+      error: message,
     });
   }
 }
 
 // ── Broadcast Helpers ───────────────────────────────────────────
 
-function broadcastCommandAck(systemId, command, result) {
-  const resultNames = {
+function broadcastCommandAck(
+  systemId: number,
+  command: number,
+  result: number,
+): void {
+  const resultNames: Record<number, string> = {
     0: "ACCEPTED",
     1: "TEMPORARILY_REJECTED",
     2: "DENIED",
@@ -483,11 +650,15 @@ function broadcastCommandAck(systemId, command, result) {
   });
 }
 
-function broadcastStatusText(systemId, severity, text) {
+function broadcastStatusText(
+  systemId: number,
+  severity: number,
+  text: string,
+): void {
   broadcastEvent("status_text", { systemId, severity, text });
 }
 
-function broadcastEvent(type, data) {
+function broadcastEvent(type: string, data: Record<string, unknown>): void {
   if (wss.clients.size === 0) return;
 
   const payload = JSON.stringify({ type, ...data });
@@ -498,23 +669,21 @@ function broadcastEvent(type, data) {
 
 // ── Telemetry Mapping ───────────────────────────────────────────
 
-function applyMessage(state, msg) {
+function applyMessage(state: DroneTelemetry, msg: ParsedMavMessage): void {
+  const f = msg.fields as Record<string, any>;
   switch (msg.name) {
     case "HEARTBEAT": {
-      state.flightMode = mapFlightMode(msg.fields.custom_mode);
+      state.flightMode = mapFlightMode(f.custom_mode as number);
       const wasArmed = state.isArmed;
-      state.isArmed = (msg.fields.base_mode & 0x80) !== 0;
+      state.isArmed = ((f.base_mode as number) & 0x80) !== 0;
       state._lastHeartbeat = Date.now();
       // Detect disarm transition → finalize log, THEN hand back to simulation.
-      // Order matters: endFlight() must run while the logger still thinks
-      // source="mavlink" so the FLIGHT_SUMMARY event is correctly tagged.
+      // Order matters so FLIGHT_SUMMARY is tagged with the correct source.
       if (wasArmed && !state.isArmed) {
-        // The logger's onTelemetryUpdate() will detect the disarm and call
-        // endFlight() on the next tick. Force it now so the summary is
-        // written before we flip the source.
         flightLog.onTelemetryUpdate(state.systemId, state);
 
         missionOffsets.delete(state.systemId);
+        broadcastFilters.delete(state.systemId);
         broadcastEvent("set_telemetry_source", {
           systemId: state.systemId,
           source: "simulation",
@@ -527,10 +696,8 @@ function applyMessage(state, msg) {
     }
 
     case "GLOBAL_POSITION_INT": {
-      let lat = msg.fields.lat / 1e7;
-      let lon = msg.fields.lon / 1e7;
-      // If a mission offset is active for this drone, translate SITL's
-      // physical coordinates back into the user's original route space.
+      let lat = (f.lat as number) / 1e7;
+      let lon = (f.lon as number) / 1e7;
       const offset = missionOffsets.get(state.systemId);
       if (offset) {
         lat += offset.dLat;
@@ -538,18 +705,23 @@ function applyMessage(state, msg) {
       }
       state.latitude = lat;
       state.longitude = lon;
-      state.altitudeMSL = msg.fields.alt / 1000;
-      state.altitudeAGL = msg.fields.relative_alt / 1000;
-      // hdg is centidegrees (0..35999). UINT16_MAX (65535) signals
-      // "heading unavailable" per the MAVLink spec — keep the prior
-      // value in that case rather than writing 655.35° garbage.
-      if (msg.fields.hdg !== 65535) {
-        state.heading = msg.fields.hdg / 100;
+      state.altitudeMSL = (f.alt as number) / 1000;
+      state.altitudeAGL = (f.relative_alt as number) / 1000;
+      // hdg is centidegrees; 65535 signals "heading unavailable".
+      if ((f.hdg as number) !== 65535) {
+        state.heading = (f.hdg as number) / 100;
       }
-      state.verticalSpeed = msg.fields.vz / 100;
-      // Only mark position as valid once we have a 3D GPS fix.
-      // This prevents broadcasting "jumping" coordinates before
-      // the SITL has a stable GPS lock (fix_type >= 3).
+      state.verticalSpeed = (f.vz as number) / 100;
+      // Prefer kinematic groundspeed from GLOBAL_POSITION_INT velocity
+      // components — VFR_HUD.groundspeed intermittently drops to ~0.
+      const vx = (f.vx as number) / 100;
+      const vy = (f.vy as number) / 100;
+      if (Number.isFinite(vx) && Number.isFinite(vy)) {
+        const gpsGroundSpeed = Math.sqrt(vx * vx + vy * vy);
+        if (Number.isFinite(gpsGroundSpeed)) {
+          state.groundSpeed = gpsGroundSpeed;
+        }
+      }
       if (state.gpsFixType >= 3) {
         state._hasPosition = true;
       }
@@ -557,71 +729,70 @@ function applyMessage(state, msg) {
     }
 
     case "ATTITUDE":
-      state.pitch = toDegrees(msg.fields.pitch);
-      state.roll = toDegrees(msg.fields.roll);
-      state.yaw = toDegrees(msg.fields.yaw);
+      state.pitch = toDegrees(f.pitch as number);
+      state.roll = toDegrees(f.roll as number);
+      state.yaw = toDegrees(f.yaw as number);
       break;
 
     case "VFR_HUD":
-      state.groundSpeed = msg.fields.groundspeed;
-      state.airSpeed = msg.fields.airspeed;
-      state.throttle = msg.fields.throttle;
+      state.airSpeed = f.airspeed as number;
+      state.throttle = f.throttle as number;
+      // Use VFR_HUD as bootstrap fallback before GPS velocity is available.
+      if (
+        (!Number.isFinite(state.groundSpeed) || state.groundSpeed <= 0) &&
+        Number.isFinite(f.groundspeed as number) &&
+        (f.groundspeed as number) > 0
+      ) {
+        state.groundSpeed = f.groundspeed as number;
+      }
       break;
 
     case "SYS_STATUS":
-      // SYS_STATUS (#1) is sent at 1 Hz and often arrives before the first
-      // BATTERY_STATUS. It carries coarser battery data but is reliable.
-      // Only apply if BATTERY_STATUS hasn't provided a value yet (percent == -1)
-      // or if BATTERY_STATUS is stale. SYS_STATUS values:
-      //   voltage_battery: mV → V  (divide by 1000)
-      //   current_battery: cA → A  (divide by 100)
-      //   battery_remaining: 0–100 %  (already a percentage)
-      if (state.batteryPercent < 0 && msg.fields.battery_remaining >= 0) {
-        state.batteryPercent = msg.fields.battery_remaining;
+      // Only apply if BATTERY_STATUS hasn't provided a value yet.
+      if (state.batteryPercent < 0 && (f.battery_remaining as number) >= 0) {
+        state.batteryPercent = f.battery_remaining as number;
       }
-      if (state.batteryVoltage === 0 && msg.fields.voltage_battery > 0) {
-        state.batteryVoltage = msg.fields.voltage_battery / 1000;
+      if (state.batteryVoltage === 0 && (f.voltage_battery as number) > 0) {
+        state.batteryVoltage = (f.voltage_battery as number) / 1000;
       }
-      if (state.batteryCurrent === 0 && msg.fields.current_battery > 0) {
-        state.batteryCurrent = msg.fields.current_battery / 100;
+      if (state.batteryCurrent === 0 && (f.current_battery as number) > 0) {
+        state.batteryCurrent = (f.current_battery as number) / 100;
       }
       break;
 
     case "BATTERY_STATUS":
-      // BATTERY_STATUS (#147) is the authoritative battery source.
-      //   battery_remaining: 0–100 %  (already a percentage, -1 if unknown)
-      //   voltages[0]: mV → V  (divide by 1000)
-      //   current_battery: cA → A  (divide by 100)
-      //   temperature: cdegC → degC  (divide by 100)
-      if (msg.fields.battery_remaining >= 0) {
-        state.batteryPercent = msg.fields.battery_remaining;
+      if ((f.battery_remaining as number) >= 0) {
+        state.batteryPercent = f.battery_remaining as number;
       }
-      state.batteryVoltage = msg.fields.voltages?.[0] / 1000 || state.batteryVoltage;
-      state.batteryCurrent = msg.fields.current_battery / 100;
-      state.batteryTemperature = msg.fields.temperature / 100;
+      {
+        const voltages = f.voltages as number[] | undefined;
+        const v0 = voltages?.[0];
+        state.batteryVoltage =
+          typeof v0 === "number" && v0 > 0 ? v0 / 1000 : state.batteryVoltage;
+      }
+      state.batteryCurrent = (f.current_battery as number) / 100;
+      state.batteryTemperature = (f.temperature as number) / 100;
       break;
 
     case "GPS_RAW_INT":
-      state.gpsSatellites = msg.fields.satellites_visible;
-      state.gpsHDOP = msg.fields.eph / 100;
-      state.gpsFixType = msg.fields.fix_type;
-      state.gpsStatus = mapGpsFixType(msg.fields.fix_type);
+      state.gpsSatellites = f.satellites_visible as number;
+      state.gpsHDOP = (f.eph as number) / 100;
+      state.gpsFixType = f.fix_type as number;
+      state.gpsStatus = mapGpsFixType(f.fix_type as number);
       break;
 
     case "RADIO_STATUS":
-      // RADIO_STATUS (#109) rssi is 0–254 (unitless scale).
-      // Convert to percentage for UI display, and store raw value
-      // for accurate dBm logging. 254 = max signal.
-      state.signalStrength = Math.round((msg.fields.rssi / 254) * 100);
-      state.rssiRaw = msg.fields.rssi; // 0–254 raw for log accuracy
-      state.noiseRaw = msg.fields.noise; // background noise level
+      // rssi is 0–254 (unitless). Convert to % for UI, store raw for logging.
+      state.signalStrength = Math.round(((f.rssi as number) / 254) * 100);
+      state.rssiRaw = f.rssi as number;
+      state.noiseRaw = f.noise as number;
       break;
   }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────
 
-function createEmptyTelemetry(sysId) {
+function createEmptyTelemetry(sysId: number): DroneTelemetry {
   return {
     systemId: sysId,
     latitude: 0,
@@ -642,21 +813,21 @@ function createEmptyTelemetry(sysId) {
     gpsSatellites: 0,
     gpsHDOP: 99,
     gpsStatus: "no_fix",
-    gpsFixType: 0, // raw fix_type from GPS_RAW_INT (need >= 3 for 3D fix)
+    gpsFixType: 0,
     signalStrength: 0,
-    rssiRaw: 0, // raw 0–254 RADIO_STATUS rssi
-    noiseRaw: 0, // raw background noise level
+    rssiRaw: 0,
+    noiseRaw: 0,
     flightMode: "UNKNOWN",
     isArmed: false,
     throttle: 0,
     _lastUpdate: 0,
-    _lastHeartbeat: 0, // timestamp of last HEARTBEAT — used for connection-loss detection
-    _hasPosition: false, // true after first GLOBAL_POSITION_INT with 3D fix
+    _lastHeartbeat: 0,
+    _hasPosition: false,
   };
 }
 
-function mapFlightMode(customMode) {
-  const modes = {
+function mapFlightMode(customMode: number): string {
+  const modes: Record<number, string> = {
     0: "STABILIZE",
     1: "ACRO",
     2: "ALT_HOLD",
@@ -680,8 +851,8 @@ function mapFlightMode(customMode) {
   return modes[customMode] || `MODE_${customMode}`;
 }
 
-function mapGpsFixType(fixType) {
-  const types = {
+function mapGpsFixType(fixType: number): string {
+  const types: Record<number, string> = {
     0: "no_fix",
     1: "no_fix",
     2: "2d_fix",
@@ -693,6 +864,6 @@ function mapGpsFixType(fixType) {
   return types[fixType] || "no_fix";
 }
 
-function toDegrees(radians) {
+function toDegrees(radians: number): number {
   return (radians * 180) / Math.PI;
 }

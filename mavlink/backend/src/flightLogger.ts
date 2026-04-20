@@ -3,44 +3,126 @@
  *
  * Records per-flight log files with MAVLink telemetry, events, and summary
  * statistics. A "flight" begins when a drone arms and ends when it disarms.
- *
- * Log files are written to  mavlink/backend/flight-logs/  as JSON:
- *
- *   flight_2026-04-10_14-30-00_sys1.json
- *
- * Each file contains:
- *   - metadata   (flight ID, system ID, start/end time, duration)
- *   - mission    (uploaded waypoints, if any)
- *   - summary    (max altitude, max speed, distance, battery usage, modes used)
- *   - events[]   (arm, disarm, mode changes, commands, errors)
- *   - telemetry[] (sampled at ~1 Hz: position, attitude, battery, GPS)
  */
 
-const fs = require("fs");
-const path = require("path");
+import * as fs from "fs";
+import * as path from "path";
+import type { DroneTelemetry, TelemetrySource, Waypoint } from "./types";
 
-const LOGS_DIR = path.join(__dirname, "..", "flight-logs");
-const SAMPLE_INTERVAL_MS = 1000; // telemetry sample rate
+export const LOGS_DIR = path.join(__dirname, "..", "flight-logs");
+const SAMPLE_INTERVAL_MS = 1000;
 
-// Ensure logs directory exists
 if (!fs.existsSync(LOGS_DIR)) {
   fs.mkdirSync(LOGS_DIR, { recursive: true });
 }
 
-// ── Active flight sessions, keyed by systemId ──────────────────
+interface FlightEvent {
+  time: string;
+  elapsed: number;
+  type: string;
+  detail: string;
+  data?: unknown;
+}
 
-const activeLogs = new Map();
+interface FlightSample {
+  elapsed: number;
+  latitude: number;
+  longitude: number;
+  altitudeAGL: number;
+  altitudeMSL: number;
+  heading: number;
+  groundSpeed: number;
+  airSpeed: number;
+  verticalSpeed: number;
+  pitch: number;
+  roll: number;
+  yaw: number;
+  batteryPercent: number;
+  batteryVoltage: number;
+  batteryCurrent: number;
+  throttle: number;
+  gpsSatellites: number;
+  gpsStatus: string;
+  gpsHDOP: number;
+  signalStrength: number;
+  rssiRaw: number;
+  noiseRaw: number;
+  flightMode: string;
+}
+
+interface Position {
+  latitude: number;
+  longitude: number;
+  altitude: number;
+}
+
+interface FlightSummary {
+  maxAltitudeAGL: number;
+  maxAltitudeMSL: number;
+  maxGroundSpeed: number;
+  maxVerticalSpeed: number;
+  avgGroundSpeed: number;
+  totalDistance: number;
+  startBattery: number;
+  endBattery: number | null;
+  batteryUsed: number | null;
+  flightModes: string[];
+  startPosition: Position;
+  endPosition: Position | null;
+}
+
+interface MissionLog {
+  totalWaypoints: number;
+  waypoints: Array<{
+    index: number;
+    latitude: number;
+    longitude: number;
+    altitude: number | undefined;
+    speed: number | null;
+    holdTime: number;
+    action: string;
+  }>;
+}
+
+interface FlightLog {
+  flightId: string;
+  source: TelemetrySource;
+  systemId: number;
+  startTime: string;
+  endTime: string | null;
+  duration: number;
+  mission: MissionLog | null;
+  summary: FlightSummary;
+  events: FlightEvent[];
+  telemetry: FlightSample[];
+
+  // Internal tracking (stripped before save)
+  _startMs: number;
+  _lastSampleTime: number;
+  _lastMode: string;
+  _modesUsed: Set<string>;
+  _prevLat: number;
+  _prevLon: number;
+  _totalDistance: number;
+  _speedSum: number;
+  _speedCount: number;
+}
+
+const activeLogs = new Map<number, FlightLog>();
 
 // Per-system telemetry source: "simulation" | "mavlink".
-// Set by index.js BEFORE the arm sequence so that startFlight()
+// Set by index.ts BEFORE the arm sequence so that startFlight()
 // picks up the correct source when the HEARTBEAT armed bit flips.
-const telemetrySources = new Map();
+const telemetrySources = new Map<number, TelemetrySource>();
 
-// ── Haversine distance (meters) ────────────────────────────────
-
-function haversineDistance(lat1, lon1, lat2, lon2) {
+function haversineDistance(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
   const R = 6371000;
-  const toRad = (d) => (d * Math.PI) / 180;
+  const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
   const a =
@@ -49,13 +131,11 @@ function haversineDistance(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// ── Format helpers ─────────────────────────────────────────────
-
-function ts() {
+function ts(): string {
   return new Date().toISOString();
 }
 
-function fileTimestamp() {
+function fileTimestamp(): string {
   return new Date()
     .toISOString()
     .replace(/[:.]/g, "-")
@@ -63,32 +143,27 @@ function fileTimestamp() {
     .slice(0, 19);
 }
 
-function elapsed(startMs) {
+function elapsed(startMs: number): number {
   return +((Date.now() - startMs) / 1000).toFixed(1);
 }
-
-// ── Public API ─────────────────────────────────────────────────
 
 /**
  * Call on every telemetry update. Detects arm/disarm transitions
  * and samples telemetry while armed.
  */
-function onTelemetryUpdate(sysId, state) {
+export function onTelemetryUpdate(sysId: number, state: DroneTelemetry): void {
   const log = activeLogs.get(sysId);
 
-  // ── Detect ARM (flight start) ──
   if (state.isArmed && !log) {
     startFlight(sysId, state);
     return;
   }
 
-  // ── Detect DISARM (flight end) ──
   if (!state.isArmed && log) {
     endFlight(sysId, state);
     return;
   }
 
-  // ── Sample telemetry while armed ──
   if (log && state.isArmed) {
     const now = Date.now();
     if (now - log._lastSampleTime >= SAMPLE_INTERVAL_MS) {
@@ -96,7 +171,6 @@ function onTelemetryUpdate(sysId, state) {
       log._lastSampleTime = now;
     }
 
-    // Track mode changes
     if (state.flightMode !== log._lastMode) {
       log.events.push({
         time: ts(),
@@ -112,10 +186,11 @@ function onTelemetryUpdate(sysId, state) {
   }
 }
 
-/**
- * Log a command sent to the drone.
- */
-function onCommand(sysId, commandType, details) {
+export function onCommand(
+  sysId: number,
+  commandType: string,
+  details?: unknown,
+): void {
   const log = activeLogs.get(sysId);
   if (!log) return;
 
@@ -124,14 +199,15 @@ function onCommand(sysId, commandType, details) {
     elapsed: elapsed(log._startMs),
     type: "COMMAND",
     detail: commandType,
-    ...(details ? { data: details } : {}),
+    ...(details !== undefined ? { data: details } : {}),
   });
 }
 
-/**
- * Log a command acknowledgement from the drone.
- */
-function onCommandAck(sysId, command, resultName) {
+export function onCommandAck(
+  sysId: number,
+  command: number,
+  resultName: string,
+): void {
   const log = activeLogs.get(sysId);
   if (!log) return;
 
@@ -143,10 +219,7 @@ function onCommandAck(sysId, command, resultName) {
   });
 }
 
-/**
- * Store the uploaded mission waypoints for the current flight.
- */
-function onMissionUploaded(sysId, waypoints) {
+export function onMissionUploaded(sysId: number, waypoints: Waypoint[]): void {
   const log = activeLogs.get(sysId);
   if (!log) return;
 
@@ -157,7 +230,7 @@ function onMissionUploaded(sysId, waypoints) {
       latitude: wp.latitude,
       longitude: wp.longitude,
       altitude: wp.altitude,
-      speed: wp.speed || null,
+      speed: wp.speed ?? null,
       holdTime: wp.holdTime || 0,
       action: wp.waypointAction || wp.action || "none",
     })),
@@ -175,32 +248,27 @@ function onMissionUploaded(sysId, waypoints) {
  * Set the telemetry source for a system BEFORE the arm sequence.
  * Must be called before the HEARTBEAT armed bit triggers startFlight().
  */
-function setTelemetrySource(sysId, source) {
+export function setTelemetrySource(
+  sysId: number,
+  source: TelemetrySource,
+): void {
   telemetrySources.set(sysId, source);
   console.log(`[FLIGHT-LOG] Telemetry source for system ${sysId} → ${source}`);
 }
 
-/**
- * Get the current telemetry source for a system.
- */
-function getTelemetrySource(sysId) {
+export function getTelemetrySource(sysId: number): TelemetrySource {
   return telemetrySources.get(sysId) || "simulation";
 }
 
-/**
- * Check if a flight is currently being logged for this system.
- */
-function isLogging(sysId) {
+export function isLogging(sysId: number): boolean {
   return activeLogs.has(sysId);
 }
 
-// ── Internal ───────────────────────────────────────────────────
-
-function startFlight(sysId, state) {
+function startFlight(sysId: number, state: DroneTelemetry): void {
   const now = Date.now();
   const source = getTelemetrySource(sysId);
   const prefix = source === "mavlink" ? "mav" : "sim";
-  const log = {
+  const log: FlightLog = {
     flightId: `${prefix}-${fileTimestamp()}-sys${sysId}`,
     source,
     systemId: sysId,
@@ -240,11 +308,10 @@ function startFlight(sysId, state) {
 
     telemetry: [],
 
-    // Internal tracking (stripped before save)
     _startMs: now,
     _lastSampleTime: now,
     _lastMode: state.flightMode,
-    _modesUsed: new Set([state.flightMode]),
+    _modesUsed: new Set<string>([state.flightMode]),
     _prevLat: state.latitude,
     _prevLon: state.longitude,
     _totalDistance: 0,
@@ -253,21 +320,17 @@ function startFlight(sysId, state) {
   };
 
   activeLogs.set(sysId, log);
-
-  // Take first sample immediately
   sampleTelemetry(log, state);
 
   console.log(`[FLIGHT-LOG] ✈ Flight started: ${log.flightId}`);
 }
 
-function endFlight(sysId, state) {
+function endFlight(sysId: number, state: DroneTelemetry): void {
   const log = activeLogs.get(sysId);
   if (!log) return;
 
-  // Final telemetry sample
   sampleTelemetry(log, state);
 
-  // Finalize summary
   const durationSec = elapsed(log._startMs);
   log.endTime = ts();
   log.duration = durationSec;
@@ -279,9 +342,7 @@ function endFlight(sysId, state) {
       : null;
   log.summary.totalDistance = Math.round(log._totalDistance);
   log.summary.avgGroundSpeed =
-    log._speedCount > 0
-      ? +(log._speedSum / log._speedCount).toFixed(1)
-      : 0;
+    log._speedCount > 0 ? +(log._speedSum / log._speedCount).toFixed(1) : 0;
   log.summary.flightModes = Array.from(log._modesUsed);
   log.summary.endPosition = {
     latitude: state.latitude,
@@ -289,13 +350,14 @@ function endFlight(sysId, state) {
     altitude: state.altitudeAGL,
   };
 
-  // Emit a FLIGHT_SUMMARY event BEFORE DISARM so the last seconds of
-  // flight are captured under the correct source tag.
+  // Emit FLIGHT_SUMMARY before DISARM so the last seconds are captured
+  // under the correct source tag.
   log.events.push({
     time: ts(),
     elapsed: durationSec,
     type: "FLIGHT_SUMMARY",
-    detail: `source=${log.source}, distance=${log.summary.totalDistance}m, ` +
+    detail:
+      `source=${log.source}, distance=${log.summary.totalDistance}m, ` +
       `maxAlt=${log.summary.maxAltitudeAGL}m, avgSpeed=${log.summary.avgGroundSpeed}m/s, ` +
       `modes=[${log.summary.flightModes.join(",")}]`,
   });
@@ -307,36 +369,47 @@ function endFlight(sysId, state) {
     detail: `Drone disarmed — flight ended (duration: ${formatDuration(durationSec)})`,
   });
 
-  // Clean internal fields
-  const output = { ...log };
-  delete output._startMs;
-  delete output._lastSampleTime;
-  delete output._lastMode;
-  delete output._modesUsed;
-  delete output._prevLat;
-  delete output._prevLon;
-  delete output._totalDistance;
-  delete output._speedSum;
-  delete output._speedCount;
+  const {
+    _startMs,
+    _lastSampleTime,
+    _lastMode,
+    _modesUsed,
+    _prevLat,
+    _prevLon,
+    _totalDistance,
+    _speedSum,
+    _speedCount,
+    ...output
+  } = log;
+  void _startMs;
+  void _lastSampleTime;
+  void _lastMode;
+  void _modesUsed;
+  void _prevLat;
+  void _prevLon;
+  void _totalDistance;
+  void _speedSum;
+  void _speedCount;
 
-  // Write to file
   const filename = `${log.flightId}.json`;
   const filepath = path.join(LOGS_DIR, filename);
 
   try {
     fs.writeFileSync(filepath, JSON.stringify(output, null, 2), "utf-8");
-    console.log(`[FLIGHT-LOG] ✔ Saved: ${filename} (${durationSec}s, ${log.telemetry.length} samples)`);
+    console.log(
+      `[FLIGHT-LOG] ✔ Saved: ${filename} (${durationSec}s, ${log.telemetry.length} samples)`,
+    );
   } catch (err) {
-    console.error(`[FLIGHT-LOG] ✘ Failed to write ${filename}:`, err.message);
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[FLIGHT-LOG] ✘ Failed to write ${filename}:`, message);
   }
 
   activeLogs.delete(sysId);
-  // Reset source — next flight will need an explicit setTelemetrySource() call
   telemetrySources.delete(sysId);
 }
 
-function sampleTelemetry(log, state) {
-  const sample = {
+function sampleTelemetry(log: FlightLog, state: DroneTelemetry): void {
+  const sample: FlightSample = {
     elapsed: elapsed(log._startMs),
     latitude: +state.latitude.toFixed(7),
     longitude: +state.longitude.toFixed(7),
@@ -364,7 +437,6 @@ function sampleTelemetry(log, state) {
 
   log.telemetry.push(sample);
 
-  // Update running stats
   if (state.altitudeAGL > log.summary.maxAltitudeAGL) {
     log.summary.maxAltitudeAGL = +state.altitudeAGL.toFixed(1);
   }
@@ -378,7 +450,6 @@ function sampleTelemetry(log, state) {
     log.summary.maxVerticalSpeed = +state.verticalSpeed.toFixed(2);
   }
 
-  // Accumulate distance
   if (
     log._prevLat !== 0 &&
     log._prevLon !== 0 &&
@@ -392,33 +463,20 @@ function sampleTelemetry(log, state) {
       state.longitude,
     );
     if (dist < 1000) {
-      // skip GPS jumps > 1km
       log._totalDistance += dist;
     }
   }
   log._prevLat = state.latitude;
   log._prevLon = state.longitude;
 
-  // Speed averaging
   if (state.groundSpeed > 0.1) {
     log._speedSum += state.groundSpeed;
     log._speedCount++;
   }
 }
 
-function formatDuration(seconds) {
+function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = Math.round(seconds % 60);
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 }
-
-module.exports = {
-  onTelemetryUpdate,
-  onCommand,
-  onCommandAck,
-  onMissionUploaded,
-  setTelemetrySource,
-  getTelemetrySource,
-  isLogging,
-  LOGS_DIR,
-};

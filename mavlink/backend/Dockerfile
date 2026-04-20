@@ -1,42 +1,46 @@
-# ── Node.js MAVLink Backend ────────────────────────────────────
+# ── Node.js MAVLink Backend (TypeScript) ──────────────────────
 # Lightweight Node.js service that:
 #   1. Connects to ArduPilot SITL via MAVLink UDP
 #   2. Parses MAVLink messages (HEARTBEAT, GPS, ATTITUDE, etc.)
 #   3. Broadcasts parsed telemetry over WebSocket to the frontend
 #
-# The frontend connects to ws://localhost:3001 and receives
-# structured JSON telemetry matching the DroneTelemetry interface.
+# Multi-stage build: compile TS with full devDeps, then ship a lean
+# runtime image with only production deps and the compiled `dist/`.
 
-# Use Debian-based image for better network stability
-FROM node:20
-
-# Set working directory
+# ── Build stage ───────────────────────────────────────────────
+FROM node:20 AS builder
 WORKDIR /app
 
-# Install system dependencies (optional but useful for native modules)
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-    ca-certificates \
- && rm -rf /var/lib/apt/lists/*
-
-# Configure npm for reliability
 RUN npm config set registry https://registry.npmjs.org/ \
  && npm config set fetch-retries 5 \
  && npm config set fetch-retry-mintimeout 20000 \
- && npm config set fetch-retry-maxtimeout 120000 \
- && npm cache clean --force
+ && npm config set fetch-retry-maxtimeout 120000
 
-# Copy dependency files first (for caching)
 COPY package.json package-lock.json* ./
+RUN npm install
 
-# Install dependencies (stable for Docker)
-RUN npm ci --omit=dev
-
-# Copy application source
+COPY tsconfig.json ./
 COPY src/ ./src/
+RUN npm run build
 
-# Expose WebSocket port
+# ── Runtime stage ─────────────────────────────────────────────
+FROM node:20
+WORKDIR /app
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN npm config set registry https://registry.npmjs.org/ \
+ && npm config set fetch-retries 5 \
+ && npm config set fetch-retry-mintimeout 20000 \
+ && npm config set fetch-retry-maxtimeout 120000
+
+COPY package.json package-lock.json* ./
+RUN npm install --omit=dev
+
+COPY --from=builder /app/dist ./dist
+
 EXPOSE 3001
 
-# Start backend
-CMD ["node", "src/index.js"]
+CMD ["node", "dist/index.js"]
