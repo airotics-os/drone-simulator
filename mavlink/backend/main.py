@@ -34,7 +34,8 @@ from telemetry import apply_message
 log = logging.getLogger("mavlink.main")
 
 MAVLINK_PORT = int(os.environ.get("MAVLINK_PORT", "14550"))
-WS_PORT = int(os.environ.get("WS_PORT", "3001"))
+# Railway injects PORT; honor it when present so ingress maps correctly.
+WS_PORT = int(os.environ.get("PORT") or os.environ.get("WS_PORT") or "3001")
 SITL_CMD_HOST = os.environ.get("SITL_CMD_HOST", "sitl")
 SITL_CMD_PORT = int(os.environ.get("SITL_CMD_PORT", "14560"))
 
