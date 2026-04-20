@@ -72,8 +72,7 @@ export function convertRouteToMission(route: {
   }
 
   const waypoints: Waypoint[] = route.waypoints.map((wp, i) => {
-    const mslAltitude =
-      wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
+    const mslAltitude = wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
     return {
       id: `wp-fr-${now}-${i}`,
       latitude: wp.latitude,

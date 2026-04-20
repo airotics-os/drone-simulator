@@ -303,7 +303,12 @@ export const useDroneStore = create<DroneStore>()(
           // Drone actions
           addDrone: (drone) =>
             set((state) => {
-              const d = { ...drone, isSelected: false, isTracking: false, telemetrySource: "simulation" as const };
+              const d = {
+                ...drone,
+                isSelected: false,
+                isTracking: false,
+                telemetrySource: "simulation" as const,
+              };
               return {
                 drones: [...state.drones, d],
                 droneMap: { ...state.droneMap, [d.id]: d },
@@ -347,7 +352,14 @@ export const useDroneStore = create<DroneStore>()(
               // As a heuristic: if we're mavlink but there's no position and
               // this looks like a simulation payload, strip battery.
               if (!hasPosition && !telemetry.flightMode) {
-                const { batteryPercent, batteryCurrent, batteryVoltage, batteryTemperature, estimatedFlightTime, ...rest } = telemetry;
+                const {
+                  batteryPercent,
+                  batteryCurrent,
+                  batteryVoltage,
+                  batteryTemperature,
+                  estimatedFlightTime,
+                  ...rest
+                } = telemetry;
                 telemetry = rest;
               }
             }
@@ -460,8 +472,7 @@ export const useDroneStore = create<DroneStore>()(
                         status: "flying" as DroneStatus,
                         telemetry: {
                           ...d.telemetry,
-                          groundSpeed:
-                            activeMission.waypoints[0]?.speed ?? 15,
+                          groundSpeed: activeMission.waypoints[0]?.speed ?? 15,
                         },
                       }
                     : d,

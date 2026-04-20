@@ -425,15 +425,21 @@ export function TelemetryHUD() {
         <div className="col-span-2">
           <BatteryIndicator
             percent={rawTelemetry.batteryPercent}
-            voltage={isMavlink
-              ? `${rawTelemetry.batteryVoltage.toFixed(2)}V`
-              : telemetry.battery.voltage}
-            current={isMavlink
-              ? `${rawTelemetry.batteryCurrent.toFixed(1)}A`
-              : telemetry.battery.current}
-            temp={isMavlink
-              ? `${rawTelemetry.batteryTemperature.toFixed(0)}°C`
-              : telemetry.battery.temp}
+            voltage={
+              isMavlink
+                ? `${rawTelemetry.batteryVoltage.toFixed(2)}V`
+                : telemetry.battery.voltage
+            }
+            current={
+              isMavlink
+                ? `${rawTelemetry.batteryCurrent.toFixed(1)}A`
+                : telemetry.battery.current
+            }
+            temp={
+              isMavlink
+                ? `${rawTelemetry.batteryTemperature.toFixed(0)}°C`
+                : telemetry.battery.temp
+            }
             flightTime={telemetry.battery.flightTime}
           />
         </div>

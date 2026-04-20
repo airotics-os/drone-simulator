@@ -19,13 +19,50 @@ interface ConvergenceEntry {
   mavGroundSpeed: number;
 }
 
+interface PositionFilterEntry {
+  latitude: number;
+  longitude: number;
+  heading: number;
+  lastUpdateMs: number;
+  lastGroundSpeed: number;
+}
+
 const convergenceState = new Map<string, ConvergenceEntry>();
+const positionFilterState = new Map<string, PositionFilterEntry>();
 const CONVERGENCE_FLUSHES = 20; // 20 × 100 ms = 2 s
+const POSITION_FILTER_ALPHA = 0.35;
+const HEADING_FILTER_ALPHA = 0.4;
+const POSITION_DEADBAND_METERS = 0.8;
+const HEADING_DEADBAND_DEG = 1.2;
+const SPEED_FILTER_ALPHA = 0.35;
+const LOW_SPEED_GLITCH_THRESHOLD = 0.3;
+const MOVING_SPEED_THRESHOLD = 1.5;
+const PREV_SPEED_HOLD_THRESHOLD = 2.5;
+const MAX_ACCEL_MPS2 = 6;
+const MAX_DECEL_MPS2 = 8;
 
 /** Shortest signed angular delta from `from` to `to`, in range (-180, 180]. */
 function shortestHeadingDelta(from: number, to: number): number {
-  const d = (((to - from) % 360) + 540) % 360 - 180;
+  const d = ((((to - from) % 360) + 540) % 360) - 180;
   return d;
+}
+
+function distanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
 }
 
 /** Returns the MAVLink groundspeed while convergence is active, or null.
@@ -83,15 +120,30 @@ export function useMavLinkTelemetry() {
       const targetDrone =
         store.drones.find((d) => d.telemetrySource === "mavlink") ??
         store.drones.find(
-          (d) => d.isTracking && d.currentMissionId && d.status === "flying",
+          (d) =>
+            d.isTracking &&
+            d.currentMissionId &&
+            ["flying", "hovering", "takeoff", "landing", "returning"].includes(
+              d.status,
+            ),
         );
       if (!targetDrone) {
         convergenceState.clear();
+        positionFilterState.clear();
         return;
       }
 
       const droneId = targetDrone.id;
       const isMavLinkOwned = targetDrone.telemetrySource === "mavlink";
+      if (!positionFilterState.has(droneId)) {
+        positionFilterState.set(droneId, {
+          latitude: targetDrone.telemetry.latitude,
+          longitude: targetDrone.telemetry.longitude,
+          heading: targetDrone.telemetry.heading,
+          lastUpdateMs: Date.now(),
+          lastGroundSpeed: Math.max(0, targetDrone.telemetry.groundSpeed),
+        });
+      }
 
       // ── Build the instrument update ──
       // Non-positional data (speed, battery, GPS, attitude, mode) is always
@@ -103,7 +155,8 @@ export function useMavLinkTelemetry() {
       const rawHeading = (t.heading as number) ?? 0;
       const instrumentUpdate: Partial<DroneTelemetry> = {
         heading: rawHeading,
-        groundSpeed: (t.groundSpeed as number) ?? 0,
+        groundSpeed:
+          (t.groundSpeed as number) ?? targetDrone.telemetry.groundSpeed,
         verticalSpeed: (t.verticalSpeed as number) ?? 0,
         airSpeed: (t.airSpeed as number) ?? 0,
         pitch: (t.pitch as number) ?? 0,
@@ -145,6 +198,8 @@ export function useMavLinkTelemetry() {
       const hasValidPosition =
         Number.isFinite(inLat) &&
         Number.isFinite(inLng) &&
+        Math.abs(inLat) > 1 &&
+        Math.abs(inLng) > 1 &&
         (inLat !== 0 || inLng !== 0);
 
       if (isArmed && hasValidPosition) {
@@ -183,7 +238,7 @@ export function useMavLinkTelemetry() {
         // store stores a compass-style heading; the marker's setIconHeading
         // re-unwraps it into a continuous CSS rotation on the other side.
         const blendedHeading =
-          ((rawHeading + conv.offsetHeading * blend) % 360 + 360) % 360;
+          (((rawHeading + conv.offsetHeading * blend) % 360) + 360) % 360;
         instrumentUpdate.heading = blendedHeading;
 
         // Snap-back detection — only after convergence is done
@@ -195,6 +250,8 @@ export function useMavLinkTelemetry() {
             if (dLat > 0.045 || dLng > 0.045) positionValid = false;
           }
         }
+
+        const speedFilterPrev = positionFilterState.get(droneId);
 
         if (positionValid) {
           const MAX_ALT_STEP = 5;
@@ -211,10 +268,148 @@ export function useMavLinkTelemetry() {
             return from + Math.sign(delta) * MAX_ALT_STEP;
           };
 
-          instrumentUpdate.latitude = blendedLat;
-          instrumentUpdate.longitude = blendedLng;
+          const filterPrev = speedFilterPrev;
+          let filteredLat = blendedLat;
+          let filteredLng = blendedLng;
+          let filteredHeading = instrumentUpdate.heading ?? rawHeading;
+
+          if (!filterPrev) {
+            const nowMs = Date.now();
+            positionFilterState.set(droneId, {
+              latitude: blendedLat,
+              longitude: blendedLng,
+              heading: filteredHeading,
+              lastUpdateMs: nowMs,
+              lastGroundSpeed: Math.max(
+                0,
+                instrumentUpdate.groundSpeed ??
+                  targetDrone.telemetry.groundSpeed,
+              ),
+            });
+          } else {
+            const nowMs = Date.now();
+            const stepMeters = distanceMeters(
+              filterPrev.latitude,
+              filterPrev.longitude,
+              blendedLat,
+              blendedLng,
+            );
+            if (stepMeters < POSITION_DEADBAND_METERS) {
+              filteredLat = filterPrev.latitude;
+              filteredLng = filterPrev.longitude;
+            } else {
+              filteredLat =
+                filterPrev.latitude +
+                (blendedLat - filterPrev.latitude) * POSITION_FILTER_ALPHA;
+              filteredLng =
+                filterPrev.longitude +
+                (blendedLng - filterPrev.longitude) * POSITION_FILTER_ALPHA;
+            }
+
+            const headingDelta = shortestHeadingDelta(
+              filterPrev.heading,
+              filteredHeading,
+            );
+            if (Math.abs(headingDelta) < HEADING_DEADBAND_DEG) {
+              filteredHeading = filterPrev.heading;
+            } else {
+              filteredHeading =
+                (filterPrev.heading +
+                  headingDelta * HEADING_FILTER_ALPHA +
+                  360) %
+                360;
+            }
+
+            positionFilterState.set(droneId, {
+              latitude: filteredLat,
+              longitude: filteredLng,
+              heading: filteredHeading,
+              lastUpdateMs: nowMs,
+              lastGroundSpeed: filterPrev.lastGroundSpeed,
+            });
+          }
+
+          instrumentUpdate.latitude = filteredLat;
+          instrumentUpdate.longitude = filteredLng;
+          instrumentUpdate.heading = filteredHeading;
           instrumentUpdate.altitude = clampDelta(curAlt, inAlt);
           instrumentUpdate.altitudeMSL = clampDelta(curAltMSL, inAltMSL);
+        }
+
+        const filterNow = positionFilterState.get(droneId);
+        if (filterNow) {
+          const nowMs = Date.now();
+          const prevSpeedState = speedFilterPrev ?? filterNow;
+          const dtSec = Math.max(
+            0.05,
+            (nowMs - prevSpeedState.lastUpdateMs) / 1000,
+          );
+          const rawGs = Math.max(0, (t.groundSpeed as number) ?? 0);
+
+          let speedCandidate = rawGs;
+          if (
+            instrumentUpdate.latitude !== undefined &&
+            instrumentUpdate.longitude !== undefined
+          ) {
+            const observedGs =
+              distanceMeters(
+                prevSpeedState.latitude,
+                prevSpeedState.longitude,
+                instrumentUpdate.latitude,
+                instrumentUpdate.longitude,
+              ) / dtSec;
+            if (
+              targetDrone.status === "flying" &&
+              rawGs < LOW_SPEED_GLITCH_THRESHOLD &&
+              observedGs > MOVING_SPEED_THRESHOLD
+            ) {
+              // VFR_HUD occasionally reports 0 while position keeps moving.
+              // Prefer observed speed from consecutive GPS positions.
+              speedCandidate = observedGs;
+            } else if (rawGs > 0.1 && observedGs > 0.1) {
+              // Blend independent speed sources to reduce oscillation.
+              speedCandidate = rawGs * 0.6 + observedGs * 0.4;
+            }
+          }
+
+          if (
+            targetDrone.status === "flying" &&
+            speedCandidate < LOW_SPEED_GLITCH_THRESHOLD &&
+            prevSpeedState.lastGroundSpeed > PREV_SPEED_HOLD_THRESHOLD
+          ) {
+            speedCandidate = prevSpeedState.lastGroundSpeed;
+          }
+
+          const maxRise = MAX_ACCEL_MPS2 * dtSec;
+          const maxDrop = MAX_DECEL_MPS2 * dtSec;
+          speedCandidate = Math.min(
+            prevSpeedState.lastGroundSpeed + maxRise,
+            Math.max(prevSpeedState.lastGroundSpeed - maxDrop, speedCandidate),
+          );
+
+          const smoothedGs =
+            prevSpeedState.lastGroundSpeed +
+            (speedCandidate - prevSpeedState.lastGroundSpeed) *
+              SPEED_FILTER_ALPHA;
+          const finalGs = Math.max(0, smoothedGs);
+          instrumentUpdate.groundSpeed = finalGs;
+          instrumentUpdate.airSpeed = Math.max(
+            finalGs,
+            instrumentUpdate.airSpeed ?? finalGs,
+          );
+
+          filterNow.lastGroundSpeed = finalGs;
+          filterNow.lastUpdateMs = nowMs;
+          if (
+            instrumentUpdate.latitude !== undefined &&
+            instrumentUpdate.longitude !== undefined
+          ) {
+            filterNow.latitude = instrumentUpdate.latitude;
+            filterNow.longitude = instrumentUpdate.longitude;
+          }
+          if (instrumentUpdate.heading !== undefined) {
+            filterNow.heading = instrumentUpdate.heading;
+          }
         }
 
         // ── Authority handoff: flip source ONLY after convergence ──
@@ -293,6 +488,7 @@ export function useMavLinkTelemetry() {
                   telemetrySource: "simulation",
                 });
                 convergenceState.delete(target.id);
+                positionFilterState.delete(target.id);
                 console.log(
                   `[MAVLink] Telemetry source → simulation for ${target.name}`,
                 );
@@ -340,6 +536,7 @@ export function useMavLinkTelemetry() {
       disposed = true;
       clearInterval(flushInterval);
       convergenceState.clear();
+      positionFilterState.clear();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       setMavLinkWs(null);
       if (wsRef.current) {

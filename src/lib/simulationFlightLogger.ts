@@ -96,7 +96,12 @@ const EARTH_RADIUS = 6371000;
 
 // ── Helpers ────────────────────────────────────────────────────
 
-function haversine(lat1: number, lon1: number, lat2: number, lon2: number): number {
+function haversine(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
@@ -231,16 +236,29 @@ function sampleAllFlights() {
     });
 
     // Update running stats
-    if (t.altitude > flight.maxAltitudeAGL) flight.maxAltitudeAGL = +t.altitude.toFixed(1);
-    if (t.altitudeMSL > flight.maxAltitudeMSL) flight.maxAltitudeMSL = +t.altitudeMSL.toFixed(1);
-    if (t.groundSpeed > flight.maxGroundSpeed) flight.maxGroundSpeed = +t.groundSpeed.toFixed(2);
+    if (t.altitude > flight.maxAltitudeAGL)
+      flight.maxAltitudeAGL = +t.altitude.toFixed(1);
+    if (t.altitudeMSL > flight.maxAltitudeMSL)
+      flight.maxAltitudeMSL = +t.altitudeMSL.toFixed(1);
+    if (t.groundSpeed > flight.maxGroundSpeed)
+      flight.maxGroundSpeed = +t.groundSpeed.toFixed(2);
     if (Math.abs(t.verticalSpeed) > Math.abs(flight.maxVerticalSpeed)) {
       flight.maxVerticalSpeed = +t.verticalSpeed.toFixed(2);
     }
 
     // Distance
-    if (flight.prevLat !== 0 && flight.prevLon !== 0 && t.latitude !== 0 && t.longitude !== 0) {
-      const dist = haversine(flight.prevLat, flight.prevLon, t.latitude, t.longitude);
+    if (
+      flight.prevLat !== 0 &&
+      flight.prevLon !== 0 &&
+      t.latitude !== 0 &&
+      t.longitude !== 0
+    ) {
+      const dist = haversine(
+        flight.prevLat,
+        flight.prevLon,
+        t.latitude,
+        t.longitude,
+      );
       if (dist < 1000) flight.totalDistance += dist;
     }
     flight.prevLat = t.latitude;
@@ -349,7 +367,10 @@ async function endFlight(droneId: string, reason: string) {
 // ── Store subscription ─────────────────────────────────────────
 
 // Track previous drone states to detect transitions
-let prevDroneStates = new Map<string, { status: string; isTracking: boolean; missionId?: string }>();
+let prevDroneStates = new Map<
+  string,
+  { status: string; isTracking: boolean; missionId?: string }
+>();
 
 function checkDroneTransitions() {
   const state = useDroneStore.getState();
@@ -362,7 +383,9 @@ function checkDroneTransitions() {
     // ── Flight started ──
     if (!wasFlying && isFlying && drone.currentMissionId) {
       if (!activeFlights.has(drone.id)) {
-        const mission = state.missions.find((m) => m.id === drone.currentMissionId);
+        const mission = state.missions.find(
+          (m) => m.id === drone.currentMissionId,
+        );
         startFlight(drone, mission);
       }
     }
@@ -380,8 +403,10 @@ function checkDroneTransitions() {
       ) {
         // Determine reason
         let reason = "Flight completed";
-        if (drone.status === "returning") reason = "Mission aborted — returning to home";
-        if (drone.status === "idle" && prev?.status === "landing") reason = "Mission completed — landed";
+        if (drone.status === "returning")
+          reason = "Mission aborted — returning to home";
+        if (drone.status === "idle" && prev?.status === "landing")
+          reason = "Mission completed — landed";
         if (drone.status === "idle") reason = "Mission completed";
 
         endFlight(drone.id, reason);

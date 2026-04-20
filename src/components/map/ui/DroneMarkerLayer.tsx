@@ -113,7 +113,7 @@ const iconRotationState = new WeakMap<HTMLElement, number>();
 
 /** Shortest signed angular delta from `from` to `to`, in range (-180, 180]. */
 function shortestHeadingDelta(from: number, to: number): number {
-  return (((to - from) % 360) + 540) % 360 - 180;
+  return ((((to - from) % 360) + 540) % 360) - 180;
 }
 
 /** Rotate only the inner icon-box. The wrapper still translates instantly
@@ -288,7 +288,9 @@ export function DroneMarkerLayer() {
   // Returns null if the drone's telemetry position is invalid (0,0).
   const createMarker = useCallback(
     (drone: Drone, map: maplibregl.Map): maplibregl.Marker | null => {
-      if (!isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)) {
+      if (
+        !isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)
+      ) {
         return null; // Don't create marker at null-island
       }
       const color = getDroneColor(drone.status);
@@ -416,7 +418,10 @@ export function DroneMarkerLayer() {
         const drone = state.droneMap[selectedId];
         if (
           drone &&
-          isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude) &&
+          isValidPosition(
+            drone.telemetry.latitude,
+            drone.telemetry.longitude,
+          ) &&
           !isHomePosition(drone)
         ) {
           validPositionsRef.current.add(selectedId);
@@ -482,7 +487,10 @@ export function DroneMarkerLayer() {
 
                 // Shortest-path rotation to avoid spinning through 360°
                 const currentBearing = map.getBearing();
-                const bearing = shortestPathBearing(currentBearing, targetBearing);
+                const bearing = shortestPathBearing(
+                  currentBearing,
+                  targetBearing,
+                );
 
                 map.easeTo({
                   center: lngLat,
@@ -531,8 +539,10 @@ export function DroneMarkerLayer() {
       // Create or update fleet markers
       for (const drone of activeDrones) {
         const posValid =
-          isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude) &&
-          !isHomePosition(drone);
+          isValidPosition(
+            drone.telemetry.latitude,
+            drone.telemetry.longitude,
+          ) && !isHomePosition(drone);
 
         const existing = fleetMarkersRef.current.get(drone.id);
 

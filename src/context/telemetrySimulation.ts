@@ -360,7 +360,8 @@ function simulateDrone(
     // Full drain rate = 100 / maxFlight per second; hovering uses half rate
     const drainPerSec = 100 / maxFlight;
     batteryDrain =
-      adjustedDeltaTime * (drone.status === "flying" ? drainPerSec : drainPerSec * 0.5);
+      adjustedDeltaTime *
+      (drone.status === "flying" ? drainPerSec : drainPerSec * 0.5);
   } else if (drone.status === "charging") {
     batteryDrain = -(adjustedDeltaTime / 3600) * 30; // Charge rate
   }
@@ -382,7 +383,8 @@ function simulateDrone(
         if (mission.waypoints.length <= 1) {
           const targetWp = mission.waypoints[0];
           if (targetWp) {
-            telemetry.groundSpeed = (targetWp.speed ?? DEFAULT_SPEED) + (Math.random() * 0.4 - 0.2);
+            telemetry.groundSpeed =
+              (targetWp.speed ?? DEFAULT_SPEED) + (Math.random() * 0.4 - 0.2);
             const targetHeading = calculateHeading(
               telemetry.latitude,
               telemetry.longitude,
@@ -449,13 +451,15 @@ function simulateDrone(
         // MAVLink convergence force the simulation to match MAVLink's
         // reported groundspeed so both systems move at the same velocity.
         let progress = dronePathProgress.get(drone.id)!;
-        const mavSpeedOverride = isMavLink ? getMavLinkConvergenceSpeed() : null;
+        const mavSpeedOverride = isMavLink
+          ? getMavLinkConvergenceSpeed()
+          : null;
         telemetry.groundSpeed =
           mavSpeedOverride !== null
             ? mavSpeedOverride
             : speedAtDistance(densePath, progress);
         // Add slight random variance so the HUD never shows a perfect constant
-        telemetry.groundSpeed += (Math.random() * 0.4 - 0.2);
+        telemetry.groundSpeed += Math.random() * 0.4 - 0.2;
         progress += telemetry.groundSpeed * adjustedDeltaTime;
 
         // Clamp to total length
@@ -531,7 +535,8 @@ function simulateDrone(
       telemetry.yaw = telemetry.heading;
 
       // Increase speed when returning
-      telemetry.groundSpeed = Math.min(telemetry.groundSpeed + 0.5, 20) + (Math.random() * 0.4 - 0.2);
+      telemetry.groundSpeed =
+        Math.min(telemetry.groundSpeed + 0.5, 20) + (Math.random() * 0.4 - 0.2);
 
       const newPos = movePosition(
         telemetry.latitude,

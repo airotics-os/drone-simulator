@@ -569,9 +569,9 @@ export function CesiumDroneLayer({
 
     // RAF-throttled update for selected drone
     let selRafId: number | null = null;
-    let pendingSelDrone: ReturnType<
-      typeof useDroneStore.getState
-    >["drones"][number] | null = null;
+    let pendingSelDrone:
+      | ReturnType<typeof useDroneStore.getState>["drones"][number]
+      | null = null;
     let lastRenderedLat = 0;
     let lastRenderedLng = 0;
     let lastRenderedStatus = "";
@@ -580,7 +580,12 @@ export function CesiumDroneLayer({
       selRafId = null;
       const drone = pendingSelDrone;
       const viewer = viewerRef.current;
-      if (!drone || !viewer || viewer.isDestroyed() || !selectedEntityIdRef.current)
+      if (
+        !drone ||
+        !viewer ||
+        viewer.isDestroyed() ||
+        !selectedEntityIdRef.current
+      )
         return;
       pendingSelDrone = null;
 
@@ -713,7 +718,10 @@ export function CesiumDroneLayer({
           );
 
           // Shortest-path rotation to avoid spinning through 360°
-          const heading = shortestPathRadians(viewer.camera.heading, targetHeading);
+          const heading = shortestPathRadians(
+            viewer.camera.heading,
+            targetHeading,
+          );
 
           viewer.camera.setView({
             destination: newCamPos,
