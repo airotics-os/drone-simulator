@@ -66,14 +66,22 @@ app = FastAPI(
     version="2.0.0",
 )
 
-# Allow the Next.js dev server (port 3000) and any localhost origin
+# Allowed browser origins (comma-separated env). Localhost is always allowed
+# so dev works without extra config. Set ALLOWED_ORIGINS on Railway to the
+# deployed frontend domain (e.g. https://frontend-production-4734.up.railway.app).
+_default_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+]
+_extra_origins = [
+    o.strip()
+    for o in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-    ],
+    allow_origins=_default_origins + _extra_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
