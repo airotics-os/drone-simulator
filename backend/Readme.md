@@ -215,5 +215,5 @@ Coordinates are `[longitude, latitude, altitude_msl]`.
 | `AWS_SECRET_ACCESS_KEY` | —                             | S3/bucket secret                                       |
 | `AWS_S3_ENDPOINT`       | —                             | Bucket endpoint host (for Railway bucket)              |
 | `AWS_HTTPS`             | `YES`                         | Use HTTPS to talk to the bucket                        |
-| `AWS_VIRTUAL_HOSTING`   | `FALSE`                       | Use path-style addressing (Railway bucket)             |
+| `AWS_VIRTUAL_HOSTING`   | `TRUE`                        | Virtual-host addressing (Railway bucket)               |
 | `AWS_REGION`            | `auto`                        | Region hint                                            |
