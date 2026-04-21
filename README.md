@@ -1,48 +1,172 @@
-# Drone Simulator MVP with Cesium
+# Drone UTM — Simulator & Fleet Control
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app). It uses [CesiumJS](https://cesium.com/platform/cesiumjs/) for 3D globe visualization.
+A 3D drone-delivery operations platform: mission planning, fleet management,
+flight simulation, and live MAVLink telemetry on top of an ArduPilot SITL
+stack.
 
-## Getting Started
+## Architecture
 
-### Environment Variables
-
-To use Cesium Ion, create a `.env.local` file in your project root with the following content:
+Three tiers, each independently deployable:
 
 ```
-NEXT_PUBLIC_CESIUM_ION_TOKEN=your-cesium-ion-access-token-here
+   ┌────────────┐   WebSocket/JSON   ┌─────────────┐   MAVLink/UDP   ┌────────────┐
+   │  Next.js   │  ───────────────►  │   Python    │  ─────────────► │  ArduPilot │
+   │  Frontend  │  ◄──────────────── │   backend   │  ◄───────────── │    SITL    │
+   │  (Cesium,  │   telemetry +      │  (pymavlink,│   telemetry +   │  (Docker)  │
+   │   deck.gl) │   commands         │  websockets)│   mission proto │            │
+   └────────────┘                    └─────────────┘                 └────────────┘
+          port 3000                         port 3001                      port 14550/UDP
 ```
 
-Replace `your-cesium-ion-access-token-here` with your actual Cesium Ion access token.
+- **`src/`** — Next.js app router, Cesium + deck.gl visualisation,
+  route planning, mission scheduling, fleet UI, Anthropic chatbot.
+- **`mavlink/backend/`** — asyncio Python service (pymavlink +
+  websockets). Parses MAVLink telemetry, mirrors state via WS, relays
+  commands (arm, mode, mission upload, pause/resume/RTL/land).
+- **`mavlink/sitl/`** — Docker image running ArduPilot SITL
+  (ArduCopter) bound to UDP 14550/14551/14560 + TCP 5760.
+- **`backend/drone-route-kr/`** — separate Python service for A\* /
+  D\*-Lite route planning on rasterised terrain (not wired into the
+  default compose stack).
 
-### Run the development server
+## Quick start (local)
+
+### 1. Install deps
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Environment
 
-You can start editing the page by modifying `src/app/page.tsx`. The page auto-updates as you edit the file.
+Copy `.env.example` → `.env` and fill in:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Var                               | Used for                                       |
+| --------------------------------- | ---------------------------------------------- |
+| `NEXT_PUBLIC_CESIUM_ION_TOKEN`    | Cesium Ion world terrain + imagery             |
+| `NEXT_PUBLIC_MAPBOX_TOKEN`        | Mapbox basemap fallback                        |
+| `NEXT_PUBLIC_OPENWEATHER_API_KEY` | Weather overlay                                |
+| `NEXT_PUBLIC_TELEMETRY_SOURCE`    | `mavlink` or `simulation`                      |
+| `NEXT_PUBLIC_MAVLINK_WS_URL`      | Backend WS URL (default `ws://localhost:3001`) |
+| `ANTHROPIC_API_KEY`               | Chatbot route (`/api/chat`)                    |
 
-## Learn More
+### 3. Start the MAVLink stack
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+cd mavlink
+docker compose up -d --build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+This brings up:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `ardupilot-sitl` — MAVLink UDP on `localhost:14550` / TCP on `5760`
+- `mavlink-backend` — WebSocket on `localhost:3001`
 
-## Deploy on Vercel
+### 4. Start the frontend
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+pnpm dev          # http://localhost:3000
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open http://localhost:3000/missions — SITL takes ~20 s to get a GPS fix,
+after which telemetry should flow into the map marker.
+
+## Frontend commands
+
+| Command       | What it does                                |
+| ------------- | ------------------------------------------- |
+| `pnpm dev`    | Turbopack dev server                        |
+| `pnpm build`  | Production build (webpack — see note below) |
+| `pnpm start`  | Run the production build                    |
+| `pnpm lint`   | ESLint                                      |
+| `pnpm format` | Prettier write                              |
+
+> **Why webpack for build?** Turbopack inlines Cesium's embedded WASM
+> as a template literal containing invalid octal escapes (`\00`),
+> which fails to parse at runtime. Cesium is additionally loaded as
+> an external `<script>` from `/public/Cesium/` and aliased to
+> `window.Cesium` via webpack externals (see
+> [`next.config.ts`](./next.config.ts)).
+
+## MAVLink backend
+
+Layout under `mavlink/backend/`:
+
+| File                  | Role                                                               |
+| --------------------- | ------------------------------------------------------------------ |
+| `main.py`             | asyncio entrypoint; owns the two UDP sockets, WS server, heartbeat |
+| `server.py`           | WebSocket server + frontend command state machine (ARM_AND_START…) |
+| `commands.py`         | MAVLink packet builders + async `MissionUploader`                  |
+| `telemetry.py`        | `apply_message` — MAVLink → `DroneTelemetry` state object          |
+| `broadcast_filter.py` | Position / heading / speed smoothing before WS broadcast           |
+| `flight_logger.py`    | Per-flight JSON logs under `flight-logs/`                          |
+| `models.py`           | Shared dataclasses                                                 |
+
+Env vars (all have sensible defaults):
+
+- `MAVLINK_PORT` (14550)
+- `WS_PORT` / `PORT` (3001 — `PORT` wins when set, for Railway)
+- `SITL_CMD_HOST` (`sitl`) / `SITL_CMD_PORT` (14560)
+
+Supported frontend commands (JSON over WS):
+
+- `ARM_AND_START` with `waypoints[]` (GPS-fix wait → GUIDED → arm
+  retries → AUTO → MISSION_START)
+- `PAUSE` / `RESUME` / `RTL` / `ABORT` / `LAND` / `TEST`
+
+## Deployment (Railway)
+
+Project: **drone UTM** (workspace: _Jacob's Projects_). Two services
+deployed from this repo:
+
+| Service    | Builder            | Root               | URL                                                        |
+| ---------- | ------------------ | ------------------ | ---------------------------------------------------------- |
+| `frontend` | RAILPACK (webpack) | repo root          | https://frontend-production-4734.up.railway.app            |
+| `backend`  | Dockerfile         | `mavlink/backend/` | https://backend-production-4b7e.up.railway.app (WebSocket) |
+
+Deploy config lives in two files:
+
+- **`railway.json`** at repo root — builds the Next.js standalone
+  output, copies `.next/static` + `public/` into `.next/standalone/`,
+  starts `node .next/standalone/server.js`.
+- **`mavlink/backend/railway.json`** — forces `builder: DOCKERFILE`
+  so the Python image is built from `mavlink/backend/Dockerfile`.
+
+Required service env vars:
+
+- `frontend`: all `NEXT_PUBLIC_*` vars + `ANTHROPIC_API_KEY` +
+  `HOSTNAME=0.0.0.0` (so the standalone Next server binds to the
+  interface Railway's healthcheck probes).
+- `backend`: `MAVLINK_PORT`, `SITL_CMD_HOST`, `SITL_CMD_PORT`.
+
+Redeploy from CLI:
+
+```bash
+railway up --service frontend --detach     # from repo root
+railway up --service backend  --detach     # from mavlink/backend/
+```
+
+> **SITL is not on Railway.** Railway doesn't expose arbitrary UDP
+> ingress publicly, so SITL runs locally (or in another VM) and the
+> backend's UDP listener on Railway will stay idle until you tunnel
+> MAVLink traffic to it (e.g. via `frp` over TCP, or a VPN).
+
+## Repo layout
+
+```
+.
+├── src/                   # Next.js app + UI (app router, stores, hooks)
+├── public/Cesium/         # Cesium runtime assets (served as static)
+├── mavlink/
+│   ├── backend/           # Python MAVLink↔WS bridge + flight logger
+│   ├── sitl/              # ArduPilot SITL Dockerfile + entrypoint
+│   └── docker-compose.yml # SITL + backend stack
+├── backend/drone-route-kr # (optional) rasterised-terrain router
+├── next.config.ts         # Cesium externalise + webpack build
+├── railway.json           # Frontend deploy config
+└── docs/                  # (removed — see repo history for archived design notes)
+```
+
+## License
+
+Proprietary — see project owners.
