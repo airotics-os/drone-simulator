@@ -27,7 +27,15 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from src.router import (
+# GDAL/rasterio performance tuning for remote COG reads over S3/HTTP.
+# Safe defaults — don't override values set in the environment.
+os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif,.tiff")
+os.environ.setdefault("GDAL_CACHEMAX", "512")
+os.environ.setdefault("VSI_CACHE", "TRUE")
+os.environ.setdefault("VSI_CACHE_SIZE", "33554432")
+
+from src.router import (  # noqa: E402 — import after GDAL env is set
     DEFAULT_MAX_ALTITUDE_M,
     DEFAULT_SAFETY_ALTITUDE_M,
     ROUTING_ALGORITHM,
@@ -36,6 +44,20 @@ from src.router import (
     plan_route_stream,
     plan_route_stream_dstar,
 )
+
+
+_REMOTE_PREFIXES = ("/vsis3/", "/vsicurl/", "/vsigs/", "/vsiaz/",
+                    "http://", "https://", "s3://")
+
+
+def _is_remote(path: str) -> bool:
+    return path.startswith(_REMOTE_PREFIXES)
+
+
+def _dsm_reachable(path: str) -> bool:
+    # Local paths hit the filesystem; remote VSI/URL paths are assumed reachable
+    # (rasterio will surface the real error on first open).
+    return _is_remote(path) or Path(path).exists()
 
 # ── App setup ──────────────────────────────────────────────────────────────────
 app = FastAPI(
@@ -57,8 +79,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# DSM path from environment (set in root .env or as env var)
-DSM_PATH: str = os.environ.get("DSM_PATH", "data/sk_dsm_epsg5179.tif")
+# DSM path from environment (set in root .env or as env var).
+# Can be a local filesystem path or a GDAL VSI / URL reference, e.g.:
+#   data/sk_dsm_cog.tif
+#   /vsis3/my-bucket/sk_dsm_cog.tif
+#   /vsicurl/https://bucket.example.com/sk_dsm_cog.tif
+DSM_PATH: str = os.environ.get("DSM_PATH", "data/sk_dsm_cog.tif")
 
 
 # ── Request / Response schemas ─────────────────────────────────────────────────
@@ -123,11 +149,11 @@ class RouteRequest(BaseModel):
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 @app.get("/health")
 def health_check() -> dict:
-    dsm_exists = Path(DSM_PATH).exists()
     return {
         "status": "ok",
-        "dsm_loaded": dsm_exists,
+        "dsm_loaded": _dsm_reachable(DSM_PATH),
         "dsm_path": DSM_PATH,
+        "dsm_remote": _is_remote(DSM_PATH),
         "algorithm": ROUTING_ALGORITHM,
     }
 
@@ -156,13 +182,14 @@ def compute_route(req: RouteRequest) -> dict:
     dsm_path = DSM_PATH
     algo = _resolve_algorithm(req)
 
-    if not Path(dsm_path).exists():
+    if not _dsm_reachable(dsm_path):
         raise HTTPException(
             status_code=503,
             detail=(
                 f"DSM file not found at '{dsm_path}'. "
                 "Place your South Korea GeoTIFF in the data/ directory and set "
-                "DSM_PATH in your .env file."
+                "DSM_PATH in your .env file, or point it at a /vsis3/ or "
+                "/vsicurl/ bucket URL."
             ),
         )
 
@@ -236,12 +263,13 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
       {"type": "done", "total_waypoints": N}
       {"type": "error", "message": "..."}
     """
-    if not Path(DSM_PATH).exists():
+    if not _dsm_reachable(DSM_PATH):
         raise HTTPException(
             status_code=503,
             detail=(
                 f"DSM file not found at '{DSM_PATH}'. "
-                "Place your South Korea GeoTIFF in the data/ directory."
+                "Place your South Korea GeoTIFF in the data/ directory, or "
+                "point DSM_PATH at a /vsis3/ or /vsicurl/ bucket URL."
             ),
         )
 

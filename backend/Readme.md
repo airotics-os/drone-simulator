@@ -7,71 +7,84 @@
 ## Project Structure
 
 ```
-drone-route-kr/
+backend/
 ├── data/
-│   └── sk_dsm_epsg5179.tif     # Your South Korea DSM GeoTIFF (add manually)
+│   └── sk_dsm_cog.tif          # Your South Korea DSM COG (local dev only; prod reads from bucket)
 ├── src/
 │   ├── __init__.py
 │   ├── geo_utils.py            # Coordinate transforms: WGS84 ↔ raster CRS (EPSG:5179/5186)
-│   ├── router.py               # 3D A* routing engine
+│   ├── router.py               # 3D A* / D* Lite routing engine
+│   ├── dstar_lite.py           # D* Lite incremental replanner
 │   └── api.py                  # FastAPI app with /health and /api/route endpoints
-├── venv/                       # Python virtual environment
+├── scripts/                    # DSM download / merge / validate utilities
 ├── main.py                     # Entry point (loads .env, starts uvicorn on port 8000)
-├── requirements.txt
-└── .env.example
+├── railway.json                # Railway deploy config (pip install + python main.py)
+└── requirements.txt
 ```
+
+In production the DSM is a Cloud-Optimized GeoTIFF stored in a Railway object bucket; the backend reads it over S3 using GDAL's `/vsis3/` driver — no 271 MB download on every boot.
 
 ---
 
 ## Requirements
 
 - Python 3.11+
-- A South Korea DSM GeoTIFF where **pixel value = terrain height + building height (metres)**
+- A South Korea DSM Cloud-Optimized GeoTIFF where **pixel value = terrain height + building height (metres)**
 - Supported CRS: EPSG:5179, EPSG:5186, or any CRS readable by rasterio
 
 ---
 
-## Setup
+## Local setup
 
 ### 1. Add your DSM file
 
-Place your South Korea surface model GeoTIFF inside the `data/` directory:
+Place your South Korea surface model COG inside the `data/` directory:
 
 ```
-backend/drone-route-kr/data/sk_dsm_epsg5179.tif
+backend/data/sk_dsm_cog.tif
 ```
 
-### 2. Set the DSM path in the root `.env`
+If you only have a plain GeoTIFF, convert it to a COG once:
 
-The root `.env` already contains:
+```bash
+gdal_translate input.tif backend/data/sk_dsm_cog.tif \
+  -of COG \
+  -co COMPRESS=DEFLATE \
+  -co BLOCKSIZE=512 \
+  -co OVERVIEWS=AUTO
+```
+
+### 2. Set `DSM_PATH` in the root `.env`
 
 ```env
-DSM_PATH=backend/drone-route-kr/data/sk_dsm_epsg5179.tif
-```
+# Local file
+DSM_PATH=backend/data/sk_dsm_cog.tif
 
-Change this to an absolute path if needed:
-
-```env
-DSM_PATH=C:/data/korea_dsm.tif
+# Or stream from a Railway bucket
+DSM_PATH=/vsis3/my-bucket/sk_dsm_cog.tif
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_S3_ENDPOINT=bucket-production-xxxx.up.railway.app
+AWS_HTTPS=YES
+AWS_VIRTUAL_HOSTING=FALSE
+AWS_REGION=auto
 ```
 
 ### 3. Install dependencies
 
 ```bash
-cd backend/drone-route-kr
-venv/Scripts/pip install -r requirements.txt   # Windows
-# or
+cd backend
+python -m venv venv
 venv/bin/pip install -r requirements.txt       # Linux / macOS
+# or
+venv/Scripts/pip install -r requirements.txt   # Windows
 ```
 
 ### 4. Start the server
 
 ```bash
-# Windows
-venv/Scripts/python main.py
-
-# Linux / macOS
-venv/bin/python main.py
+venv/bin/python main.py          # Linux / macOS
+venv/Scripts/python main.py      # Windows
 ```
 
 Server starts at: `http://localhost:8000`
@@ -91,7 +104,7 @@ Check server status and whether the DSM file is loaded.
 {
   "status": "ok",
   "dsm_loaded": true,
-  "dsm_path": "backend/drone-route-kr/data/sk_dsm_epsg5179.tif"
+  "dsm_path": "backend/data/sk_dsm_cog.tif"
 }
 ```
 
@@ -192,9 +205,15 @@ Coordinates are `[longitude, latitude, altitude_msl]`.
 
 ## Environment Variables
 
-| Variable   | Default                                           | Description             |
-| ---------- | ------------------------------------------------- | ----------------------- |
-| `DSM_PATH` | `backend/drone-route-kr/data/sk_dsm_epsg5179.tif` | Path to DSM GeoTIFF     |
-| `HOST`     | `0.0.0.0`                                         | Bind address            |
-| `PORT`     | `8000`                                            | Server port             |
-| `RELOAD`   | `true`                                            | Hot-reload on file save |
+| Variable                | Default                       | Description                                            |
+| ----------------------- | ----------------------------- | ------------------------------------------------------ |
+| `DSM_PATH`              | `backend/data/sk_dsm_cog.tif` | Local path or `/vsis3/…` / `/vsicurl/…` URL to the DSM |
+| `HOST`                  | `0.0.0.0`                     | Bind address                                           |
+| `DRONE_ROUTE_PORT`      | `8000`                        | Server port                                            |
+| `RELOAD`                | `true`                        | Hot-reload on file save (dev only)                     |
+| `AWS_ACCESS_KEY_ID`     | —                             | S3/bucket key (only when DSM is remote)                |
+| `AWS_SECRET_ACCESS_KEY` | —                             | S3/bucket secret                                       |
+| `AWS_S3_ENDPOINT`       | —                             | Bucket endpoint host (for Railway bucket)              |
+| `AWS_HTTPS`             | `YES`                         | Use HTTPS to talk to the bucket                        |
+| `AWS_VIRTUAL_HOSTING`   | `FALSE`                       | Use path-style addressing (Railway bucket)             |
+| `AWS_REGION`            | `auto`                        | Region hint                                            |

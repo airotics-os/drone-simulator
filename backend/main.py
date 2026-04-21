@@ -2,7 +2,7 @@
 Entry point for the Drone Route KR FastAPI server.
 
 Usage:
-    # From the drone-route-kr/ directory:
+    # From the backend/ directory:
     python main.py
 
     # Or with uvicorn directly:
@@ -11,12 +11,12 @@ Usage:
 import os
 from pathlib import Path
 
-# Load .env from the project root (two levels up) if python-dotenv is available
+# Load .env from the project root (one level up) if python-dotenv is available
 try:
     from dotenv import load_dotenv
 
     # Try root .env first, then local .env
-    root_env = Path(__file__).parent.parent.parent / ".env"
+    root_env = Path(__file__).parent.parent / ".env"
     local_env = Path(__file__).parent / ".env"
 
     if root_env.exists():
@@ -35,6 +35,6 @@ if __name__ == "__main__":
     reload = os.environ.get("RELOAD", "true").lower() == "true"
 
     print(f"Starting Drone Route KR on http://{host}:{port}")
-    print(f"DSM path: {os.environ.get('DSM_PATH', 'data/sk_dsm_epsg5179.tif')}")
+    print(f"DSM path: {os.environ.get('DSM_PATH', 'data/sk_dsm_cog.tif')}")
 
     uvicorn.run("src.api:app", host=host, port=port, reload=reload)

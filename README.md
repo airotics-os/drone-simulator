@@ -25,9 +25,10 @@ Three tiers, each independently deployable:
   commands (arm, mode, mission upload, pause/resume/RTL/land).
 - **`mavlink/sitl/`** — Docker image running ArduPilot SITL
   (ArduCopter) bound to UDP 14550/14551/14560 + TCP 5760.
-- **`backend/drone-route-kr/`** — separate Python service for A\* /
-  D\*-Lite route planning on rasterised terrain (not wired into the
-  default compose stack).
+- **`backend/`** — FastAPI Python service for A\* / D\*-Lite route
+  planning on rasterised terrain (DSM GeoTIFF). Deployed as a separate
+  Railway service; DSM COG is read from a Railway object bucket via
+  GDAL's `/vsis3/` driver.
 
 ## Quick start (local)
 
@@ -161,7 +162,7 @@ railway up --service backend  --detach     # from mavlink/backend/
 │   ├── backend/           # Python MAVLink↔WS bridge + flight logger
 │   ├── sitl/              # ArduPilot SITL Dockerfile + entrypoint
 │   └── docker-compose.yml # SITL + backend stack
-├── backend/drone-route-kr # (optional) rasterised-terrain router
+├── backend/               # FastAPI rasterised-terrain router (A* / D* Lite)
 ├── next.config.ts         # Cesium externalise + webpack build
 ├── railway.json           # Frontend deploy config
 └── docs/                  # (removed — see repo history for archived design notes)
