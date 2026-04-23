@@ -5,6 +5,8 @@
 
   "nav.commandCenter": "지휘 센터",
   "nav.commandCenter.desc": "개요",
+  "nav.connection": "연결",
+  "nav.connection.desc": "차량 연결",
   "nav.flightControl": "비행 제어",
   "nav.flightControl.desc": "실시간 운영",
   "nav.fleetStatus": "함대 현황",

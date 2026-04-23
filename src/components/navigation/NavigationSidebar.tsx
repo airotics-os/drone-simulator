@@ -20,6 +20,7 @@ import {
   Cpu,
   Signal,
   Wifi,
+  Plug,
   FileText,
 } from "lucide-react";
 import { useUser } from "@/context/UserContext";
@@ -40,6 +41,12 @@ export default function NavigationSidebar() {
       href: "/dashboard",
       icon: LayoutDashboard,
       description: t("nav.commandCenter.desc"),
+    },
+    {
+      name: t("nav.connection"),
+      href: "/connection",
+      icon: Plug,
+      description: t("nav.connection.desc"),
     },
     {
       name: t("nav.flightControl"),

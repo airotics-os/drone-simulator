@@ -5,6 +5,8 @@
 
   "nav.commandCenter": "Command Center",
   "nav.commandCenter.desc": "Overview",
+  "nav.connection": "Connection",
+  "nav.connection.desc": "Link to Vehicle",
   "nav.flightControl": "Flight Control",
   "nav.flightControl.desc": "Live Operations",
   "nav.fleetStatus": "Fleet Status",
