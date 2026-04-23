@@ -1,0 +1,67 @@
+# ─────────────────────────────────────────────────────────────────
+# Hardware-only deployment
+# ─────────────────────────────────────────────────────────────────
+# Runs the Python MAVLink backend WITHOUT the ArduPilot SITL container.
+#
+# Expects an external `mavproxy` bridge on the host machine forwarding
+# the real flight controller (serial/USB) to UDP. Either:
+#   * Let the frontend launch it via `POST /api/connect` (which calls
+#     /connect on port 3002 of this backend, and mavproxy is spawned
+#     inside this container — requires a mounted serial device), OR
+#   * Run mavproxy manually on the host and point its --out at
+#     udp:host.docker.internal:14550.
+#
+# Build context is the same image used by the standard stack, so we do
+# not duplicate dependencies. Run from this directory:
+#
+#   docker compose -f docker-compose.hardware.yml up --build
+#
+# ─────────────────────────────────────────────────────────────────
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: mavlink-backend:hardware
+    container_name: mavlink-backend-hardware
+    restart: unless-stopped
+
+    # Listen for external mavproxy traffic pushed to the host, and allow
+    # the subprocess-manager path to reach a mavproxy on the host if
+    # someone prefers that.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    ports:
+      - "3001:3001"        # WebSocket telemetry → frontend
+      - "3002:3002"        # HTTP control API (POST /connect)
+      - "14550:14550/udp"  # MAVLink UDP in — external mavproxy pushes here
+
+    environment:
+      # Ingress ports
+      - MAVLINK_PORT=14550
+      - WS_PORT=3001
+      - HTTP_PORT=3002
+      # Reported through GET /connection so the UI labels itself correctly.
+      - TELEMETRY_MODE=real
+      # No SITL to talk to — point command socket at localhost so the
+      # outbound path is a no-op until a real link is present.
+      - SITL_CMD_HOST=127.0.0.1
+      - SITL_CMD_PORT=14560
+      # Where mavproxy (if launched by this backend) should forward to.
+      # 127.0.0.1 keeps the bridge strictly inside this container.
+      - MAVPROXY_OUT_HOST=127.0.0.1
+
+    # Uncomment to expose a USB serial device into the container so the
+    # in-container mavproxy subprocess can bind to it. Adjust the path
+    # to match the host device (e.g. /dev/ttyACM0, /dev/ttyUSB0, COMx).
+    # devices:
+    #   - "/dev/ttyACM0:/dev/ttyACM0"
+
+    networks:
+      - mavnet
+
+networks:
+  mavnet:
+    driver: bridge

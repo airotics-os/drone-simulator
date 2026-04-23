@@ -10,7 +10,9 @@ FROM python:3.12-slim
 WORKDIR /app
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        procps \
  && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,6 +24,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY *.py ./
 
-EXPOSE 3001
+EXPOSE 3001 3002
 
 CMD ["python", "main.py"]

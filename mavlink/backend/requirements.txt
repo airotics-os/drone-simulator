@@ -1,2 +1,5 @@
 pymavlink==2.4.42
 websockets==13.1
+aiohttp==3.10.11
+MAVProxy==1.8.71
+pyserial>=3.5

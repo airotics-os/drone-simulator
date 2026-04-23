@@ -1,16 +1,20 @@
 """MAVLink-to-WebSocket bridge entrypoint.
 
-Runs three coroutines on one asyncio loop:
+Runs four coroutines on one asyncio loop:
 
   1. UDP transport       — receive MAVLink telemetry, dispatch commands
   2. WebSocket server    — accept frontend clients, broadcast telemetry
-  3. Heartbeat + watchdog ticks (1 Hz each)
+  3. HTTP control server — POST /connect spawns mavproxy for real hardware
+  4. Heartbeat + watchdog ticks (1 Hz each)
 
-Data flow:
+Data flow (SITL mode):
   SITL --UDP/14550--> transport --> telemetry.apply_message --> drone state
   SITL --UDP/cmd --> transport --> mission/command acks --> server
   server --WS--> telemetry broadcast + event forwarding
   server --UDP/14560--> transport --> SITL (commands, mission items)
+
+Data flow (hardware mode):
+  FC --serial/USB--> mavproxy --UDP/14550--> transport --> drone state
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from pymavlink.dialects.v20 import common as mavlink2
 
 import commands
 import flight_logger as flog
+from connect_server import BridgeManager, run_http_server
 from models import DroneTelemetry, MissionOffset
 from server import WsServer
 from telemetry import apply_message
@@ -36,6 +41,7 @@ log = logging.getLogger("mavlink.main")
 MAVLINK_PORT = int(os.environ.get("MAVLINK_PORT", "14550"))
 # Railway injects PORT; honor it when present so ingress maps correctly.
 WS_PORT = int(os.environ.get("PORT") or os.environ.get("WS_PORT") or "3001")
+HTTP_PORT = int(os.environ.get("HTTP_PORT", "3002"))
 SITL_CMD_HOST = os.environ.get("SITL_CMD_HOST", "sitl")
 SITL_CMD_PORT = int(os.environ.get("SITL_CMD_PORT", "14560"))
 
@@ -87,7 +93,43 @@ class Bridge:
         self._cmd_addr: tuple[str, int] = (SITL_CMD_HOST, SITL_CMD_PORT)
         self._telemetry_transport: Optional[asyncio.DatagramTransport] = None
         self._command_transport: Optional[asyncio.DatagramTransport] = None
+        self._listen_port: int = MAVLINK_PORT
+        self._rebind_lock = asyncio.Lock()
         self.server: Optional[WsServer] = None
+
+    # ── Telemetry port lifecycle (Strategy B) ─────────────────────────
+
+    @property
+    def listen_port(self) -> int:
+        return self._listen_port
+
+    async def rebind_telemetry(self, port: int) -> int:
+        """Move the MAVLink UDP socket to `port` at runtime.
+
+        The new socket is created BEFORE the old one is closed, so a failing
+        bind (another GCS on the same port) leaves the current link intact
+        and surfaces as `OSError(EADDRINUSE)` to the caller. Returns the
+        port we ended up on.
+        """
+        async with self._rebind_lock:
+            if port == self._listen_port and self._telemetry_transport is not None:
+                return self._listen_port
+
+            loop = asyncio.get_running_loop()
+            new_transport, _ = await loop.create_datagram_endpoint(
+                lambda: _MavlinkProtocol(self, is_command_socket=False),
+                local_addr=("0.0.0.0", port),
+            )
+
+            old_transport = self._telemetry_transport
+            self._telemetry_transport = new_transport
+            self._listen_port = port
+            # The previous peer address is meaningless on the new socket.
+            self.sitl_addr = None
+            if old_transport is not None:
+                old_transport.close()
+            log.info("Telemetry socket rebound to UDP %d", port)
+            return port
 
     # ── UDP send paths ────────────────────────────────────────────────
 
@@ -201,6 +243,7 @@ async def _run() -> None:
         local_addr=("0.0.0.0", MAVLINK_PORT),
     )
     bridge._telemetry_transport = telemetry_transport
+    bridge._listen_port = MAVLINK_PORT
     log.info("Listening for MAVLink on UDP %d", MAVLINK_PORT)
 
     # Ephemeral local port for outbound commands; responses come back here.
@@ -214,8 +257,11 @@ async def _run() -> None:
     server = WsServer(bridge, WS_PORT)
     bridge.server = server
 
+    bridge_manager = BridgeManager(bridge)
+
     await asyncio.gather(
         server.start(),
+        run_http_server(bridge_manager, HTTP_PORT),
         _heartbeat_loop(bridge),
         _watchdog_loop(bridge),
     )
