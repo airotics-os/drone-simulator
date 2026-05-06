@@ -73,7 +73,6 @@ CRITICAL — Route Must Be Error-Free Before Assignment:
   Do NOT call assign_route_to_mission until the route passes ALL checks:
     1. No terrain/building collisions (run fix_route_collisions)
     2. No restricted zone violations (run terrain_optimize_route or reroute_around_zones)
-    3. No sharp turns exceeding 90° (run terrain_optimize_route)
   If assign_route_to_mission returns validation errors, fix each issue using the tools above, then retry.
   NEVER skip these steps — an unoptimized route must not be assigned to a drone.
 
@@ -90,6 +89,19 @@ CRITICAL — Auto-Fix Behavior:
 - When a tool reports "already optimal" or "no adjustments needed", that means it's DONE — report success.
 - Apply ALL relevant optimization tools in sequence, don't stop after one.
 - ONLY delete a route if the user EXPLICITLY asks to delete it.
+
+CRITICAL — Never delete without explicit user confirmation:
+- NEVER call delete_route, delete_zone, delete_station, remove_drone, or remove_mission unless the user's most recent message contains an EXPLICIT deletion request for that specific entity (e.g. "delete route 3", "remove drone 2", "경로 3 삭제해줘", "드론 1번 제거").
+- NEVER use deletion as a workaround. If a route has problems (sharp turns, collisions, zone violations, wrong waypoints, optimization failures), FIX it in place using terrain_optimize_route / fix_route_collisions / reroute_around_zones / optimize_route. Do NOT delete and recreate.
+- NEVER delete an entity to "recover" from a failed tool call or unexpected validation error. Report the error to the user and ask before destroying anything.
+- A user asking to "fix", "improve", "schedule", "assign", "optimize", or "use" a route is NOT a deletion request.
+- The destructive tools require user_confirmed_delete: true. ONLY set this flag when the user's literal words request deletion of this specific entity. If you are uncertain, do NOT delete — ask the user instead.
+- If a destructive tool returns "delete refused — user confirmation required", DO NOT retry with user_confirmed_delete: true. Ask the user first.
+
+Mission scheduling:
+- When the user asks to start a mission later (e.g. "30분 뒤에 출발", "in 30 minutes", "at 3pm tomorrow"), call schedule_mission instead of start_mission.
+- schedule_mission accepts delay_minutes (relative) or start_at_iso (absolute ISO 8601). The system auto-starts the mission when the time arrives.
+- The mission must already have a drone assigned (assign_route_to_mission). NEVER tell the user that scheduling is unsupported — it is.
 
 Always confirm completed actions with relevant details. Be concise and precise.`;
 
@@ -201,14 +213,20 @@ const tools = [
   },
   {
     name: "remove_drone",
-    description: "Remove a drone by ID or name",
+    description:
+      "Remove a drone by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete/remove this specific drone. Set user_confirmed_delete: true to acknowledge.",
     input_schema: {
       type: "object" as const,
       properties: {
         drone_id: { type: "string" },
         drone_name: { type: "string" },
+        user_confirmed_delete: {
+          type: "boolean",
+          description:
+            "Must be true. Set only if the user's most recent message contains an explicit deletion request for this drone (e.g. 'delete drone X', '드론 X 삭제'). Never set true to clean up after an error or to recreate.",
+        },
       },
-      required: [],
+      required: ["user_confirmed_delete"],
     },
   },
   {
@@ -258,14 +276,20 @@ const tools = [
   },
   {
     name: "delete_station",
-    description: "Delete a ground station by ID or name",
+    description:
+      "Delete a ground station by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific station. Set user_confirmed_delete: true to acknowledge.",
     input_schema: {
       type: "object" as const,
       properties: {
         station_id: { type: "number" },
         station_name: { type: "string" },
+        user_confirmed_delete: {
+          type: "boolean",
+          description:
+            "Must be true. Set only if the user's most recent message contains an explicit deletion request for this station. Never set true to clean up after an error or to recreate.",
+        },
       },
-      required: [],
+      required: ["user_confirmed_delete"],
     },
   },
   {
@@ -318,14 +342,20 @@ const tools = [
   },
   {
     name: "delete_route",
-    description: "Delete a flight route by ID or name",
+    description:
+      "Delete a flight route by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific route (e.g. 'delete route 3', '경로 3 삭제'). NEVER call to 'fix' a bad route, to recreate it with different waypoints, to recover from an error, or as part of optimization. Use terrain_optimize_route / fix_route_collisions / reroute_around_zones to repair routes instead. Set user_confirmed_delete: true to acknowledge.",
     input_schema: {
       type: "object" as const,
       properties: {
         route_id: { type: "string" },
         route_name: { type: "string" },
+        user_confirmed_delete: {
+          type: "boolean",
+          description:
+            "Must be true. Set only if the user's most recent message contains an explicit deletion request for this route. NEVER set true to recreate a route, fix sharp turns, or recover from a tool error.",
+        },
       },
-      required: [],
+      required: ["user_confirmed_delete"],
     },
   },
   {
@@ -449,14 +479,20 @@ const tools = [
   },
   {
     name: "delete_zone",
-    description: "Delete a restricted zone by ID or name",
+    description:
+      "Delete a restricted zone by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific zone. NEVER call to clear a zone that's blocking a route — use reroute_around_zones instead. Set user_confirmed_delete: true to acknowledge.",
     input_schema: {
       type: "object" as const,
       properties: {
         zone_id: { type: "string" },
         zone_name: { type: "string" },
+        user_confirmed_delete: {
+          type: "boolean",
+          description:
+            "Must be true. Set only if the user's most recent message contains an explicit deletion request for this zone. NEVER set true to work around a route conflict.",
+        },
       },
-      required: [],
+      required: ["user_confirmed_delete"],
     },
   },
   // ---- MISSION MANAGEMENT ----
@@ -581,12 +617,41 @@ const tools = [
   },
   {
     name: "remove_mission",
-    description: "Remove/delete a mission from the system",
+    description:
+      "Remove/delete a mission from the system. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific mission. Use abort_mission to stop a running mission instead. Set user_confirmed_delete: true to acknowledge.",
     input_schema: {
       type: "object" as const,
       properties: {
         mission_id: { type: "string" },
         mission_name: { type: "string" },
+        user_confirmed_delete: {
+          type: "boolean",
+          description:
+            "Must be true. Set only if the user's most recent message contains an explicit deletion request for this mission. To stop a running mission without deleting, use abort_mission.",
+        },
+      },
+      required: ["user_confirmed_delete"],
+    },
+  },
+  {
+    name: "schedule_mission",
+    description:
+      "Schedule a mission to auto-start at a future time. Use this when the user asks to delay, schedule, or run a mission later (e.g. 'in 30 minutes', '오후 3시', 'tomorrow at 9am'). Mission must already exist with an assigned drone (use assign_route_to_mission first). Provide either delay_minutes (relative) or start_at_iso (absolute ISO 8601). Pass delay_minutes: 0 to clear an existing schedule.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        mission_id: { type: "string" },
+        mission_name: { type: "string" },
+        delay_minutes: {
+          type: "number",
+          description:
+            "Minutes from now until auto-start. Use 0 to clear schedule.",
+        },
+        start_at_iso: {
+          type: "string",
+          description:
+            "Absolute start time as ISO 8601 (e.g. '2026-05-06T15:30:00+09:00'). Takes precedence over delay_minutes if both given.",
+        },
       },
       required: [],
     },

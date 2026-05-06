@@ -133,8 +133,6 @@ const MAX_DESCENT_RATE = 3;
 const MIN_SPEED = 1;
 /** Maximum allowed speed in m/s. */
 const MAX_SPEED = 30;
-/** Maximum turn angle in degrees at any waypoint (0 = straight, 180 = full U-turn). */
-const MAX_TURN_ANGLE = 90;
 
 /** Haversine distance (metres) between two waypoints. */
 function haversineDistance(a: RouteWaypoint, b: RouteWaypoint): number {
@@ -168,45 +166,6 @@ function getClimbRate(a: RouteWaypoint, b: RouteWaypoint): number | null {
   if (speed <= 0) return null;
   const travelTime = dist3d / speed;
   return dAlt / travelTime;
-}
-
-/**
- * Turn angle (degrees) at waypoint B in the sequence A → B → C.
- * 0° = straight ahead, 180° = full U-turn.
- * Returns null if any two points coincide.
- */
-function getTurnAngle(
-  a: RouteWaypoint,
-  b: RouteWaypoint,
-  c: RouteWaypoint,
-): number | null {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  // Bearing from B to A
-  const bearingBA = Math.atan2(
-    Math.sin(toRad(a.longitude - b.longitude)) * Math.cos(toRad(a.latitude)),
-    Math.cos(toRad(b.latitude)) * Math.sin(toRad(a.latitude)) -
-      Math.sin(toRad(b.latitude)) *
-        Math.cos(toRad(a.latitude)) *
-        Math.cos(toRad(a.longitude - b.longitude)),
-  );
-  // Bearing from B to C
-  const bearingBC = Math.atan2(
-    Math.sin(toRad(c.longitude - b.longitude)) * Math.cos(toRad(c.latitude)),
-    Math.cos(toRad(b.latitude)) * Math.sin(toRad(c.latitude)) -
-      Math.sin(toRad(b.latitude)) *
-        Math.cos(toRad(c.latitude)) *
-        Math.cos(toRad(c.longitude - b.longitude)),
-  );
-  // Angle between the incoming and outgoing directions
-  // bearingBA is the reverse of travel direction A→B, bearingBC is forward B→C
-  // The turn angle = 180° - angle between BA and BC
-  let diff = Math.abs(bearingBA - bearingBC);
-  if (diff > Math.PI) diff = 2 * Math.PI - diff;
-  const turnAngle = 180 - (diff * 180) / Math.PI;
-  // If distances are essentially zero, angle is meaningless
-  if (haversineDistance(a, b) < 0.1 || haversineDistance(b, c) < 0.1)
-    return null;
-  return turnAngle;
 }
 
 function generateCircleWaypointsFromCenterEdge(
@@ -2113,20 +2072,6 @@ export default function MissionsPage() {
           `${aboveMax.length} waypoint(s) above maximum altitude (${MAX_ALTITUDE}m)`,
         );
       }
-      // Check turn angle at each middle waypoint
-      for (let i = 1; i < activeDrawingWaypoints.length - 1; i++) {
-        const angle = getTurnAngle(
-          activeDrawingWaypoints[i - 1],
-          activeDrawingWaypoints[i],
-          activeDrawingWaypoints[i + 1],
-        );
-        if (angle !== null && angle > MAX_TURN_ANGLE) {
-          violations.push(
-            `WP${i + 1}: turn angle ${angle.toFixed(0)}° exceeds max ${MAX_TURN_ANGLE}°`,
-          );
-        }
-      }
-
       // Check climb/descent rate between consecutive waypoints
       for (let i = 0; i < activeDrawingWaypoints.length - 1; i++) {
         const rate = getClimbRate(
@@ -4951,27 +4896,6 @@ export default function MissionsPage() {
                                                   {isClimbViolation
                                                     ? `Climb rate ${rate.toFixed(1)} m/s exceeds max ${MAX_CLIMB_RATE} m/s`
                                                     : `Descent rate ${Math.abs(rate).toFixed(1)} m/s exceeds max ${MAX_DESCENT_RATE} m/s`}
-                                                </div>
-                                              );
-                                            })()}
-                                          {/* ─── Turn angle warning ─── */}
-                                          {idx > 0 &&
-                                            idx < route.waypoints.length - 1 &&
-                                            (() => {
-                                              const angle = getTurnAngle(
-                                                route.waypoints[idx - 1],
-                                                wp,
-                                                route.waypoints[idx + 1],
-                                              );
-                                              if (
-                                                angle === null ||
-                                                angle <= MAX_TURN_ANGLE
-                                              )
-                                                return null;
-                                              return (
-                                                <div className="ml-5 flex items-center gap-1.5 py-0.5 px-2 text-[8px] font-semibold rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                                                  <Navigation className="w-3 h-3 flex-shrink-0" />
-                                                  {`Turn ${angle.toFixed(0)}° at WP${wp.waypointNumber ?? idx + 1} exceeds max ${MAX_TURN_ANGLE}°`}
                                                 </div>
                                               );
                                             })()}

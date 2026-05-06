@@ -326,6 +326,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           case "delete_zone": {
+            if (input.user_confirmed_delete !== true)
+              return "delete refused — user confirmation required. Only call delete_zone when the user has explicitly asked to delete this zone, and pass user_confirmed_delete: true. Ask the user first.";
             const zone = findZone(
               input.zone_id as string,
               input.zone_name as string,
@@ -472,6 +474,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           case "remove_drone": {
+            if (input.user_confirmed_delete !== true)
+              return "delete refused — user confirmation required. Only call remove_drone when the user has explicitly asked to remove this drone, and pass user_confirmed_delete: true. Ask the user first.";
             const drone = findDrone(
               input.drone_id as string,
               input.drone_name as string,
@@ -515,6 +519,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           case "delete_station": {
+            if (input.user_confirmed_delete !== true)
+              return "delete refused — user confirmation required. Only call delete_station when the user has explicitly asked to delete this station, and pass user_confirmed_delete: true. Ask the user first.";
             const st = findStation(
               input.station_id as number,
               input.station_name as string,
@@ -583,6 +589,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           case "delete_route": {
+            if (input.user_confirmed_delete !== true)
+              return "delete refused — user confirmation required. Only call delete_route when the user has EXPLICITLY asked to delete this specific route (e.g. 'delete route 3'). Do NOT delete to fix sharp turns, recreate the route, or recover from errors — use terrain_optimize_route / fix_route_collisions / reroute_around_zones instead. Ask the user first.";
             const route = findRoute(
               input.route_id as string,
               input.route_name as string,
@@ -978,24 +986,6 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               );
             }
 
-            // 3. Check sharp turns
-            const sharpTurns: string[] = [];
-            for (let i = 1; i < route.waypoints.length - 1; i++) {
-              const angle = turnAngle(
-                route.waypoints[i - 1],
-                route.waypoints[i],
-                route.waypoints[i + 1],
-              );
-              if (angle !== null && angle > MAX_TURN_ANGLE) {
-                sharpTurns.push(`WP${i + 1}: ${angle.toFixed(0)}°`);
-              }
-            }
-            if (sharpTurns.length > 0) {
-              errors.push(
-                `${sharpTurns.length} sharp turn(s) exceed ${MAX_TURN_ANGLE}° (${sharpTurns.join(", ")}) — run terrain_optimize_route to fix`,
-              );
-            }
-
             if (errors.length > 0) {
               return `Cannot assign route "${route.name}" — it has issues that must be fixed first:\n• ${errors.join("\n• ")}`;
             }
@@ -1084,6 +1074,57 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             return `Mission "${mission.name}" started with drone "${targetDrone.name}".`;
           }
 
+          case "schedule_mission": {
+            const mission = findMission(
+              input.mission_id as string,
+              input.mission_name as string,
+            );
+            if (!mission) return "Mission not found.";
+
+            const delayMinRaw = input.delay_minutes;
+            const startAtIso = input.start_at_iso as string | undefined;
+
+            // delay_minutes: 0 clears the schedule
+            if (
+              typeof delayMinRaw === "number" &&
+              delayMinRaw === 0 &&
+              !startAtIso
+            ) {
+              useDroneStore
+                .getState()
+                .updateMission(mission.id, { scheduledAt: undefined });
+              return `Schedule cleared for mission "${mission.name}".`;
+            }
+
+            let scheduledAt: number | undefined;
+            if (startAtIso) {
+              const parsed = Date.parse(startAtIso);
+              if (Number.isNaN(parsed))
+                return `Invalid start_at_iso: "${startAtIso}". Use ISO 8601, e.g. "2026-05-06T15:30:00+09:00".`;
+              scheduledAt = parsed;
+            } else if (typeof delayMinRaw === "number" && delayMinRaw > 0) {
+              scheduledAt = Date.now() + delayMinRaw * 60_000;
+            } else {
+              return "Provide delay_minutes (>0) or start_at_iso.";
+            }
+
+            if (scheduledAt <= Date.now())
+              return "Scheduled time is in the past — pick a future time.";
+
+            if (!mission.droneId)
+              return `Mission "${mission.name}" has no drone assigned. Run assign_route_to_mission first so it knows which drone to launch.`;
+
+            if (!["planned", "queued", "completed"].includes(mission.status))
+              return `Mission is "${mission.status}" — only planned/queued/completed missions can be scheduled.`;
+
+            useDroneStore.getState().updateMission(mission.id, { scheduledAt });
+
+            const drone = ds.drones.find((d) => d.id === mission.droneId);
+            const when = new Date(scheduledAt).toLocaleString();
+            const minsFromNow = Math.round((scheduledAt - Date.now()) / 60_000);
+            return `Mission "${mission.name}"${drone ? ` (drone "${drone.name}")` : ""} scheduled to auto-start at ${when} (in ~${minsFromNow} min).`;
+          }
+
           case "pause_mission": {
             const mission = findMission(
               input.mission_id as string,
@@ -1147,6 +1188,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           }
 
           case "remove_mission": {
+            if (input.user_confirmed_delete !== true)
+              return "delete refused — user confirmation required. Only call remove_mission when the user has explicitly asked to delete this mission, and pass user_confirmed_delete: true. To stop a running mission without deleting, use abort_mission. Ask the user first.";
             const mission = findMission(
               input.mission_id as string,
               input.mission_name as string,
