@@ -7,14 +7,22 @@ import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { checkDroneCollisions, type CollisionPair } from "@/lib/droneCollision";
 import { getMavLinkConvergenceSpeed } from "@/hooks/useMavLinkTelemetry";
 
-// When MAVLink is the telemetry source, SITL controls the drone — skip simulation overrides
-const isMavLink =
-  typeof process !== "undefined" &&
-  process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+// When MAVLink is the telemetry source, SITL controls the drone — skip simulation overrides.
+// Next.js inlines NEXT_PUBLIC_* env vars in client bundles at build time. The previous
+// `typeof process !== "undefined"` guard short-circuited to false in the browser (the
+// client bundle has no `process` global), which silently disabled every isMavLink-gated
+// branch, including the pre-handoff hold that prevents the drone from "dribbling" while
+// SITL is still arming.
+const isMavLink = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
 
 // Simulation parameters
 const SIMULATION_INTERVAL = 100; // ms
 const EARTH_RADIUS = 6371000; // meters
+// In MAVLink mode, hold the drone at the start waypoint for at most this
+// long while waiting for SITL to arm and convergence to fire. After this
+// window the simulator takes over so the route still plays out even when
+// the SITL/MAVLink backend is unavailable.
+const PRE_HANDOFF_HOLD_MS = 30_000;
 
 // Helper to calculate new position based on heading and speed
 function movePosition(
@@ -375,6 +383,37 @@ function simulateDrone(
   // Status-based simulation
   switch (drone.status) {
     case "flying": {
+      // MAVLink pre-handoff hold: status flips to "flying" the moment the
+      // user clicks Fly, but SITL/ArduPilot needs ~10-15 s to arm and start
+      // streaming valid GPS. Without this guard the simulator advances the
+      // drone along the path during that window — and once MAVLink finally
+      // takes over, convergence captures the (now drifted) sim position vs.
+      // the real SITL spawn and bleeds them together over 10 s, which the
+      // user sees as the drone "dribbling" before the real route begins.
+      // While waiting for handoff, freeze horizontal motion at the takeoff
+      // waypoint. Convergence in useMavLinkTelemetry flips telemetrySource
+      // to "mavlink" once SITL is delivering position; the simulator's
+      // mavlink bail-out below then yields fully to MAVLink.
+      //
+      // Bounded by PRE_HANDOFF_HOLD_MS so a missing SITL connection (no
+      // backend, mavproxy down, etc.) doesn't pin the drone forever — after
+      // the window we fall back to pure-simulation flight so the route still
+      // plays out. SITL handoff in normal use completes well under this.
+      if (isMavLink && drone.telemetrySource === "simulation") {
+        const startedAt = missions.find(
+          (m) => m.id === drone.currentMissionId,
+        )?.startedAt;
+        const holdElapsed = startedAt ? Date.now() - startedAt : Infinity;
+        if (holdElapsed < PRE_HANDOFF_HOLD_MS) {
+          telemetry.groundSpeed = 0;
+          telemetry.verticalSpeed = 0;
+          telemetry.pitch = 0;
+          telemetry.roll = 0;
+          dronePathProgress.delete(drone.id);
+          break;
+        }
+      }
+
       const mission = missions.find((m) => m.id === drone.currentMissionId);
       if (mission && mission.waypoints.length > 0) {
         const wpIndex = mission.currentWaypointIndex ?? 0;

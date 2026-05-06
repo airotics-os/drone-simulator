@@ -478,19 +478,33 @@ export function useMavLinkTelemetry() {
             const newSource = data.source as "simulation" | "mavlink";
 
             if (newSource === "simulation") {
-              // Disarm revert: hand control back to the simulation.
-              // Find the mavlink-tagged drone and reset it.
+              // Disarm revert: SITL has landed and disarmed. Reset the drone
+              // back to a clean idle state so the next mission start can run
+              // through the full simulation→mavlink handoff again. Without
+              // this, status stays "flying" with telemetrySource flipped to
+              // "simulation", which leaves the drone stuck — the pre-handoff
+              // hold in telemetrySimulation freezes it indefinitely because
+              // no future MAVLink convergence will fire (SITL is parked).
               const target = store.drones.find(
                 (d) => d.telemetrySource === "mavlink",
               );
               if (target) {
+                const activeMissionId = target.currentMissionId;
                 store.updateDrone(target.id, {
                   telemetrySource: "simulation",
+                  status: "idle",
+                  isTracking: false,
+                  currentMissionId: undefined,
                 });
+                if (activeMissionId) {
+                  // Surface the landing in the mission list so the UI doesn't
+                  // show a phantom "active" mission after SITL has parked.
+                  store.completeMission(activeMissionId);
+                }
                 convergenceState.delete(target.id);
                 positionFilterState.delete(target.id);
                 console.log(
-                  `[MAVLink] Telemetry source → simulation for ${target.name}`,
+                  `[MAVLink] Telemetry source → simulation for ${target.name} (mission ${activeMissionId ?? "none"} ended)`,
                 );
               }
             }
