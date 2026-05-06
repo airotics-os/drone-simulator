@@ -800,6 +800,31 @@ export function useTelemetrySimulation() {
         // from SITL telemetry — simulation would overwrite and cause flicker.
         if (drone.telemetrySource === "mavlink") return;
 
+        // MAVLink-mode pre-handoff: in MAVLink mode, MAVLink's flush
+        // writes real SITL battery/GPS/attitude every 500 ms even before
+        // arm. If the simulation loop also runs, every 100 ms it overrides
+        // batteryPercent (drained), pitch/roll (random ±2°), motorRpm
+        // (random), and signalStrength (range-based) — the HUD then
+        // oscillates between sim and SITL values ("two values"). Skip
+        // simulation entirely while we wait for SITL handoff so MAVLink
+        // is the sole writer. PRE_HANDOFF_HOLD_MS bounds this skip so a
+        // missing backend doesn't pin the drone forever.
+        if (
+          isMavLink &&
+          drone.status === "flying" &&
+          drone.telemetrySource === "simulation"
+        ) {
+          const startedAt = missions.find(
+            (m) => m.id === drone.currentMissionId,
+          )?.startedAt;
+          if (
+            startedAt !== undefined &&
+            Date.now() - startedAt < PRE_HANDOFF_HOLD_MS
+          ) {
+            return;
+          }
+        }
+
         // Safety check: skip simulation if the drone's route has collision
         if (drone.status === "flying" && drone.currentMissionId) {
           const mission = missions.find((m) => m.id === drone.currentMissionId);
