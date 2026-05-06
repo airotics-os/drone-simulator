@@ -89,7 +89,9 @@ function normalizeSource(
 ): { items: SourceItem[]; available: boolean; error?: string } {
   const d = (data ?? {}) as Record<string, unknown>;
   if (source === "/ports") {
-    const ports = Array.isArray(d.ports) ? (d.ports as Record<string, unknown>[]) : [];
+    const ports = Array.isArray(d.ports)
+      ? (d.ports as Record<string, unknown>[])
+      : [];
     const items: SourceItem[] = ports
       .map((p) => ({
         value: String(p.device ?? ""),
@@ -129,13 +131,15 @@ export default function ConnectionPage() {
   const [values, setValues] = useState<
     Record<string, Record<string, string | number>>
   >({});
-  const [sharedValues, setSharedValues] = useState<Record<string, string | number>>(
-    {},
-  );
+  const [sharedValues, setSharedValues] = useState<
+    Record<string, string | number>
+  >({});
   const [sources, setSources] = useState<Record<string, SourceState>>({});
 
   const [status, setStatus] = useState<UiStatus>("disconnected");
-  const [serverStatus, setServerStatus] = useState<ConnectionStatus | null>(null);
+  const [serverStatus, setServerStatus] = useState<ConnectionStatus | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
 
@@ -161,7 +165,9 @@ export default function ConnectionPage() {
         }
       } catch (err) {
         if (cancelled) return;
-        setSchemaError(err instanceof Error ? err.message : "Schema fetch failed");
+        setSchemaError(
+          err instanceof Error ? err.message : "Schema fetch failed",
+        );
       }
     })();
     return () => {
@@ -375,7 +381,8 @@ export default function ConnectionPage() {
         setStatus("error");
         if (res.status === 409) {
           setErrorMessage(
-            data?.error || "Port already in use — pick another or free it first.",
+            data?.error ||
+              "Port already in use — pick another or free it first.",
           );
         } else {
           setErrorMessage(data?.error || `Connect failed (${res.status})`);
@@ -459,7 +466,9 @@ export default function ConnectionPage() {
             </div>
 
             {!schema && !schemaError && (
-              <div className="text-xs text-muted-foreground">Loading schema…</div>
+              <div className="text-xs text-muted-foreground">
+                Loading schema…
+              </div>
             )}
             {schemaError && (
               <div className="px-3 py-2 text-xs rounded-md border border-red-500/40 bg-red-500/10 text-red-300 break-all">
@@ -499,7 +508,9 @@ export default function ConnectionPage() {
                       value={values[mode]?.[f.key] ?? ""}
                       onChange={(v) => setFieldValue(f.key, v)}
                       source={f.source ? sources[f.source] : undefined}
-                      onRefresh={f.source ? () => loadSource(f.source!) : undefined}
+                      onRefresh={
+                        f.source ? () => loadSource(f.source!) : undefined
+                      }
                     />
                   </Field>
                 ))}
@@ -517,7 +528,9 @@ export default function ConnectionPage() {
                           value={sharedValues[f.key] ?? ""}
                           onChange={(v) => setSharedValue(f.key, v)}
                           source={f.source ? sources[f.source] : undefined}
-                          onRefresh={f.source ? () => loadSource(f.source!) : undefined}
+                          onRefresh={
+                            f.source ? () => loadSource(f.source!) : undefined
+                          }
                         />
                       </Field>
                     ))}
@@ -651,7 +664,9 @@ function Field({
         {label}
       </label>
       {children}
-      {help && <p className="mt-1 text-[11px] text-muted-foreground/70">{help}</p>}
+      {help && (
+        <p className="mt-1 text-[11px] text-muted-foreground/70">{help}</p>
+      )}
     </div>
   );
 }

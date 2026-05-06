@@ -59,20 +59,20 @@ backend state every three seconds. Sections:
 
 ### 1.2 File inventory
 
-| File | Role |
-|---|---|
-| `mavlink/backend/connect_server.py` | `BridgeManager` (mavproxy lifecycle + rebind), aiohttp app: `POST /connect`, `POST /disconnect`, `GET /connection`, `GET /ports`, `GET /connect/schema`. Maps `EADDRINUSE` → HTTP 409. |
-| `mavlink/backend/main.py` | `Bridge.rebind_telemetry(port)` for runtime UDP-socket rebind. Runs HTTP control server alongside the WS + UDP loops via `asyncio.gather`. |
-| `mavlink/backend/requirements.txt` | `aiohttp==3.10.11`, `MAVProxy==1.8.71`, `pyserial>=3.5`. |
-| `mavlink/backend/Dockerfile` | Exposes `3001` (WS) and `3002` (HTTP control). |
-| `src/app/api/connect/route.ts` | Next.js proxy: `POST` / `DELETE` / `GET` → Python `:3002`. |
-| `src/app/api/connect/ports/route.ts` | Next.js proxy: `GET` → Python `/ports`. |
-| `src/app/api/connect/schema/route.ts` | Next.js proxy: `GET` → Python `/connect/schema`. |
-| `src/app/connection/page.tsx` | Schema-driven form renderer: pulls field definitions from `/connect/schema` and renders `text` / `number` / `select` / `combobox` inputs generically. 3 s status polling, live uptime, backend-sourced mode & WS URL. |
-| `.env` / `.env.example` | `NEXT_PUBLIC_TELEMETRY_MODE`, `TELEMETRY_MODE`, `MAVLINK_HTTP_URL`, optional `WS_URL`. |
-| `mavlink/docker-compose.yml` | Standard stack with SITL container. |
-| `mavlink/real/docker-compose.hardware.yml` | Backend-only deployment (`TELEMETRY_MODE=real`, no SITL). |
-| `mavlink/real/VERIFY.md` | Bridge-verification recipes. |
+| File                                       | Role                                                                                                                                                                                                                  |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mavlink/backend/connect_server.py`        | `BridgeManager` (mavproxy lifecycle + rebind), aiohttp app: `POST /connect`, `POST /disconnect`, `GET /connection`, `GET /ports`, `GET /connect/schema`. Maps `EADDRINUSE` → HTTP 409.                                |
+| `mavlink/backend/main.py`                  | `Bridge.rebind_telemetry(port)` for runtime UDP-socket rebind. Runs HTTP control server alongside the WS + UDP loops via `asyncio.gather`.                                                                            |
+| `mavlink/backend/requirements.txt`         | `aiohttp==3.10.11`, `MAVProxy==1.8.71`, `pyserial>=3.5`.                                                                                                                                                              |
+| `mavlink/backend/Dockerfile`               | Exposes `3001` (WS) and `3002` (HTTP control).                                                                                                                                                                        |
+| `src/app/api/connect/route.ts`             | Next.js proxy: `POST` / `DELETE` / `GET` → Python `:3002`.                                                                                                                                                            |
+| `src/app/api/connect/ports/route.ts`       | Next.js proxy: `GET` → Python `/ports`.                                                                                                                                                                               |
+| `src/app/api/connect/schema/route.ts`      | Next.js proxy: `GET` → Python `/connect/schema`.                                                                                                                                                                      |
+| `src/app/connection/page.tsx`              | Schema-driven form renderer: pulls field definitions from `/connect/schema` and renders `text` / `number` / `select` / `combobox` inputs generically. 3 s status polling, live uptime, backend-sourced mode & WS URL. |
+| `.env` / `.env.example`                    | `NEXT_PUBLIC_TELEMETRY_MODE`, `TELEMETRY_MODE`, `MAVLINK_HTTP_URL`, optional `WS_URL`.                                                                                                                                |
+| `mavlink/docker-compose.yml`               | Standard stack with SITL container.                                                                                                                                                                                   |
+| `mavlink/real/docker-compose.hardware.yml` | Backend-only deployment (`TELEMETRY_MODE=real`, no SITL).                                                                                                                                                             |
+| `mavlink/real/VERIFY.md`                   | Bridge-verification recipes.                                                                                                                                                                                          |
 
 ### 1.3 API contract
 
@@ -82,14 +82,14 @@ Every response from `POST /connect`, `POST /disconnect`, and
 ```ts
 interface ConnectionStatus {
   connected: boolean;
-  pid:        number | null;
-  master:     string | null;   // mavproxy --master arg  (e.g. "COM4,115200")
-  out:        string | null;   // mavproxy --out arg     (e.g. "udp:127.0.0.1:14550")
-  listenPort: number;          // parser UDP port — tracks Bridge.listen_port, moves with rebind
-  wsUrl:      string;          // WS endpoint for the frontend
-  mode:       "sitl" | "real"; // backend self-label, from TELEMETRY_MODE env
-  startedAt:  number | null;   // epoch ms when the link came up
-  error?:     string | null;   // only present on failures
+  pid: number | null;
+  master: string | null; // mavproxy --master arg  (e.g. "COM4,115200")
+  out: string | null; // mavproxy --out arg     (e.g. "udp:127.0.0.1:14550")
+  listenPort: number; // parser UDP port — tracks Bridge.listen_port, moves with rebind
+  wsUrl: string; // WS endpoint for the frontend
+  mode: "sitl" | "real"; // backend self-label, from TELEMETRY_MODE env
+  startedAt: number | null; // epoch ms when the link came up
+  error?: string | null; // only present on failures
 }
 ```
 
@@ -99,16 +99,16 @@ interface ConnectionStatus {
 interface ConnectRequest {
   mode: "serial" | "tcp" | "udp";
   // serial
-  port?: string;        // "COM4" | "/dev/ttyACM0"
-  baud?: number;        // default 115200
+  port?: string; // "COM4" | "/dev/ttyACM0"
+  baud?: number; // default 115200
   // tcp
-  host?: string;        // default "127.0.0.1"
-  tcpPort?: number;     // default 5760
+  host?: string; // default "127.0.0.1"
+  tcpPort?: number; // default 5760
   // udp  (listen-for-autopilot-pushing-to-us)
-  listenHost?: string;  // default "0.0.0.0"
-  listenPort?: number;  // default 14540
+  listenHost?: string; // default "0.0.0.0"
+  listenPort?: number; // default 14540
   // shared — Strategy B: rebind the parser at runtime
-  udpPort?: number;     // default = current Bridge.listen_port
+  udpPort?: number; // default = current Bridge.listen_port
 }
 ```
 
@@ -125,10 +125,8 @@ returns **HTTP 409** with `error: "UDP port N is already in use"`. The
 ```ts
 interface PortsResponse {
   ok: boolean;
-  available: boolean;                  // false when pyserial isn't installed
-  ports: { device: string;
-           description: string;
-           hwid: string }[];
+  available: boolean; // false when pyserial isn't installed
+  ports: { device: string; description: string; hwid: string }[];
   error?: string;
 }
 ```
@@ -144,20 +142,23 @@ interface FieldSchema {
   label: string;
   type: FieldType;
   default?: string | number;
-  options?: (string | number)[];       // select
-  source?: string;                     // combobox  — e.g. "/ports"
+  options?: (string | number)[]; // select
+  source?: string; // combobox  — e.g. "/ports"
   placeholder?: string;
   required?: boolean;
   help?: string;
 }
 
 interface ConnectSchema {
-  modeOrder: string[];                 // tab order
-  modes: Record<string, {
-    label: string;
-    fields: FieldSchema[];
-  }>;
-  shared: FieldSchema[];               // rendered under "Advanced"
+  modeOrder: string[]; // tab order
+  modes: Record<
+    string,
+    {
+      label: string;
+      fields: FieldSchema[];
+    }
+  >;
+  shared: FieldSchema[]; // rendered under "Advanced"
 }
 ```
 
@@ -176,38 +177,65 @@ The concrete schema the backend returns today:
     "serial": {
       "label": "Serial",
       "fields": [
-        { "key": "port", "label": "Port", "type": "combobox",
-          "source": "/ports", "required": true,
-          "placeholder": "Select or type a device" },
-        { "key": "baud", "label": "Baud Rate", "type": "select",
-          "options": [9600, 19200, 38400, 57600, 115200,
-                      230400, 460800, 921600],
-          "default": 115200 }
+        {
+          "key": "port",
+          "label": "Port",
+          "type": "combobox",
+          "source": "/ports",
+          "required": true,
+          "placeholder": "Select or type a device"
+        },
+        {
+          "key": "baud",
+          "label": "Baud Rate",
+          "type": "select",
+          "options": [
+            9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600
+          ],
+          "default": 115200
+        }
       ]
     },
     "tcp": {
       "label": "TCP",
       "fields": [
-        { "key": "host", "label": "Host", "type": "text",
-          "default": "127.0.0.1", "placeholder": "127.0.0.1" },
-        { "key": "tcpPort", "label": "Port", "type": "number",
-          "default": 5760 }
+        {
+          "key": "host",
+          "label": "Host",
+          "type": "text",
+          "default": "127.0.0.1",
+          "placeholder": "127.0.0.1"
+        },
+        { "key": "tcpPort", "label": "Port", "type": "number", "default": 5760 }
       ]
     },
     "udp": {
       "label": "UDP",
       "fields": [
-        { "key": "listenHost", "label": "Listen Address", "type": "text",
-          "default": "0.0.0.0", "placeholder": "0.0.0.0" },
-        { "key": "listenPort", "label": "Listen Port", "type": "number",
-          "default": 14540 }
+        {
+          "key": "listenHost",
+          "label": "Listen Address",
+          "type": "text",
+          "default": "0.0.0.0",
+          "placeholder": "0.0.0.0"
+        },
+        {
+          "key": "listenPort",
+          "label": "Listen Port",
+          "type": "number",
+          "default": 14540
+        }
       ]
     }
   },
   "shared": [
-    { "key": "udpPort", "label": "Backend Listen Port", "type": "number",
+    {
+      "key": "udpPort",
+      "label": "Backend Listen Port",
+      "type": "number",
       "default": 14550,
-      "help": "UDP port the parser binds to. Change this to move the bridge to another port (Strategy B)." }
+      "help": "UDP port the parser binds to. Change this to move the bridge to another port (Strategy B)."
+    }
   ]
 }
 ```
@@ -297,13 +325,13 @@ requests can't race each other.
 
 Every call the UI makes, end-to-end:
 
-| UI event | Browser → Next.js | Next.js → Python | Purpose |
-|---|---|---|---|
-| Page mount | `GET /api/connect/schema` | `GET /connect/schema` | Render the form. |
-| Page mount, Refresh, Rescan | `GET /api/connect/ports` | `GET /ports` | Feed the serial combobox. |
-| 3 s poll | `GET /api/connect` | `GET /connection` | Reconcile status + uptime. |
-| Connect click | `POST /api/connect` | `POST /connect` | Rebind + spawn mavproxy. |
-| Disconnect click | `DELETE /api/connect` | `POST /disconnect` | Kill mavproxy. |
+| UI event                    | Browser → Next.js         | Next.js → Python      | Purpose                    |
+| --------------------------- | ------------------------- | --------------------- | -------------------------- |
+| Page mount                  | `GET /api/connect/schema` | `GET /connect/schema` | Render the form.           |
+| Page mount, Refresh, Rescan | `GET /api/connect/ports`  | `GET /ports`          | Feed the serial combobox.  |
+| 3 s poll                    | `GET /api/connect`        | `GET /connection`     | Reconcile status + uptime. |
+| Connect click               | `POST /api/connect`       | `POST /connect`       | Rebind + spawn mavproxy.   |
+| Disconnect click            | `DELETE /api/connect`     | `POST /disconnect`    | Kill mavproxy.             |
 
 The Next.js proxy layer exists so `MAVLINK_HTTP_URL` can point at a
 different host in production (Railway, AWS, …) without touching browser
@@ -311,18 +339,18 @@ code.
 
 ### 1.7 Env vars
 
-| Variable | Consumer | Default | Purpose |
-|---|---|---|---|
-| `MAVLINK_PORT` | Python backend | `14550` | Initial UDP port the parser binds to. The UI can move this at runtime via `udpPort` in `/connect`. |
-| `WS_PORT` / `PORT` | Python backend | `3001` | WebSocket port for the frontend telemetry stream. |
-| `HTTP_PORT` | Python backend | `3002` | HTTP control plane. |
-| `WS_URL` | Python backend | `ws://localhost:$WS_PORT` | WS URL the backend returns in `ConnectionStatus`. Override for public ingress. |
-| `TELEMETRY_MODE` | Python backend | `sitl` | Reported in `ConnectionStatus.mode`. Compose sets this to `real`. |
-| `MAVPROXY_OUT_HOST` | Python backend | `127.0.0.1` | Destination host for mavproxy `--out`. |
-| `SITL_CMD_HOST`, `SITL_CMD_PORT` | Python backend | `sitl`, `14560` | Outbound command socket to ArduPilot SITL. Set to `127.0.0.1` on hardware. |
-| `NEXT_PUBLIC_MAVLINK_WS_URL` | Frontend fallback | `ws://localhost:3001` | Used only before the first poll response. Real value comes from `ConnectionStatus.wsUrl`. |
-| `NEXT_PUBLIC_TELEMETRY_MODE` | Frontend fallback | `sitl` | Same — backend value takes precedence at runtime. |
-| `MAVLINK_HTTP_URL` | Next.js server | `http://localhost:3002` | Where the Next.js API routes proxy to. |
+| Variable                         | Consumer          | Default                   | Purpose                                                                                            |
+| -------------------------------- | ----------------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `MAVLINK_PORT`                   | Python backend    | `14550`                   | Initial UDP port the parser binds to. The UI can move this at runtime via `udpPort` in `/connect`. |
+| `WS_PORT` / `PORT`               | Python backend    | `3001`                    | WebSocket port for the frontend telemetry stream.                                                  |
+| `HTTP_PORT`                      | Python backend    | `3002`                    | HTTP control plane.                                                                                |
+| `WS_URL`                         | Python backend    | `ws://localhost:$WS_PORT` | WS URL the backend returns in `ConnectionStatus`. Override for public ingress.                     |
+| `TELEMETRY_MODE`                 | Python backend    | `sitl`                    | Reported in `ConnectionStatus.mode`. Compose sets this to `real`.                                  |
+| `MAVPROXY_OUT_HOST`              | Python backend    | `127.0.0.1`               | Destination host for mavproxy `--out`.                                                             |
+| `SITL_CMD_HOST`, `SITL_CMD_PORT` | Python backend    | `sitl`, `14560`           | Outbound command socket to ArduPilot SITL. Set to `127.0.0.1` on hardware.                         |
+| `NEXT_PUBLIC_MAVLINK_WS_URL`     | Frontend fallback | `ws://localhost:3001`     | Used only before the first poll response. Real value comes from `ConnectionStatus.wsUrl`.          |
+| `NEXT_PUBLIC_TELEMETRY_MODE`     | Frontend fallback | `sitl`                    | Same — backend value takes precedence at runtime.                                                  |
+| `MAVLINK_HTTP_URL`               | Next.js server    | `http://localhost:3002`   | Where the Next.js API routes proxy to.                                                             |
 
 ---
 
@@ -465,14 +493,14 @@ if mode == "mavsdk":
 
 ## 4. Troubleshooting
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| `POST /connect` → `409` with `error: "UDP port N is already in use"` | Another GCS / stale mavproxy holds that port, or a previous backend process didn't free it | Kill the holder (`ss -ulpn \| grep N` on Linux, `Get-NetUDPEndpoint -LocalPort N` on Windows). Rebind is "bind-new-then-swap" so your existing link is unaffected. |
-| `POST /connect` → `500` with `error: "mavproxy exited (rc=1): …"` | Serial locked by another GCS, wrong baud, or no permission on the device | Close Mission Planner / QGC first. On Linux: `sudo usermod -aG dialout $USER`, log out/in. On Windows: close other apps using `COMx`. |
-| `POST /connect` → `500` with `error: "mavproxy not found"` | MAVProxy missing from the venv or Docker image | `pip install MAVProxy` locally; `docker compose build --no-cache backend` for containers. |
-| `/ports` returns `available: false` | `pyserial` not installed on the backend | `pip install pyserial` / rebuild the backend image. |
-| UI says "No serial devices detected" but the device is plugged in | OS driver didn't enumerate it (common on Windows with bare Pixhawk boards) | Install the ArduPilot / PX4 driver, replug, click Refresh. |
-| `connected: true` but zero telemetry on WS | Autopilot hasn't sent `HEARTBEAT` + `GPS_RAW_INT` yet, or mavproxy is forwarding to the wrong host | Run the UDP sniffer in `VERIFY.md`. Check that `MAVPROXY_OUT_HOST` resolves to the same host the parser is on (`127.0.0.1` for local, loopback inside the container for Docker). |
-| Mode pill still says `sitl` after switching to hardware compose | Backend `TELEMETRY_MODE` env still `sitl` | `mavlink/real/docker-compose.hardware.yml` already sets `TELEMETRY_MODE=real`; make sure you're using that file and rebuilt. |
-| UI flips to "Disconnected" briefly when a `POST /connect` returns | Status polling raced ahead of the UI state write | Harmless; the next poll reconciles. If it persists, check the `inFlight` guard in `page.tsx` isn't being bypassed by a code change. |
-| Disconnect hangs the UI for ~3 s | `SIGTERM` ignored by mavproxy | `BridgeManager` escalates to `SIGKILL` after 3 s; backend logs show `mavproxy did not exit on SIGTERM; killing`. |
+| Symptom                                                              | Cause                                                                                              | Fix                                                                                                                                                                              |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /connect` → `409` with `error: "UDP port N is already in use"` | Another GCS / stale mavproxy holds that port, or a previous backend process didn't free it         | Kill the holder (`ss -ulpn \| grep N` on Linux, `Get-NetUDPEndpoint -LocalPort N` on Windows). Rebind is "bind-new-then-swap" so your existing link is unaffected.               |
+| `POST /connect` → `500` with `error: "mavproxy exited (rc=1): …"`    | Serial locked by another GCS, wrong baud, or no permission on the device                           | Close Mission Planner / QGC first. On Linux: `sudo usermod -aG dialout $USER`, log out/in. On Windows: close other apps using `COMx`.                                            |
+| `POST /connect` → `500` with `error: "mavproxy not found"`           | MAVProxy missing from the venv or Docker image                                                     | `pip install MAVProxy` locally; `docker compose build --no-cache backend` for containers.                                                                                        |
+| `/ports` returns `available: false`                                  | `pyserial` not installed on the backend                                                            | `pip install pyserial` / rebuild the backend image.                                                                                                                              |
+| UI says "No serial devices detected" but the device is plugged in    | OS driver didn't enumerate it (common on Windows with bare Pixhawk boards)                         | Install the ArduPilot / PX4 driver, replug, click Refresh.                                                                                                                       |
+| `connected: true` but zero telemetry on WS                           | Autopilot hasn't sent `HEARTBEAT` + `GPS_RAW_INT` yet, or mavproxy is forwarding to the wrong host | Run the UDP sniffer in `VERIFY.md`. Check that `MAVPROXY_OUT_HOST` resolves to the same host the parser is on (`127.0.0.1` for local, loopback inside the container for Docker). |
+| Mode pill still says `sitl` after switching to hardware compose      | Backend `TELEMETRY_MODE` env still `sitl`                                                          | `mavlink/real/docker-compose.hardware.yml` already sets `TELEMETRY_MODE=real`; make sure you're using that file and rebuilt.                                                     |
+| UI flips to "Disconnected" briefly when a `POST /connect` returns    | Status polling raced ahead of the UI state write                                                   | Harmless; the next poll reconciles. If it persists, check the `inFlight` guard in `page.tsx` isn't being bypassed by a code change.                                              |
+| Disconnect hangs the UI for ~3 s                                     | `SIGTERM` ignored by mavproxy                                                                      | `BridgeManager` escalates to `SIGKILL` after 3 s; backend logs show `mavproxy did not exit on SIGTERM; killing`.                                                                 |

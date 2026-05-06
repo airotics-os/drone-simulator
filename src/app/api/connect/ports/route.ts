@@ -13,7 +13,8 @@ export async function GET(req: NextRequest) {
     const data = await upstream.json().catch(() => ({}));
     return NextResponse.json(data, { status: upstream.status });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "MAVLink backend unreachable";
+    const msg =
+      err instanceof Error ? err.message : "MAVLink backend unreachable";
     return NextResponse.json(
       { ok: false, error: msg, ports: [], available: false },
       { status: 502 },

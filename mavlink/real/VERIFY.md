@@ -11,7 +11,12 @@ Open the app → **Connection** page → pick Serial + your port + baud → **Co
 A successful response looks like:
 
 ```json
-{ "ok": true, "pid": 4231, "master": "COM4,115200", "out": "udp:127.0.0.1:14550" }
+{
+  "ok": true,
+  "pid": 4231,
+  "master": "COM4,115200",
+  "out": "udp:127.0.0.1:14550"
+}
 ```
 
 ## 2. Quick-check with curl (no UI)
