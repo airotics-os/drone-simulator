@@ -27,6 +27,7 @@ import {
   moveWaypointsOutOfZones,
   isWpInZone,
 } from "@/lib/zoneCheck";
+import { clearAllPathCaches } from "@/context/telemetrySimulation";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -1070,6 +1071,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             const targetDrone = ds.drones.find((d) => d.id === droneId)!;
             if (targetDrone.telemetry.batteryPercent < 20)
               return `Cannot start: drone battery is ${Math.round(targetDrone.telemetry.batteryPercent)}% (minimum 20%).`;
+            clearAllPathCaches();
             useDroneStore.getState().startMission(mission.id, droneId);
             return `Mission "${mission.name}" started with drone "${targetDrone.name}".`;
           }
