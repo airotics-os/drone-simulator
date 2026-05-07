@@ -366,31 +366,92 @@ async function endFlight(droneId: string, reason: string) {
 
 // ── Store subscription ─────────────────────────────────────────
 
-// Track previous drone states to detect transitions
-let prevDroneStates = new Map<
+// Track previous drone + mission states to detect transitions.
+// Seeded from the store on init so persisted "flying" drones from a
+// prior session do NOT auto-create a ghost flight on the first store
+// change (which would then capture the next real Fly click as a no-op
+// and silently swallow its log).
+const prevDroneStates = new Map<
   string,
   { status: string; isTracking: boolean; missionId?: string }
 >();
+const prevMissionStatuses = new Map<string, string>();
 
 function checkDroneTransitions() {
   const state = useDroneStore.getState();
+
+  // ── Mission-side end triggers ──
+  // If a mission flipped from active → completed/aborted while we have an
+  // active flight for the drone running it, end the flight even if the
+  // drone state didn't pass through "idle". Catches MAVLink disarm and
+  // any path where status transitions are interleaved with mission updates.
+  for (const mission of state.missions) {
+    const prevStatus = prevMissionStatuses.get(mission.id);
+    if (
+      prevStatus &&
+      prevStatus !== mission.status &&
+      (mission.status === "completed" || mission.status === "aborted")
+    ) {
+      for (const [droneId, flight] of activeFlights) {
+        if (flight.missionId === mission.id) {
+          const reason =
+            mission.status === "completed"
+              ? "Mission completed"
+              : "Mission aborted";
+          console.log(
+            `[SIM-LOG] Ending flight via mission status: ${flight.flightId} (${reason})`,
+          );
+          endFlight(droneId, reason);
+        }
+      }
+    }
+    prevMissionStatuses.set(mission.id, mission.status);
+  }
 
   for (const drone of state.drones) {
     const prev = prevDroneStates.get(drone.id);
     const wasFlying = prev?.isTracking && prev.status === "flying";
     const isFlying = drone.isTracking && drone.status === "flying";
 
-    // ── Flight started ──
-    if (!wasFlying && isFlying && drone.currentMissionId) {
-      if (!activeFlights.has(drone.id)) {
-        const mission = state.missions.find(
-          (m) => m.id === drone.currentMissionId,
+    // ── Mission swap while still flying ──
+    // If the drone is still "flying" but its currentMissionId changed
+    // from what we previously recorded, close out the old flight (if any)
+    // and start a fresh one. This covers two scenarios:
+    //   1. User clicks Fly on a new mission without first stopping —
+    //      drone never goes through idle, so the start-flight transition
+    //      below wouldn't fire.
+    //   2. Page reload with persisted "flying" state seeds prevDroneStates
+    //      to the old missionId; the next real Fly click changes the
+    //      missionId without a non-flying → flying transition.
+    const missionChanged =
+      isFlying &&
+      !!drone.currentMissionId &&
+      prev?.missionId !== drone.currentMissionId;
+    if (missionChanged) {
+      const existing = activeFlights.get(drone.id);
+      if (existing) {
+        console.log(
+          `[SIM-LOG] Mission swap for ${drone.name}: ${existing.missionId} → ${drone.currentMissionId}`,
         );
-        startFlight(drone, mission);
+        endFlight(drone.id, "Mission swap — closing previous flight");
       }
     }
 
-    // ── Flight ended ──
+    // ── Flight started ──
+    // Trigger on either a normal non-flying → flying transition OR a
+    // mission swap while already flying (covers reload/relaunch flows).
+    const shouldStart =
+      ((!wasFlying && isFlying) || missionChanged) &&
+      drone.currentMissionId &&
+      !activeFlights.has(drone.id);
+    if (shouldStart) {
+      const mission = state.missions.find(
+        (m) => m.id === drone.currentMissionId,
+      );
+      startFlight(drone, mission);
+    }
+
+    // ── Flight ended (drone-side triggers) ──
     if (activeFlights.has(drone.id)) {
       const flight = activeFlights.get(drone.id)!;
 
@@ -410,6 +471,15 @@ function checkDroneTransitions() {
         if (drone.status === "idle") reason = "Mission completed";
 
         endFlight(drone.id, reason);
+      } else if (
+        prev?.isTracking &&
+        !drone.isTracking &&
+        drone.status !== "hovering"
+      ) {
+        // isTracking flipped off and the drone isn't paused (hovering) —
+        // treat as a flight end. Covers flows that drop tracking without
+        // routing through the explicit idle/returning statuses above.
+        endFlight(drone.id, "Tracking stopped");
       }
 
       // Track pause/resume as events
@@ -454,11 +524,30 @@ export function initSimulationFlightLogger() {
   if (initialized) return;
   initialized = true;
 
+  // Seed prev-state maps from the current store BEFORE subscribing.
+  // Without this, a persisted "flying" drone from a prior session is
+  // seen as a fresh non-flying → flying transition on the first store
+  // update, which spawns a ghost flight that captures real subsequent
+  // missions and is never paired to a real Fly click.
+  const initial = useDroneStore.getState();
+  for (const drone of initial.drones) {
+    prevDroneStates.set(drone.id, {
+      status: drone.status,
+      isTracking: drone.isTracking,
+      missionId: drone.currentMissionId,
+    });
+  }
+  for (const mission of initial.missions) {
+    prevMissionStatuses.set(mission.id, mission.status);
+  }
+
   // Check transitions on every store update
   useDroneStore.subscribe(checkDroneTransitions);
 
   // Sample telemetry at 1Hz
   sampleInterval = setInterval(sampleAllFlights, SAMPLE_INTERVAL_MS);
 
-  console.log("[SIM-LOG] Simulation flight logger initialized");
+  console.log(
+    `[SIM-LOG] Simulation flight logger initialized (seeded ${initial.drones.length} drones, ${initial.missions.length} missions)`,
+  );
 }
