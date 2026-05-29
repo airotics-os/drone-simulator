@@ -61,7 +61,7 @@ REGIONS: dict[str, Region] = {
     ),
 }
 
-DEFAULT_REGION = "korea"
+DEFAULT_REGION = "chichawatni"
 
 
 def get_region(key: str | None) -> Region:

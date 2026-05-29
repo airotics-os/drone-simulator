@@ -31,6 +31,6 @@ export const REGIONS: Record<string, RegionConfig> = {
   },
 };
 
-export const DEFAULT_REGION = "korea";
+export const DEFAULT_REGION = "chichawatni";
 
 export const regionList = (): RegionConfig[] => Object.values(REGIONS);

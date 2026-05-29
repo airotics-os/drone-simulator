@@ -177,6 +177,60 @@ If those don't appear within ~10 seconds of opening RosettaDrone, see
 
 ---
 
+## Cloud frontend (Railway) + local telemetry relay
+
+The simulator is deployed on Railway:
+
+| Service               | URL                                             | Role                        |
+| --------------------- | ----------------------------------------------- | --------------------------- |
+| `frontend`            | `frontend-production-4734.up.railway.app`       | the simulator UI            |
+| `drone-route-backend` | `drone-route-backend-production.up.railway.app` | DSM terrain routing (A*/D*) |
+| `backend`             | `backend-production-4b7e.up.railway.app`        | MAVLink→WebSocket bridge    |
+
+The frontend already points at these (`NEXT_PUBLIC_DRONE_ROUTE_URL`,
+`NEXT_PUBLIC_MAVLINK_WS_URL`). The default routing region is **Chichawatni
+Tehsil** (Pakistan); South Korea is still selectable in the region picker.
+
+**Why the phone can't talk to Railway directly:** RosettaDrone emits MAVLink
+over **UDP** (and video over UDP/RTP) to a GCS IP. Railway's public networking
+is HTTPS/TCP only — it does **not** accept inbound UDP. So the phone cannot send
+telemetry straight to a `…up.railway.app` address.
+
+**The relay:** run the bridge **locally** (same Wi-Fi as the phone, so it _can_
+receive the UDP) and expose only its WebSocket publicly through a tunnel; the
+Railway frontend consumes that tunnel URL.
+
+```
+phone (RosettaDrone) --UDP :14550--> local mavlink/backend --WS :3001-->
+   ngrok --wss://--> Railway frontend (NEXT_PUBLIC_MAVLINK_WS_URL)
+```
+
+One command (from `mavlink/`):
+
+```bash
+./run-railway-bridge.sh <PHONE_LAN_IP>      # phone's Wi-Fi IP
+```
+
+It starts the local bridge in RosettaDrone mode, opens an ngrok tunnel to port
+3001, and prints the `wss://…` URL plus the exact commands to wire the frontend
+to it.
+
+**Build-time caveat:** `NEXT_PUBLIC_MAVLINK_WS_URL` is inlined into the frontend
+at **build** time, so changing it requires a redeploy:
+
+```bash
+railway variables --service frontend --set "NEXT_PUBLIC_MAVLINK_WS_URL=wss://<tunnel-host>"
+railway up --service frontend --ci
+```
+
+A free ngrok URL changes every run — reserve a **static ngrok domain** so you
+set the frontend variable (and redeploy) only once. After that, just rerun
+`run-railway-bridge.sh` whenever you fly and the deployed frontend picks up the
+live telemetry. DSM routing (incl. Chichawatni) needs none of this — it already
+runs entirely on Railway.
+
+---
+
 ## Code changes required for full control
 
 These are the **only** files that need touching for command-side parity
