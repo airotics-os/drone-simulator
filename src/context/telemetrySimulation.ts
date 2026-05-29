@@ -799,6 +799,9 @@ export function useTelemetrySimulation() {
         // The useMavLinkTelemetry hook writes position/speed directly
         // from SITL telemetry — simulation would overwrite and cause flicker.
         if (drone.telemetrySource === "mavlink") return;
+        // Replay drones get their telemetry from the replay clock,
+        // not the mission/sim loop — skip them too.
+        if (drone.telemetrySource === "replay") return;
 
         // MAVLink-mode pre-handoff: in MAVLink mode, MAVLink's flush
         // writes real SITL battery/GPS/attitude every 500 ms even before
