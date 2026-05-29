@@ -16,7 +16,9 @@ import {
   subscribeCollisionPairs,
 } from "@/context/telemetrySimulation";
 import { useMavLinkTelemetry } from "@/hooks/useMavLinkTelemetry";
+import { useReplayTelemetry } from "@/hooks/useReplayTelemetry";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
+import { ReplayPlayerOverlay } from "@/components/map/ui/ReplayPlayerOverlay";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
@@ -394,9 +396,10 @@ function HomeContent() {
   const [isGridView, setIsGridView] = useState(false);
   const { t } = useTranslation();
 
-  // Initialize telemetry: local simulation + MAVLink if configured
+  // Initialize telemetry: local simulation + MAVLink if configured + replay clock
   useTelemetrySimulation();
   useMavLinkTelemetry();
+  useReplayTelemetry();
 
   // Auto-start scheduled missions
   useScheduledMissions();
@@ -599,6 +602,9 @@ function HomeContent() {
                   </div>
                 </MapLibreProvider>
               )}
+
+              {/* Replay Player Overlay - shown when any replay drone exists */}
+              <ReplayPlayerOverlay />
 
               {/* Quick Actions Bar - Bottom Center */}
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20">

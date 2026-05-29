@@ -143,7 +143,7 @@ export interface Drone {
   collisionRadius: number; // safety buffer in meters for drone-to-drone collision detection
   isSelected: boolean;
   isTracking: boolean;
-  telemetrySource: "simulation" | "mavlink";
+  telemetrySource: "simulation" | "mavlink" | "replay";
 }
 
 // Alert structure
@@ -307,7 +307,7 @@ export const useDroneStore = create<DroneStore>()(
                 ...drone,
                 isSelected: false,
                 isTracking: false,
-                telemetrySource: "simulation" as const,
+                telemetrySource: drone.telemetrySource ?? "simulation",
               };
               return {
                 drones: [...state.drones, d],

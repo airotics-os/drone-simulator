@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore } from "@/context/droneStore";
 import type { Waypoint } from "@/context/droneStore";
+import { useReplayStore } from "@/context/replayStore";
 import { useTranslation } from "@/context/LocaleContext";
 
 const ACTIVE_STATUSES = new Set([
@@ -141,6 +142,9 @@ function updateRouteOnMap(
 export function DroneFPVMinimap() {
   const { t } = useTranslation();
   const selectedDroneId = useDroneStore((s) => s.selectedDroneId);
+  const videoBlobUrl = useReplayStore((s) =>
+    selectedDroneId ? (s.states[selectedDroneId]?.videoBlobUrl ?? null) : null,
+  );
   const [isExpanded, setIsExpanded] = useState(false);
   const [isClosed, setIsClosed] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
@@ -151,6 +155,36 @@ export function DroneFPVMinimap() {
   const trailMarkerRef = useRef<maplibregl.Marker | null>(null);
   const waypointMarkersRef = useRef<maplibregl.Marker[]>([]);
   const lastMissionIdRef = useRef<string | undefined>(undefined);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  // Sync the <video> element to the replay clock when in video mode.
+  useEffect(() => {
+    if (!videoBlobUrl || !selectedDroneId) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    const apply = () => {
+      const state = useReplayStore.getState().states[selectedDroneId];
+      if (!state) return;
+      const targetSec = Math.max(
+        0,
+        (state.currentMs - state.videoOffsetMs) / 1000,
+      );
+      if (Math.abs(video.currentTime - targetSec) > 0.25) {
+        video.currentTime = targetSec;
+      }
+      video.playbackRate = state.speed;
+      if (state.isPlaying && video.paused) {
+        video.play().catch(() => {});
+      } else if (!state.isPlaying && !video.paused) {
+        video.pause();
+      }
+    };
+
+    apply();
+    const unsub = useReplayStore.subscribe(apply);
+    return () => unsub();
+  }, [videoBlobUrl, selectedDroneId]);
 
   // HUD element refs
   const altitudeRef = useRef<HTMLSpanElement>(null);
@@ -518,8 +552,26 @@ export function DroneFPVMinimap() {
           height: "calc(100% - 32px)",
         }}
       >
-        {/* Map container */}
-        <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
+        {/* Video (replay mode) or Map (live mode) */}
+        {videoBlobUrl ? (
+          <video
+            ref={videoRef}
+            src={videoBlobUrl}
+            muted
+            playsInline
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              background: "#000",
+            }}
+          />
+        ) : (
+          <div
+            ref={mapContainerRef}
+            style={{ width: "100%", height: "100%" }}
+          />
+        )}
 
         {/* === Camera Visual Effects === */}
 

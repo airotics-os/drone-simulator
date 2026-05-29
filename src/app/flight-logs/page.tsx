@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   FileText,
   Clock,
@@ -19,7 +20,11 @@ import {
   Activity,
   Navigation,
   Trash2,
+  Upload,
+  Video as VideoIcon,
+  X,
 } from "lucide-react";
+import { importReplayFlight } from "@/lib/dji/importReplayFlight";
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -160,6 +165,7 @@ export default function FlightLogsPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -250,13 +256,24 @@ export default function FlightLogsPage() {
               MAVLink telemetry records for each drone flight
             </p>
           </div>
-          <button
-            onClick={fetchLogs}
-            className="flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/30 rounded-sm text-primary hover:bg-primary/20 transition-colors text-sm font-mono"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            REFRESH
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setImportOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-500/10 border border-emerald-500/30 rounded-sm text-emerald-400 hover:bg-emerald-500/20 transition-colors text-sm font-mono"
+            >
+              <Upload className="w-4 h-4" />
+              IMPORT DJI FLIGHT
+            </button>
+            <button
+              onClick={fetchLogs}
+              className="flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/30 rounded-sm text-primary hover:bg-primary/20 transition-colors text-sm font-mono"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
+              />
+              REFRESH
+            </button>
+          </div>
         </div>
 
         {/* Error */}
@@ -308,6 +325,224 @@ export default function FlightLogsPage() {
           onCancel={() => setConfirmDeleteId(null)}
           onConfirm={() => confirmDeleteId && deleteLog(confirmDeleteId)}
         />
+
+        <ImportDjiDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ── Import DJI Dialog ──────────────────────────────────────────
+
+function ImportDjiDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const csvInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+
+  if (!open) return null;
+
+  const reset = () => {
+    setCsvFile(null);
+    setVideoFile(null);
+    setName("");
+    setErr(null);
+    setWarnings([]);
+    setBusy(false);
+  };
+
+  const handleClose = () => {
+    if (busy) return;
+    reset();
+    onClose();
+  };
+
+  const handleSubmit = async () => {
+    if (!csvFile) {
+      setErr("AirData CSV is required");
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    setWarnings([]);
+    try {
+      const { warnings: w } = await importReplayFlight(
+        csvFile,
+        videoFile,
+        name,
+      );
+      if (w.length > 0) {
+        setWarnings(w);
+        setBusy(false);
+        return;
+      }
+      reset();
+      onClose();
+      router.push("/main");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Failed to import flight");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <div className="bg-card border border-border rounded-sm p-6 max-w-lg w-full mx-4 shadow-xl">
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-emerald-500/10 rounded-sm">
+              <Upload className="w-5 h-5 text-emerald-400" />
+            </div>
+            <h3 className="text-lg font-bold font-mono">IMPORT DJI FLIGHT</h3>
+          </div>
+          <button
+            onClick={handleClose}
+            disabled={busy}
+            className="p-1 text-muted-foreground hover:text-foreground rounded-sm hover:bg-white/5"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
+          Upload your DJI Fly flight log to{" "}
+          <a
+            href="https://airdata.com"
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary hover:underline"
+          >
+            airdata.com
+          </a>
+          , download the CSV export, then drop it here. Optionally attach the
+          MP4 from the drone&apos;s SD card to play synced video in the FPV
+          panel.
+        </p>
+
+        {/* Flight name */}
+        <div className="mb-4">
+          <label className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
+            Flight name (optional)
+          </label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={busy}
+            placeholder="e.g. Morning practice — park loop"
+            className="w-full mt-1 px-3 py-2 bg-background border border-border rounded-sm text-sm font-mono focus:outline-none focus:border-primary/50"
+          />
+        </div>
+
+        {/* CSV picker */}
+        <div className="mb-3">
+          <label className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
+            AirData CSV (required)
+          </label>
+          <button
+            onClick={() => csvInputRef.current?.click()}
+            disabled={busy}
+            className="w-full mt-1 flex items-center gap-3 px-3 py-3 bg-background border border-dashed border-border hover:border-primary/40 rounded-sm transition-colors text-left"
+          >
+            <FileText className="w-4 h-4 text-primary shrink-0" />
+            <span className="text-sm font-mono truncate">
+              {csvFile ? csvFile.name : "Choose .csv file…"}
+            </span>
+          </button>
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
+          />
+        </div>
+
+        {/* Video picker */}
+        <div className="mb-5">
+          <label className="text-[10px] uppercase tracking-wider text-muted-foreground font-mono">
+            Flight video (optional)
+          </label>
+          <button
+            onClick={() => videoInputRef.current?.click()}
+            disabled={busy}
+            className="w-full mt-1 flex items-center gap-3 px-3 py-3 bg-background border border-dashed border-border hover:border-primary/40 rounded-sm transition-colors text-left"
+          >
+            <VideoIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="text-sm font-mono truncate">
+              {videoFile ? videoFile.name : "Choose .mp4 file…"}
+            </span>
+          </button>
+          <input
+            ref={videoInputRef}
+            type="file"
+            accept="video/mp4,video/*"
+            className="hidden"
+            onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)}
+          />
+          <p className="text-[10px] text-muted-foreground mt-1.5 font-mono">
+            Video stays in your browser only — never uploaded anywhere.
+          </p>
+        </div>
+
+        {err && (
+          <div className="flex items-center gap-2 px-3 py-2 mb-3 bg-destructive/10 border border-destructive/30 rounded-sm text-destructive text-xs">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            {err}
+          </div>
+        )}
+
+        {warnings.length > 0 && (
+          <div className="px-3 py-2 mb-3 bg-yellow-500/10 border border-yellow-500/30 rounded-sm text-yellow-400 text-xs">
+            <div className="font-bold mb-1">Imported with warnings:</div>
+            <ul className="list-disc list-inside space-y-0.5">
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+            <button
+              onClick={() => {
+                reset();
+                onClose();
+                router.push("/main");
+              }}
+              className="mt-2 text-xs font-mono text-primary hover:underline"
+            >
+              Continue to map →
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-3">
+          <button
+            onClick={handleClose}
+            disabled={busy}
+            className="px-4 py-2 text-sm font-mono text-muted-foreground hover:text-foreground border border-border rounded-sm hover:border-primary/30 transition-colors"
+          >
+            CANCEL
+          </button>
+          <button
+            onClick={handleSubmit}
+            disabled={busy || !csvFile}
+            className="px-4 py-2 text-sm font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 hover:bg-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed rounded-sm transition-colors"
+          >
+            {busy ? "IMPORTING…" : "IMPORT & REPLAY"}
+          </button>
+        </div>
       </div>
     </div>
   );
