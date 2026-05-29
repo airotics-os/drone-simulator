@@ -80,6 +80,9 @@ import { restoreViaWaypoints, flightHeightToMaxAlt } from "@/lib/terrainRoute";
 import { useElevationStore } from "@/context/elevationStore";
 import { cumulativeDistances } from "@/lib/geo";
 import { useZoneStore, type RestrictedZone } from "@/context/zoneStore";
+import { useRegionStore } from "@/context/regionStore";
+import { REGIONS } from "@/config/regions";
+import RegionSelector from "@/components/RegionSelector";
 import {
   isWpInZone,
   routeViolatesZones,
@@ -355,6 +358,8 @@ function useDraggable() {
 }
 
 export default function MissionsPage() {
+  const region = useRegionStore((s) => s.region);
+
   const stations = useMapStore((s) => s.station);
   const addStation = useMapStore((s) => s.addStation);
   const updateStation = useMapStore((s) => s.updateStation);
@@ -751,6 +756,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
+            region,
             max_altitude: flightHeightToMaxAlt(route.flightHeight),
           }),
         });
@@ -866,6 +872,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
+            region,
             max_altitude: flightHeightToMaxAlt(route.flightHeight),
             no_fly_zones: noFlyZonesPayload,
           }),
@@ -1021,6 +1028,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
+            region,
             max_altitude: flightHeightToMaxAlt(route.flightHeight),
             no_fly_zones: noFlyZonesPayload,
           }),
@@ -1187,6 +1195,7 @@ export default function MissionsPage() {
             end: [last.latitude, last.longitude],
             via_points: viaPoints,
             safety_altitude: safetyAlt,
+            region,
             max_altitude: flightHeightToMaxAlt(route.flightHeight),
             no_fly_zones: noFlyZonesPayload,
           }),
@@ -2566,8 +2575,13 @@ export default function MissionsPage() {
           </div>
         </div>
       )}
+      {/* Region selector — picks which DSM the routing backend plans over */}
+      <div className="absolute left-3 top-3 z-20">
+        <RegionSelector />
+      </div>
       {/* Full-screen map */}
       <StationMap
+        focusCenter={REGIONS[region]?.center}
         stations={stations}
         drones={drones}
         selectedStationId={selectedStationId}

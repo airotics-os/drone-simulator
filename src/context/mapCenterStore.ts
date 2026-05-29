@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_REGION, REGIONS } from "@/config/regions";
 
 interface MapCenterState {
   center: [number, number]; // [lng, lat]
@@ -6,6 +7,6 @@ interface MapCenterState {
 }
 
 export const useMapCenterStore = create<MapCenterState>((set) => ({
-  center: [127.034, 37.556], // default Seoul
+  center: REGIONS[DEFAULT_REGION].center, // default Seoul (South Korea region)
   setCenter: (lng, lat) => set({ center: [lng, lat] }),
 }));

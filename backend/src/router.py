@@ -57,22 +57,56 @@ NO_DATA_VALUE: float = -9999.0           # DSM nodata sentinel
 DSM_BUFFER_PX: int = 500                  # pixel padding around route bounding box
 
 
+def _ground_datum(
+    dsm: np.ndarray,
+    nodata: Optional[float],
+    relative_altitude: bool,
+) -> float:
+    """
+    Ground reference elevation (metres MSL) to measure heights against.
+
+    For absolute-MSL regions (relative_altitude=False) this is 0, so the DSM
+    value is used directly — the original behaviour. For regions whose terrain
+    sits well above sea level (e.g. inland plateaus), routing must be done
+    relative to the local ground; we use the minimum valid elevation in the
+    cropped window as that floor so `max_altitude` is interpreted as height
+    above ground (AGL), matching how flight ceilings are legally defined.
+    """
+    if not relative_altitude:
+        return 0.0
+    finite = np.isfinite(dsm)
+    if nodata is not None and np.isfinite(nodata):
+        finite &= dsm > nodata + 1
+    if not finite.any():
+        return 0.0
+    return float(np.min(dsm[finite]))
+
+
 def _build_weight_matrix(
     dsm: np.ndarray,
     max_altitude: float,
     nodata: Optional[float],
+    datum: float = 0.0,
 ) -> np.ndarray:
     """
     Build a 2D integer weight matrix for the pathfinding grid.
 
-    - 0         → blocked (DSM >= max_altitude or nodata)
-    - 1..WEIGHT_SCALE → walkable; higher DSM = higher cost (drone must climb more)
+    Heights are measured relative to `datum` (0 = absolute MSL). A cell is:
+    - 0         → blocked (height-above-datum >= max_altitude, or nodata)
+    - 1..WEIGHT_SCALE → walkable; higher terrain = higher cost (drone climbs more)
     """
     data = dsm.astype(np.float32)
 
-    # Mask nodata cells
-    if nodata is not None:
-        data[data <= nodata + 1] = max_altitude  # treat as blocked
+    # Identify invalid cells (nodata sentinel or non-finite) before shifting.
+    invalid = ~np.isfinite(data)
+    if nodata is not None and np.isfinite(nodata):
+        invalid |= data <= nodata + 1
+
+    # Express terrain as height above the ground datum.
+    data = data - np.float32(datum)
+
+    # Force invalid cells above the ceiling so they are blocked.
+    data[invalid] = max_altitude
 
     # Clip extreme values
     data = np.clip(data, 0, max_altitude + 1)
@@ -81,7 +115,7 @@ def _build_weight_matrix(
     walkable = (data < max_altitude).astype(np.float32)
 
     # Weight: cells over higher terrain cost more (range 1..WEIGHT_SCALE)
-    # Normalize DSM values to [0, 1] relative to max_altitude
+    # Normalize height-above-datum to [0, 1] relative to max_altitude
     norm = np.where(walkable, data / max_altitude, 0.0)
     weights = np.where(
         walkable,
@@ -91,10 +125,19 @@ def _build_weight_matrix(
     return weights.astype(np.int32)
 
 
-def _flight_altitude(dsm_value: float, safety_alt: float, max_alt: float) -> float:
-    """Compute flight MSL altitude for a given DSM surface height."""
-    alt = dsm_value + safety_alt
-    return float(np.clip(alt, safety_alt, max_alt))
+def _flight_altitude(
+    dsm_value: float, safety_alt: float, max_alt: float, datum: float = 0.0
+) -> float:
+    """
+    Compute flight MSL altitude for a given DSM surface height.
+
+    `safety_alt` and `max_alt` are heights above the ground `datum`; the result
+    is converted back to MSL by re-adding the datum. With datum=0 this reduces
+    to the original absolute-MSL behaviour.
+    """
+    rel = dsm_value - datum
+    alt = rel + safety_alt
+    return float(datum + np.clip(alt, safety_alt, max_alt))
 
 
 def _smooth_path_savgol(
@@ -243,6 +286,7 @@ def plan_route(
     safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
     max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
     no_fly_zones: Optional[list[list[list[float]]]] = None,
+    relative_altitude: bool = False,
 ) -> list[tuple[float, float, float]]:
     """
     Compute a collision-free 3D drone path between two WGS84 coordinates.
@@ -291,7 +335,8 @@ def plan_route(
         col_e_loc = col_e - col_min
 
         # ── 3. Build weight matrix ────────────────────────────────────────────
-        weights = _build_weight_matrix(dsm, max_altitude, nodata)
+        datum = _ground_datum(dsm, nodata, relative_altitude)
+        weights = _build_weight_matrix(dsm, max_altitude, nodata, datum)
 
         # ── 3b. Block no-fly zones ────────────────────────────────────────────
         if no_fly_zones:
@@ -340,7 +385,7 @@ def plan_route(
             col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
 
             dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
-            alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+            alt = _flight_altitude(dsm_val, safety_altitude, max_altitude, datum)
 
             if prev_alt is not None and alt < prev_alt:
                 alt = max(alt, prev_alt - safety_altitude)
@@ -462,6 +507,7 @@ def plan_route_stream(
     safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
     max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
     no_fly_zones: Optional[list[list[list[float]]]] = None,
+    relative_altitude: bool = False,
 ) -> Generator[dict, None, None]:
     """
     Generator that streams real-time A* routing progress as event dicts.
@@ -526,7 +572,8 @@ def plan_route_stream(
             col_e_loc = col_e - col_min
 
             # ── Weight matrix ─────────────────────────────────────────────────
-            weights = _build_weight_matrix(dsm, max_altitude, nodata)
+            datum = _ground_datum(dsm, nodata, relative_altitude)
+            weights = _build_weight_matrix(dsm, max_altitude, nodata, datum)
 
             # Block no-fly zones for this segment's window
             if no_fly_zones:
@@ -604,7 +651,7 @@ def plan_route_stream(
                 row_f = float(np.clip(row_f, 0, dsm.shape[0] - 1))
                 col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
                 dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
-                alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+                alt = _flight_altitude(dsm_val, safety_altitude, max_altitude, datum)
                 if prev_alt is not None and alt < prev_alt:
                     alt = max(alt, prev_alt - safety_altitude)
                 lat_w, lon_w = pixel_to_latlon(row_f + row_min, col_f + col_min, src)
@@ -655,6 +702,7 @@ def plan_route_dstar(
     max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
     no_fly_zones: Optional[list[list[list[float]]]] = None,
     session_id: Optional[str] = None,
+    relative_altitude: bool = False,
 ) -> list[tuple[float, float, float]]:
     """
     Compute a collision-free 3D drone path using D* Lite.
@@ -692,7 +740,8 @@ def plan_route_dstar(
         row_e_loc = row_e - row_min
         col_e_loc = col_e - col_min
 
-        weights = _build_weight_matrix(dsm, max_altitude, nodata)
+        datum = _ground_datum(dsm, nodata, relative_altitude)
+        weights = _build_weight_matrix(dsm, max_altitude, nodata, datum)
 
         if no_fly_zones:
             weights = _block_no_fly_zones(weights, no_fly_zones, src, row_min, col_min)
@@ -734,7 +783,7 @@ def plan_route_dstar(
                         row_f = float(np.clip(row_f, 0, dsm.shape[0] - 1))
                         col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
                         dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
-                        alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+                        alt = _flight_altitude(dsm_val, safety_altitude, max_altitude, datum)
                         if prev_alt is not None and alt < prev_alt:
                             alt = max(alt, prev_alt - safety_altitude)
                         lat, lon = pixel_to_latlon(row_f + row_min, col_f + col_min, src)
@@ -772,7 +821,7 @@ def plan_route_dstar(
             row_f = float(np.clip(row_f, 0, dsm.shape[0] - 1))
             col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
             dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
-            alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+            alt = _flight_altitude(dsm_val, safety_altitude, max_altitude, datum)
             if prev_alt is not None and alt < prev_alt:
                 alt = max(alt, prev_alt - safety_altitude)
             lat, lon = pixel_to_latlon(row_f + row_min, col_f + col_min, src)
@@ -794,6 +843,7 @@ def plan_route_stream_dstar(
     safety_altitude: float = DEFAULT_SAFETY_ALTITUDE_M,
     max_altitude: float = DEFAULT_MAX_ALTITUDE_M,
     no_fly_zones: Optional[list[list[list[float]]]] = None,
+    relative_altitude: bool = False,
 ) -> Generator[dict, None, None]:
     """
     Generator that streams real-time D* Lite routing progress as event dicts.
@@ -846,7 +896,8 @@ def plan_route_stream_dstar(
             row_e_loc = row_e - row_min
             col_e_loc = col_e - col_min
 
-            weights = _build_weight_matrix(dsm, max_altitude, nodata)
+            datum = _ground_datum(dsm, nodata, relative_altitude)
+            weights = _build_weight_matrix(dsm, max_altitude, nodata, datum)
 
             if no_fly_zones:
                 weights = _block_no_fly_zones(
@@ -920,7 +971,7 @@ def plan_route_stream_dstar(
                 row_f = float(np.clip(row_f, 0, dsm.shape[0] - 1))
                 col_f = float(np.clip(col_f, 0, dsm.shape[1] - 1))
                 dsm_val = _dsm_at(dsm, row_f, col_f, nodata)
-                alt = _flight_altitude(dsm_val, safety_altitude, max_altitude)
+                alt = _flight_altitude(dsm_val, safety_altitude, max_altitude, datum)
                 if prev_alt is not None and alt < prev_alt:
                     alt = max(alt, prev_alt - safety_altitude)
                 lat_w, lon_w = pixel_to_latlon(row_f + row_min, col_f + col_min, src)

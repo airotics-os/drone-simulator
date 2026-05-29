@@ -55,6 +55,8 @@ interface StationMapProps {
   onZoneMapClick?: (lat: number, lng: number) => void;
   /** Called on double-click to finish zone drawing */
   onFinishZoneDrawing?: () => void;
+  /** [lng, lat] of the active region — map flies here when it changes */
+  focusCenter?: [number, number];
 }
 
 const COLOR_DEFAULT = "#3b82f6";
@@ -315,6 +317,7 @@ export default function StationMap({
   activeZonePoints = [],
   onZoneMapClick,
   onFinishZoneDrawing,
+  focusCenter,
 }: StationMapProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1158,6 +1161,13 @@ export default function StationMap({
     map.on("mousemove", handler);
     return () => map.off("mousemove", handler);
   }, [zoneDrawMode, zoneShape, activeZonePoints]);
+
+  // Fly to the active region's center when it changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusCenter) return;
+    map.flyTo({ center: focusCenter, zoom: 12, duration: 1000 });
+  }, [focusCenter]);
 
   // Fly to selected station
   useEffect(() => {

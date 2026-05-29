@@ -44,6 +44,7 @@ from src.router import (  # noqa: E402 — import after GDAL env is set
     plan_route_stream,
     plan_route_stream_dstar,
 )
+from src.regions import DEFAULT_REGION, REGIONS, get_region  # noqa: E402
 
 
 _REMOTE_PREFIXES = ("/vsis3/", "/vsicurl/", "/vsigs/", "/vsiaz/",
@@ -92,7 +93,16 @@ app.add_middleware(
 #   data/sk_dsm_cog.tif
 #   /vsis3/my-bucket/sk_dsm_cog.tif
 #   /vsicurl/https://bucket.example.com/sk_dsm_cog.tif
+# This is the default-region (Korea) DSM; per-region paths live in src/regions.py.
 DSM_PATH: str = os.environ.get("DSM_PATH", "data/sk_dsm_cog.tif")
+
+
+def _resolve_region(region_key: str | None):
+    """Resolve a region key to a Region, raising HTTPException on bad input."""
+    try:
+        return get_region(region_key)
+    except KeyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 # ── Request / Response schemas ─────────────────────────────────────────────────
@@ -129,6 +139,13 @@ class RouteRequest(BaseModel):
             "If omitted, uses the ROUTING_ALGORITHM env var (default: astar)."
         ),
     )
+    region: Optional[str] = Field(
+        None,
+        description=(
+            "DSM region key selecting which terrain model to route over "
+            f"(e.g. {', '.join(REGIONS)}). Defaults to '{DEFAULT_REGION}'."
+        ),
+    )
 
     @field_validator("start", "end")
     @classmethod
@@ -157,12 +174,44 @@ class RouteRequest(BaseModel):
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 @app.get("/health")
 def health_check() -> dict:
+    regions = {
+        r.key: {
+            "label": r.label,
+            "dsm_path": r.dsm_path,
+            "dsm_loaded": _dsm_reachable(r.dsm_path),
+            "dsm_remote": _is_remote(r.dsm_path),
+            "center": r.center,
+            "max_altitude_m": r.max_altitude_m,
+        }
+        for r in REGIONS.values()
+    }
     return {
         "status": "ok",
-        "dsm_loaded": _dsm_reachable(DSM_PATH),
-        "dsm_path": DSM_PATH,
-        "dsm_remote": _is_remote(DSM_PATH),
         "algorithm": ROUTING_ALGORITHM,
+        "default_region": DEFAULT_REGION,
+        "regions": regions,
+        # Back-compat: top-level fields reflect the default region's DSM.
+        "dsm_loaded": regions[DEFAULT_REGION]["dsm_loaded"],
+        "dsm_path": regions[DEFAULT_REGION]["dsm_path"],
+        "dsm_remote": regions[DEFAULT_REGION]["dsm_remote"],
+    }
+
+
+@app.get("/api/regions")
+def list_regions() -> dict:
+    """List the routable DSM regions and their map centers (for the frontend)."""
+    return {
+        "default_region": DEFAULT_REGION,
+        "regions": [
+            {
+                "key": r.key,
+                "label": r.label,
+                "center": r.center,
+                "max_altitude_m": r.max_altitude_m,
+                "available": _dsm_reachable(r.dsm_path),
+            }
+            for r in REGIONS.values()
+        ],
     }
 
 
@@ -187,17 +236,18 @@ def compute_route(req: RouteRequest) -> dict:
     Returns a GeoJSON FeatureCollection containing a single LineString feature
     with 3D coordinates [longitude, latitude, altitude_msl].
     """
-    dsm_path = DSM_PATH
+    region = _resolve_region(req.region)
+    dsm_path = region.dsm_path
     algo = _resolve_algorithm(req)
 
     if not _dsm_reachable(dsm_path):
         raise HTTPException(
             status_code=503,
             detail=(
-                f"DSM file not found at '{dsm_path}'. "
-                "Place your South Korea GeoTIFF in the data/ directory and set "
-                "DSM_PATH in your .env file, or point it at a /vsis3/ or "
-                "/vsicurl/ bucket URL."
+                f"DSM file not found at '{dsm_path}' "
+                f"for region '{req.region or DEFAULT_REGION}'. "
+                "Place the region's GeoTIFF in the data/ directory, or point "
+                "its DSM env var at a /vsis3/ or /vsicurl/ bucket URL."
             ),
         )
 
@@ -222,6 +272,7 @@ def compute_route(req: RouteRequest) -> dict:
                 safety_altitude=req.safety_altitude,
                 max_altitude=req.max_altitude,
                 no_fly_zones=req.no_fly_zones or [],
+                relative_altitude=region.relative_altitude,
             )
             # Avoid duplicate junction point between segments
             if all_waypoints and segment:
@@ -271,13 +322,16 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
       {"type": "done", "total_waypoints": N}
       {"type": "error", "message": "..."}
     """
-    if not _dsm_reachable(DSM_PATH):
+    region = _resolve_region(req.region)
+    dsm_path = region.dsm_path
+    if not _dsm_reachable(dsm_path):
         raise HTTPException(
             status_code=503,
             detail=(
-                f"DSM file not found at '{DSM_PATH}'. "
-                "Place your South Korea GeoTIFF in the data/ directory, or "
-                "point DSM_PATH at a /vsis3/ or /vsicurl/ bucket URL."
+                f"DSM file not found at '{dsm_path}' "
+                f"for region '{req.region or DEFAULT_REGION}'. "
+                "Place the region's GeoTIFF in the data/ directory, or point "
+                "its DSM env var at a /vsis3/ or /vsicurl/ bucket URL."
             ),
         )
 
@@ -295,11 +349,12 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
                 req.start[1],
                 req.end[0],
                 req.end[1],
-                DSM_PATH,
+                dsm_path,
                 via_points=via,
                 safety_altitude=req.safety_altitude,
                 max_altitude=req.max_altitude,
                 no_fly_zones=req.no_fly_zones or [],
+                relative_altitude=region.relative_altitude,
             ):
                 asyncio.run_coroutine_threadsafe(q.put(event), loop)
         except Exception as exc:

@@ -7,6 +7,7 @@ import { useDroneStore } from "@/context/droneStore";
 import { useMapStore } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
 import { useZoneStore } from "@/context/zoneStore";
+import { useRegionStore } from "@/context/regionStore";
 import { getGlobalMainMap } from "@/context/MapLibreContext";
 import type { Drone, DroneStatus, Mission, Alert } from "@/context/droneStore";
 import type { Station } from "@/context/mapStore";
@@ -766,6 +767,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               end: [last.latitude, last.longitude],
               via_points: viaPoints,
               safety_altitude: safetyAlt,
+              region: useRegionStore.getState().region,
               max_altitude: flightHeightToMaxAlt(route.flightHeight),
             });
 
@@ -857,6 +859,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               end: [last.latitude, last.longitude],
               via_points: viaPoints,
               safety_altitude: safetyAlt,
+              region: useRegionStore.getState().region,
               max_altitude: flightHeightToMaxAlt(route.flightHeight),
               no_fly_zones: noFlyZonesPayload,
             });
