@@ -6,12 +6,12 @@
 # Railway's public networking is HTTPS/TCP only and will not accept the
 # phone's MAVLink UDP. So we run the MAVLink->WebSocket backend LOCALLY
 # (on the same Wi-Fi as the phone, which CAN send it UDP) and expose only
-# its WebSocket publicly through an ngrok tunnel. The deployed frontend
+# its WebSocket publicly through a Cloudflare Tunnel. The deployed frontend
 # then consumes that tunnel URL.
 #
 #   DJI Mini 2 -> RC-N1 -> phone (RosettaDrone)
 #        --UDP :14550-->  this machine (mavlink/backend, same Wi-Fi)
-#        --WebSocket :3001-->  ngrok  --wss://-->  Railway frontend
+#        --WebSocket :3001-->  cloudflared  --wss://-->  Railway frontend
 #
 # Usage:
 #   ./run-railway-bridge.sh <PHONE_LAN_IP>
@@ -33,7 +33,7 @@ if [[ -z "$PHONE_IP" ]]; then
   echo "usage: $0 <PHONE_LAN_IP>   (the Mini 2 phone's Wi-Fi IP)" >&2
   exit 1
 fi
-command -v ngrok >/dev/null || { echo "ngrok not found — install it or use cloudflared." >&2; exit 1; }
+command -v cloudflared >/dev/null || { echo "cloudflared not found — install with: brew install cloudflared" >&2; exit 1; }
 
 # LAN IP of THIS machine — what you enter as 'GCS IP address' in RosettaDrone.
 LAN_IP="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}')"
@@ -45,7 +45,7 @@ echo "   Telemetry port : ${MAVLINK_PORT}"
 echo "   (Video IP same, port 5600 — optional)"
 echo "──────────────────────────────────────────────────────────────"
 
-cleanup() { kill "${BACK_PID:-}" "${NGROK_PID:-}" 2>/dev/null || true; }
+cleanup() { kill "${BACK_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
 # 1. MAVLink->WS backend in RosettaDrone mode (commands routed to the phone).
@@ -58,16 +58,18 @@ trap cleanup EXIT INT TERM
 ) &
 BACK_PID=$!
 
-# 2. Public WSS tunnel to the local WebSocket.
-ngrok http "$WS_PORT" --log=stdout >/tmp/ngrok-bridge.log 2>&1 &
-NGROK_PID=$!
+# 2. Public WSS tunnel to the local WebSocket (Cloudflare quick tunnel — no
+#    account needed). For a STABLE hostname, see the named-tunnel note below.
+CF_LOG=/tmp/cf-bridge.log
+: >"$CF_LOG"
+cloudflared tunnel --url "http://localhost:$WS_PORT" --no-autoupdate >"$CF_LOG" 2>&1 &
+TUNNEL_PID=$!
 
-# 3. Resolve the public URL from ngrok's local API.
-echo "Waiting for ngrok tunnel..."
+# 3. Resolve the public URL from cloudflared's log.
+echo "Waiting for Cloudflare tunnel..."
 WSS_URL=""
 for _ in $(seq 1 30); do
-  URL="$(curl -s http://127.0.0.1:4040/api/tunnels 2>/dev/null \
-         | python3 -c 'import sys,json;ts=json.load(sys.stdin).get("tunnels",[]);print(next((t["public_url"] for t in ts if t["public_url"].startswith("https")),""))' 2>/dev/null || true)"
+  URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" 2>/dev/null | head -1 || true)"
   if [[ -n "$URL" ]]; then WSS_URL="${URL/https:/wss:}"; break; fi
   sleep 1
 done
@@ -81,11 +83,15 @@ if [[ -n "$WSS_URL" ]]; then
   echo "   railway variables --service frontend --set \"NEXT_PUBLIC_MAVLINK_WS_URL=$WSS_URL\""
   echo "   railway up --service frontend --ci"
   echo
-  echo " Tip: a free random ngrok URL changes every run. Reserve a static"
-  echo " ngrok domain so you only set the frontend var once."
+  echo " Tip: a quick-tunnel URL changes every run. For a one-time wiring,"
+  echo " create a NAMED cloudflared tunnel bound to your own domain:"
+  echo "   cloudflared tunnel login"
+  echo "   cloudflared tunnel create rd-bridge"
+  echo "   cloudflared tunnel route dns rd-bridge rd.example.com"
+  echo "   cloudflared tunnel run --url http://localhost:$WS_PORT rd-bridge"
+  echo " then set NEXT_PUBLIC_MAVLINK_WS_URL=wss://rd.example.com once."
 else
-  echo " Could not read ngrok URL — check /tmp/ngrok-bridge.log and"
-  echo " http://127.0.0.1:4040"
+  echo " Could not read the Cloudflare tunnel URL — check $CF_LOG"
 fi
 echo "════════════════════════════════════════════════════════════════"
 echo "Ctrl-C to stop the bridge."

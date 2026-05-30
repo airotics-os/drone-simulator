@@ -202,7 +202,7 @@ Railway frontend consumes that tunnel URL.
 
 ```
 phone (RosettaDrone) --UDP :14550--> local mavlink/backend --WS :3001-->
-   ngrok --wss://--> Railway frontend (NEXT_PUBLIC_MAVLINK_WS_URL)
+   cloudflared --wss://--> Railway frontend (NEXT_PUBLIC_MAVLINK_WS_URL)
 ```
 
 One command (from `mavlink/`):
@@ -211,9 +211,10 @@ One command (from `mavlink/`):
 ./run-railway-bridge.sh <PHONE_LAN_IP>      # phone's Wi-Fi IP
 ```
 
-It starts the local bridge in RosettaDrone mode, opens an ngrok tunnel to port
-3001, and prints the `wss://…` URL plus the exact commands to wire the frontend
-to it.
+It starts the local bridge in RosettaDrone mode, opens a **Cloudflare Tunnel**
+to port 3001 (`brew install cloudflared` — no account needed for the quick
+tunnel), and prints the `wss://…` URL plus the exact commands to wire the
+frontend to it.
 
 **Build-time caveat:** `NEXT_PUBLIC_MAVLINK_WS_URL` is inlined into the frontend
 at **build** time, so changing it requires a redeploy:
@@ -223,11 +224,21 @@ railway variables --service frontend --set "NEXT_PUBLIC_MAVLINK_WS_URL=wss://<tu
 railway up --service frontend --ci
 ```
 
-A free ngrok URL changes every run — reserve a **static ngrok domain** so you
-set the frontend variable (and redeploy) only once. After that, just rerun
-`run-railway-bridge.sh` whenever you fly and the deployed frontend picks up the
-live telemetry. DSM routing (incl. Chichawatni) needs none of this — it already
-runs entirely on Railway.
+The quick-tunnel URL changes every run. For a **one-time** wiring, create a
+named Cloudflare Tunnel bound to your own domain (free) and use a stable
+hostname:
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create rd-bridge
+cloudflared tunnel route dns rd-bridge rd.example.com
+cloudflared tunnel run --url http://localhost:3001 rd-bridge
+```
+
+Then set `NEXT_PUBLIC_MAVLINK_WS_URL=wss://rd.example.com` once and redeploy.
+After that, just rerun `run-railway-bridge.sh` whenever you fly and the deployed
+frontend picks up the live telemetry. DSM routing (incl. Chichawatni) needs none
+of this — it already runs entirely on Railway.
 
 ---
 
