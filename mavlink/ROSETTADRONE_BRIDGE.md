@@ -231,25 +231,29 @@ runs entirely on Railway.
 
 ---
 
-## Code changes required for full control
+## Flight control — implemented (`MAVLINK_TARGET=rosettadrone`)
 
-These are the **only** files that need touching for command-side parity
-with RosettaDrone. None of this is wired up yet — telemetry path works
-as-is; control path is the next implementation step:
+The command path is now adapted for RosettaDrone, gated behind the
+`MAVLINK_TARGET` env var (default `sitl`, so existing SITL behaviour is
+unchanged). `run-railway-bridge.sh` sets `MAVLINK_TARGET=rosettadrone`
+automatically.
 
-- **`server.py`** — `ARM_AND_START` currently does `SET_MODE GUIDED → arm
-→ SET_MODE AUTO → MISSION_START`. RosettaDrone doesn't have GUIDED/AUTO
-  modes. New flow: `MISSION upload → arm → MISSION_START`. Add a runtime
-  switch (`MAVLINK_TARGET=rosettadrone|sitl`, default `sitl`) so existing
-  SITL tests don't regress.
-- **`telemetry.py`** — `_FLIGHT_MODES` maps ArduCopter custom*mode →
-  human name. RosettaDrone's custom_mode reports DJI modes; values shown
-  in the UI will be `MODE*<n>` until we add a DJI-mode dict.
-- **`commands.py`** — `send_set_mode` is a no-op against RosettaDrone.
-  Gate it behind the `MAVLINK_TARGET` switch.
+- **`server.py`** — `ARM_AND_START` branches by target. RosettaDrone flow is
+  `mission upload → wait GPS → arm (takeoff) → MISSION_START`, with **no**
+  `SET_MODE GUIDED/AUTO` (the Mini 2 has neither) and **no** SITL coordinate
+  translation (it flies your real designed coordinates). `PAUSE/RESUME/RTL/LAND`
+  use `COMMAND_LONG` (`DO_PAUSE_CONTINUE` / `RETURN_TO_LAUNCH` / `NAV_LAND`)
+  instead of `SET_MODE`.
+- **`commands.py`** — added `send_takeoff / send_rtl / send_land / send_pause`
+  (COMMAND_LONG builders; verified to emit the correct MAV_CMD ids).
+- **`telemetry.py`** — in RosettaDrone mode, `HEARTBEAT.custom_mode` is labelled
+  `DJI_<n>` (DJI mode ids differ from ArduCopter; we don't mislabel them).
 
-Once the telemetry pipe is verified working on your phone, I can do those
-three changes in one pass.
+**Status:** unit-verified (packet builders + module wiring) and SITL-safe by
+default. **Not yet flight-tested** — autonomous waypoint flight on the Mini 2
+depends on RosettaDrone's mission support, DJI firmware, and geofencing, which
+only surface in a real outdoor test. First flights: keep the RC in hand, start
+with a short 2–3 waypoint route, and be ready to take manual control.
 
 ---
 

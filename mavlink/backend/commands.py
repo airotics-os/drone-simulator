@@ -21,9 +21,11 @@ log = logging.getLogger("mavlink.commands")
 # ── MAV_CMD IDs we actually emit ───────────────────────────────────────
 MAV_CMD_NAV_WAYPOINT = 16
 MAV_CMD_NAV_LOITER_TIME = 19
+MAV_CMD_NAV_RETURN_TO_LAUNCH = 20
 MAV_CMD_NAV_LAND = 21
 MAV_CMD_NAV_TAKEOFF = 22
 MAV_CMD_CONDITION_YAW = 115
+MAV_CMD_DO_PAUSE_CONTINUE = 193
 MAV_CMD_DO_CHANGE_SPEED = 178
 MAV_CMD_DO_MOUNT_CONTROL = 205
 MAV_CMD_COMPONENT_ARM_DISARM = 400
@@ -197,6 +199,37 @@ def send_mission_start(mav, send: SendFn, system_id: int) -> None:
     send(build_command_long(mav, system_id, MAV_CMD_MISSION_START,
                             (0, 0, 0, 0, 0, 0, 0)))
     log.info("MISSION_START → system %d", system_id)
+
+
+# ── RosettaDrone / DJI command helpers ─────────────────────────────────
+# RosettaDrone has no ArduCopter GUIDED/AUTO modes; flight is driven by
+# arm (takeoff) + MISSION_START, and RTL/LAND/pause via command_long
+# rather than SET_MODE. These send the COMMAND_LONG form RosettaDrone
+# accepts; SET_MODE-based control (send_set_mode) is a no-op against it.
+
+def send_takeoff(mav, send: SendFn, system_id: int, altitude: float) -> None:
+    send(build_command_long(mav, system_id, MAV_CMD_NAV_TAKEOFF,
+                            (0, 0, 0, 0, 0, 0, float(altitude))))
+    log.info("TAKEOFF → system %d (alt %.1f m)", system_id, altitude)
+
+
+def send_rtl(mav, send: SendFn, system_id: int) -> None:
+    send(build_command_long(mav, system_id, MAV_CMD_NAV_RETURN_TO_LAUNCH,
+                            (0, 0, 0, 0, 0, 0, 0)))
+    log.info("RTL → system %d", system_id)
+
+
+def send_land(mav, send: SendFn, system_id: int) -> None:
+    send(build_command_long(mav, system_id, MAV_CMD_NAV_LAND,
+                            (0, 0, 0, 0, 0, 0, 0)))
+    log.info("LAND → system %d", system_id)
+
+
+def send_pause(mav, send: SendFn, system_id: int, *, resume: bool = False) -> None:
+    # MAV_CMD_DO_PAUSE_CONTINUE param1: 0 = pause (hold), 1 = continue.
+    send(build_command_long(mav, system_id, MAV_CMD_DO_PAUSE_CONTINUE,
+                            (1.0 if resume else 0.0, 0, 0, 0, 0, 0, 0)))
+    log.info("%s → system %d", "CONTINUE" if resume else "PAUSE", system_id)
 
 
 # ── Waypoint → MissionItem conversion ──────────────────────────────────

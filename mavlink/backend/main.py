@@ -39,6 +39,10 @@ WS_PORT = int(os.environ.get("PORT") or os.environ.get("WS_PORT") or "3001")
 SITL_CMD_HOST = os.environ.get("SITL_CMD_HOST", "sitl")
 SITL_CMD_PORT = int(os.environ.get("SITL_CMD_PORT", "14560"))
 
+# Command-side target: "sitl" (ArduCopter GUIDED→arm→AUTO) or "rosettadrone"
+# (DJI Mini 2 via RosettaDrone: no GUIDED/AUTO, arm+MISSION_START, real coords).
+MAVLINK_TARGET = os.environ.get("MAVLINK_TARGET", "sitl").lower()
+
 HEARTBEAT_TIMEOUT_S = 5.0
 GCS_SYSID = 255
 GCS_COMPID = 190
@@ -75,6 +79,8 @@ class Bridge:
         self.drones: dict[int, DroneTelemetry] = {}
         self.offsets: dict[int, MissionOffset] = {}
         self.mission_uploader = commands.MissionUploader()
+        # "sitl" or "rosettadrone" — selects the command/arm/start flow.
+        self.target: str = MAVLINK_TARGET
 
         # Parser / packer. One MAVLink instance shared by all packs — its
         # `seq` counter gives every outbound frame a unique sequence byte.
@@ -113,6 +119,19 @@ class Bridge:
 
     def send_mission_start(self, sys_id: int) -> None:
         commands.send_mission_start(self.mav, self.send_command, sys_id)
+
+    # RosettaDrone / DJI command_long helpers (no SET_MODE equivalent).
+    def send_takeoff(self, sys_id: int, altitude: float) -> None:
+        commands.send_takeoff(self.mav, self.send_command, sys_id, altitude)
+
+    def send_rtl(self, sys_id: int) -> None:
+        commands.send_rtl(self.mav, self.send_command, sys_id)
+
+    def send_land(self, sys_id: int) -> None:
+        commands.send_land(self.mav, self.send_command, sys_id)
+
+    def send_pause(self, sys_id: int, *, resume: bool = False) -> None:
+        commands.send_pause(self.mav, self.send_command, sys_id, resume=resume)
 
     def reset_drone(self, sys_id: int) -> None:
         """Clear per-drone caches for a fresh ARM cycle."""

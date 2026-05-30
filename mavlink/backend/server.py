@@ -151,23 +151,38 @@ class WsServer:
         log.info("CMD %s → system %d", cmd_type, sys_id)
 
         try:
+            rosetta = self.bridge.target == "rosettadrone"
             if cmd_type == "ARM_AND_START":
                 await self._arm_and_start(sys_id, cmd.get("waypoints") or [])
             elif cmd_type == "PAUSE":
                 flog.on_command(sys_id, "PAUSE")
-                self.bridge.send_set_mode(sys_id, "LOITER")
+                # RosettaDrone pauses the waypoint mission via DO_PAUSE_CONTINUE;
+                # ArduCopter holds position with LOITER.
+                if rosetta:
+                    self.bridge.send_pause(sys_id, resume=False)
+                else:
+                    self.bridge.send_set_mode(sys_id, "LOITER")
                 self.broadcast_event("command_ok", command="PAUSE", systemId=sys_id)
             elif cmd_type == "RESUME":
                 flog.on_command(sys_id, "RESUME")
-                self.bridge.send_set_mode(sys_id, "AUTO")
+                if rosetta:
+                    self.bridge.send_pause(sys_id, resume=True)
+                else:
+                    self.bridge.send_set_mode(sys_id, "AUTO")
                 self.broadcast_event("command_ok", command="RESUME", systemId=sys_id)
             elif cmd_type in ("RTL", "ABORT"):
                 flog.on_command(sys_id, cmd_type)
-                self.bridge.send_set_mode(sys_id, "RTL")
+                if rosetta:
+                    self.bridge.send_rtl(sys_id)
+                else:
+                    self.bridge.send_set_mode(sys_id, "RTL")
                 self.broadcast_event("command_ok", command="RTL", systemId=sys_id)
             elif cmd_type == "LAND":
                 flog.on_command(sys_id, "LAND")
-                self.bridge.send_set_mode(sys_id, "LAND")
+                if rosetta:
+                    self.bridge.send_land(sys_id)
+                else:
+                    self.bridge.send_set_mode(sys_id, "LAND")
                 self.broadcast_event("command_ok", command="LAND", systemId=sys_id)
             elif cmd_type == "TEST":
                 log.info("TEST: sending SET_MODE(GUIDED) to SITL")
@@ -200,10 +215,19 @@ class WsServer:
         b.reset_drone(sys_id)
         self._filter.drop(sys_id)
 
+        rosetta = b.target == "rosettadrone"
+
         # 1. Upload mission if provided
         if waypoints:
             first = waypoints[0]
-            if (sitl_lat or sitl_lon) and (sitl_lat != 0 or sitl_lon != 0):
+            if rosetta:
+                # Real aircraft: fly the user's actual coordinates — no SITL
+                # coordinate translation, and no telemetry offset.
+                b.offsets.pop(sys_id, None)
+                translated = waypoints
+                log.info("RosettaDrone: uploading %d waypoints at real coords",
+                         len(waypoints))
+            elif (sitl_lat or sitl_lon) and (sitl_lat != 0 or sitl_lon != 0):
                 d_lat = first.latitude - sitl_lat
                 d_lon = first.longitude - sitl_lon
                 b.offsets[sys_id] = MissionOffset(d_lat=d_lat, d_lon=d_lon)
@@ -244,6 +268,30 @@ class WsServer:
             state = b.drones.get(sys_id)
             fix = state.gpsFixType if state else 0
             raise RuntimeError(f"GPS 3D fix not acquired within {gps_timeout:.0f}s (fix_type={fix})")
+
+        # ── RosettaDrone / DJI path ───────────────────────────────────────
+        # No GUIDED/AUTO modes: arm triggers takeoff, then MISSION_START runs
+        # the uploaded DJI waypoint mission. SET_MODE is a no-op against it.
+        if rosetta:
+            self.broadcast_event("arm_status", systemId=sys_id, stage="arming")
+            for attempt in range(1, 6):
+                b.send_arm(sys_id)  # no force-arm magic for DJI
+                await asyncio.sleep(3.0)
+                state = b.drones.get(sys_id)
+                if state and state.isArmed:
+                    log.info("RosettaDrone armed/takeoff on attempt %d", attempt)
+                    self.broadcast_event(
+                        "arm_status", systemId=sys_id, stage="armed", attempt=attempt)
+                    break
+                log.info("RosettaDrone ARM attempt %d — not armed yet, retrying", attempt)
+            else:
+                raise RuntimeError("RosettaDrone failed to arm/takeoff after 5 attempts")
+
+            await asyncio.sleep(0.5)
+            if waypoints:
+                b.send_mission_start(sys_id)
+            self.broadcast_event("command_ok", command="ARM_AND_START", systemId=sys_id)
+            return
 
         # 3. Set GUIDED mode and confirm
         self.broadcast_event("arm_status", systemId=sys_id, stage="setting_mode", mode="GUIDED")

@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import time
 from typing import Any
 
 from models import DroneTelemetry, MissionOffset
 
 log = logging.getLogger("mavlink.telemetry")
+
+# Command target — when "rosettadrone", HEARTBEAT.custom_mode carries DJI mode
+# IDs (not ArduCopter's), so we label them DJI_<n> instead of guessing a name.
+_TARGET = os.environ.get("MAVLINK_TARGET", "sitl").lower()
 
 # ArduCopter custom_mode → human-readable name.
 _FLIGHT_MODES: dict[int, str] = {
@@ -38,7 +43,10 @@ def apply_message(state: DroneTelemetry, msg, offset: MissionOffset | None) -> b
     just_disarmed = False
 
     if kind == "HEARTBEAT":
-        state.flightMode = _FLIGHT_MODES.get(msg.custom_mode, f"MODE_{msg.custom_mode}")
+        if _TARGET == "rosettadrone":
+            state.flightMode = f"DJI_{msg.custom_mode}"
+        else:
+            state.flightMode = _FLIGHT_MODES.get(msg.custom_mode, f"MODE_{msg.custom_mode}")
         was_armed = state.isArmed
         state.isArmed = bool(msg.base_mode & 0x80)
         state.last_heartbeat = now

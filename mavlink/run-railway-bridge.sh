@@ -51,6 +51,7 @@ trap cleanup EXIT INT TERM
 # 1. MAVLink->WS backend in RosettaDrone mode (commands routed to the phone).
 (
   cd "$BACKEND_DIR"
+  MAVLINK_TARGET=rosettadrone \
   SITL_CMD_HOST="$PHONE_IP" SITL_CMD_PORT="$MAVLINK_PORT" \
   MAVLINK_PORT="$MAVLINK_PORT" WS_PORT="$WS_PORT" \
     python main.py
