@@ -205,40 +205,43 @@ phone (RosettaDrone) --UDP :14550--> local mavlink/backend --WS :3001-->
    cloudflared --wss://--> Railway frontend (NEXT_PUBLIC_MAVLINK_WS_URL)
 ```
 
-One command (from `mavlink/`):
+### Runtime relay — no rebuild, no fixed domain
+
+The quick-tunnel hostname changes every run, so instead of baking it into the
+frontend at build time we **publish it at runtime**: the bridge POSTs its
+current `wss://` URL to the frontend's `/api/relay` endpoint on a 30 s
+heartbeat, and the telemetry client resolves it there at connect time (falling
+back to `NEXT_PUBLIC_MAVLINK_WS_URL`). So the tunnel can change freely with no
+rebuild and no owned domain.
+
+One-time setup — set a shared token on the frontend (any random string):
 
 ```bash
-./run-railway-bridge.sh <PHONE_LAN_IP>      # phone's Wi-Fi IP
+railway variables --service frontend --set "RELAY_TOKEN=<random>"
+railway up --service frontend --ci          # deploy once
 ```
 
-It starts the local bridge in RosettaDrone mode, opens a **Cloudflare Tunnel**
-to port 3001 (`brew install cloudflared` — no account needed for the quick
-tunnel), and prints the `wss://…` URL plus the exact commands to wire the
-frontend to it.
-
-**Build-time caveat:** `NEXT_PUBLIC_MAVLINK_WS_URL` is inlined into the frontend
-at **build** time, so changing it requires a redeploy:
+Run the bridge (from `mavlink/`, `brew install cloudflared` first):
 
 ```bash
-railway variables --service frontend --set "NEXT_PUBLIC_MAVLINK_WS_URL=wss://<tunnel-host>"
-railway up --service frontend --ci
+RELAY_TOKEN=<same> ./run-railway-bridge.sh
 ```
 
-The quick-tunnel URL changes every run. For a **one-time** wiring, create a
-named Cloudflare Tunnel bound to your own domain (free) and use a stable
-hostname:
+The phone's command address is **auto-learned** from its telemetry, so no phone
+IP is needed. DSM routing (incl. Chichawatni) needs none of this — it already
+runs entirely on Railway.
+
+### Always-on (launchd)
+
+To keep the bridge running and auto-restart it (starts at login):
 
 ```bash
-cloudflared tunnel login
-cloudflared tunnel create rd-bridge
-cloudflared tunnel route dns rd-bridge rd.example.com
-cloudflared tunnel run --url http://localhost:3001 rd-bridge
+RELAY_TOKEN=<same> ./install-bridge-service.sh     # ./install-bridge-service.sh uninstall to remove
 ```
 
-Then set `NEXT_PUBLIC_MAVLINK_WS_URL=wss://rd.example.com` once and redeploy.
-After that, just rerun `run-railway-bridge.sh` whenever you fly and the deployed
-frontend picks up the live telemetry. DSM routing (incl. Chichawatni) needs none
-of this — it already runs entirely on Railway.
+It creates the backend venv, installs a `launchd` agent (`RunAtLoad` +
+`KeepAlive`), and logs to `/tmp/rd-bridge.{out,err}.log`. It's "up" while the
+Mac is awake — `caffeinate` or a non-sleeping always-on host gives true 24/7.
 
 ---
 

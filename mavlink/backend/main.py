@@ -60,9 +60,17 @@ class _MavlinkProtocol(asyncio.DatagramProtocol):
         self.transport = transport
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
-        if not self.is_command_socket and self.bridge.sitl_addr is None:
-            self.bridge.sitl_addr = addr
-            log.info("SITL address captured: %s:%d", addr[0], addr[1])
+        if not self.is_command_socket:
+            if self.bridge.sitl_addr is None:
+                self.bridge.sitl_addr = addr
+                log.info("Telemetry source captured: %s:%d", addr[0], addr[1])
+            # RosettaDrone: reply commands to the aircraft's actual source
+            # address (the phone), so no fixed SITL_CMD_HOST / phone IP is
+            # needed and it survives DHCP changes — essential for an
+            # unattended always-on relay. SITL keeps its fixed command addr.
+            if self.bridge.target == "rosettadrone" and self.bridge._cmd_addr != addr:
+                self.bridge._cmd_addr = addr
+                log.info("RosettaDrone command address → %s:%d", addr[0], addr[1])
         try:
             msgs = self.bridge.parser.parse_buffer(data) or []
         except Exception as exc:  # noqa: BLE001 — never let a bad packet kill us

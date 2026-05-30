@@ -1,38 +1,38 @@
 #!/usr/bin/env bash
 #
 # run-railway-bridge.sh — bridge a real RosettaDrone Mini 2 into the
-# Railway-deployed simulator frontend.
+# Railway-deployed simulator frontend, designed to run always-on.
 #
 # Railway's public networking is HTTPS/TCP only and will not accept the
 # phone's MAVLink UDP. So we run the MAVLink->WebSocket backend LOCALLY
 # (on the same Wi-Fi as the phone, which CAN send it UDP) and expose only
-# its WebSocket publicly through a Cloudflare Tunnel. The deployed frontend
-# then consumes that tunnel URL.
+# its WebSocket publicly through a Cloudflare quick tunnel. The tunnel URL
+# changes each run, so instead of rebuilding the frontend we PUBLISH the
+# current URL to the frontend's /api/relay endpoint on a heartbeat; the
+# frontend resolves it at runtime (see src/app/api/relay/route.ts).
 #
 #   DJI Mini 2 -> RC-N1 -> phone (RosettaDrone)
 #        --UDP :14550-->  this machine (mavlink/backend, same Wi-Fi)
 #        --WebSocket :3001-->  cloudflared  --wss://-->  Railway frontend
 #
 # Usage:
-#   ./run-railway-bridge.sh <PHONE_LAN_IP>
-#     PHONE_LAN_IP  the phone's Wi-Fi IP (RosettaDrone Settings -> Local IP),
-#                   so backend command output is routed back to the drone.
+#   ./run-railway-bridge.sh            # phone address auto-learned
+#   ./run-railway-bridge.sh <PHONE_IP> # optional hint (rarely needed)
 #
-# Then set the deployed frontend's NEXT_PUBLIC_MAVLINK_WS_URL to the printed
-# wss:// URL and redeploy (NEXT_PUBLIC_* is inlined at build time — see
-# ROSETTADRONE_BRIDGE.md "Cloud frontend + local telemetry relay").
+# Env:
+#   FRONTEND_URL   deployed frontend origin (default below)
+#   RELAY_TOKEN    must match RELAY_TOKEN set on the Railway frontend
+#   WS_PORT        local WebSocket port (default 3001)
 set -euo pipefail
 
 PHONE_IP="${1:-}"
 WS_PORT="${WS_PORT:-3001}"
 MAVLINK_PORT="${MAVLINK_PORT:-14550}"
+FRONTEND_URL="${FRONTEND_URL:-https://frontend-production-4734.up.railway.app}"
+RELAY_TOKEN="${RELAY_TOKEN:-}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$SCRIPT_DIR/backend"
 
-if [[ -z "$PHONE_IP" ]]; then
-  echo "usage: $0 <PHONE_LAN_IP>   (the Mini 2 phone's Wi-Fi IP)" >&2
-  exit 1
-fi
 command -v cloudflared >/dev/null || { echo "cloudflared not found — install with: brew install cloudflared" >&2; exit 1; }
 
 # LAN IP of THIS machine — what you enter as 'GCS IP address' in RosettaDrone.
@@ -43,23 +43,27 @@ echo " On the phone, in RosettaDrone → Settings:"
 echo "   GCS IP address : ${LAN_IP:-this-host-Wi-Fi-IP}"
 echo "   Telemetry port : ${MAVLINK_PORT}"
 echo "   (Video IP same, port 5600 — optional)"
+echo " The phone's command address is auto-learned; no phone IP needed."
 echo "──────────────────────────────────────────────────────────────"
 
-cleanup() { kill "${BACK_PID:-}" "${TUNNEL_PID:-}" 2>/dev/null || true; }
+cleanup() { kill "${BACK_PID:-}" "${TUNNEL_PID:-}" "${HB_PID:-}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-# 1. MAVLink->WS backend in RosettaDrone mode (commands routed to the phone).
+# Prefer the backend's venv (pymavlink/websockets); fall back to $PYTHON/python3.
+PYBIN="$BACKEND_DIR/venv/bin/python"
+[[ -x "$PYBIN" ]] || PYBIN="${PYTHON:-python3}"
+
+# 1. MAVLink->WS backend in RosettaDrone mode (commands auto-routed to the phone).
 (
   cd "$BACKEND_DIR"
   MAVLINK_TARGET=rosettadrone \
-  SITL_CMD_HOST="$PHONE_IP" SITL_CMD_PORT="$MAVLINK_PORT" \
+  SITL_CMD_HOST="${PHONE_IP:-0.0.0.0}" SITL_CMD_PORT="$MAVLINK_PORT" \
   MAVLINK_PORT="$MAVLINK_PORT" WS_PORT="$WS_PORT" \
-    python main.py
+    "$PYBIN" main.py
 ) &
 BACK_PID=$!
 
-# 2. Public WSS tunnel to the local WebSocket (Cloudflare quick tunnel — no
-#    account needed). For a STABLE hostname, see the named-tunnel note below.
+# 2. Public WSS tunnel to the local WebSocket (Cloudflare quick tunnel).
 CF_LOG=/tmp/cf-bridge.log
 : >"$CF_LOG"
 cloudflared tunnel --url "http://localhost:$WS_PORT" --no-autoupdate >"$CF_LOG" 2>&1 &
@@ -74,25 +78,37 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
+if [[ -z "$WSS_URL" ]]; then
+  echo "Could not read the Cloudflare tunnel URL — check $CF_LOG" >&2
+  wait "$BACK_PID"
+  exit 1
+fi
+
 echo
 echo "════════════════════════════════════════════════════════════════"
-if [[ -n "$WSS_URL" ]]; then
-  echo " Telemetry WebSocket (public):  $WSS_URL"
-  echo
-  echo " Point the deployed frontend at it (build-time var) and redeploy:"
-  echo "   railway variables --service frontend --set \"NEXT_PUBLIC_MAVLINK_WS_URL=$WSS_URL\""
-  echo "   railway up --service frontend --ci"
-  echo
-  echo " Tip: a quick-tunnel URL changes every run. For a one-time wiring,"
-  echo " create a NAMED cloudflared tunnel bound to your own domain:"
-  echo "   cloudflared tunnel login"
-  echo "   cloudflared tunnel create rd-bridge"
-  echo "   cloudflared tunnel route dns rd-bridge rd.example.com"
-  echo "   cloudflared tunnel run --url http://localhost:$WS_PORT rd-bridge"
-  echo " then set NEXT_PUBLIC_MAVLINK_WS_URL=wss://rd.example.com once."
-else
-  echo " Could not read the Cloudflare tunnel URL — check $CF_LOG"
+echo " Telemetry WebSocket (public):  $WSS_URL"
+if [[ -z "$RELAY_TOKEN" ]]; then
+  echo " WARNING: RELAY_TOKEN is empty — set it to match the Railway frontend"
+  echo "          so the frontend accepts the published URL."
 fi
+echo " Publishing this URL to $FRONTEND_URL/api/relay every 30s."
+echo " The frontend resolves it at runtime — no rebuild, no fixed domain."
 echo "════════════════════════════════════════════════════════════════"
-echo "Ctrl-C to stop the bridge."
+
+# 4. Heartbeat: keep the frontend pointed at the current tunnel URL.
+publish() {
+  curl -s -o /dev/null -m 10 -X POST "$FRONTEND_URL/api/relay" \
+    -H "Content-Type: application/json" \
+    -H "x-relay-token: $RELAY_TOKEN" \
+    --data "{\"url\":\"$WSS_URL\"}" || true
+}
+(
+  while kill -0 "$BACK_PID" 2>/dev/null; do
+    publish
+    sleep 30
+  done
+) &
+HB_PID=$!
+
+echo "Bridge running. Ctrl-C to stop."
 wait "$BACK_PID"

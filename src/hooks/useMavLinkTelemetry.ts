@@ -92,7 +92,24 @@ export function useMavLinkTelemetry() {
     const source = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
     if (source !== "mavlink") return;
 
-    const url = process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
+    const fallbackUrl =
+      process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
+
+    // Resolve the WS URL at connect time. An always-on local bridge can
+    // publish a changing Cloudflare-tunnel URL to /api/relay; prefer that,
+    // falling back to the build-time env var. See src/app/api/relay/route.ts.
+    async function resolveWsUrl(): Promise<string> {
+      try {
+        const res = await fetch("/api/relay", { cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as { url?: string | null };
+          if (data?.url) return data.url;
+        }
+      } catch {
+        /* fall through to the env fallback */
+      }
+      return fallbackUrl;
+    }
 
     let disposed = false;
     let reconnectTimer: NodeJS.Timeout | null = null;
@@ -445,13 +462,15 @@ export function useMavLinkTelemetry() {
       store.updateDroneTelemetry(droneId, instrumentUpdate);
     }, 100);
 
-    function connect() {
+    async function connect() {
       if (disposed) return;
       if (wsRef.current) {
         wsRef.current.onclose = null;
         wsRef.current.close();
       }
 
+      const url = await resolveWsUrl();
+      if (disposed) return;
       const ws = new WebSocket(url);
       wsRef.current = ws;
 

@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+#
+# install-bridge-service.sh — install the RosettaDrone→Railway bridge as an
+# always-on macOS launchd agent (auto-start at login, restart on crash).
+#
+# Prereqs: cloudflared (brew install cloudflared) and RELAY_TOKEN matching the
+# value set on the Railway frontend.
+#
+# Usage:
+#   RELAY_TOKEN=xxxx ./install-bridge-service.sh          # install + start
+#   ./install-bridge-service.sh uninstall                 # stop + remove
+set -euo pipefail
+
+LABEL="com.jpgroup.rd-bridge"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BRIDGE="$SCRIPT_DIR/run-railway-bridge.sh"
+BACKEND_DIR="$SCRIPT_DIR/backend"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+FRONTEND_URL="${FRONTEND_URL:-https://frontend-production-4734.up.railway.app}"
+
+if [[ "${1:-}" == "uninstall" ]]; then
+  launchctl unload "$PLIST" 2>/dev/null || true
+  rm -f "$PLIST"
+  echo "Uninstalled $LABEL."
+  exit 0
+fi
+
+command -v cloudflared >/dev/null || { echo "Install cloudflared first: brew install cloudflared" >&2; exit 1; }
+if [[ -z "${RELAY_TOKEN:-}" ]]; then
+  echo "Set RELAY_TOKEN (same value as on the Railway frontend):" >&2
+  echo "  RELAY_TOKEN=xxxx ./install-bridge-service.sh" >&2
+  exit 1
+fi
+
+# 1. Ensure the MAVLink backend has its deps in a venv.
+if [[ ! -x "$BACKEND_DIR/venv/bin/python" ]]; then
+  echo "Creating backend venv + installing deps..."
+  python3 -m venv "$BACKEND_DIR/venv"
+  "$BACKEND_DIR/venv/bin/pip" install -q -r "$BACKEND_DIR/requirements.txt"
+fi
+
+# 2. Write the LaunchAgent. PATH includes Homebrew so cloudflared resolves.
+BREW_BIN="$(dirname "$(command -v cloudflared)")"
+mkdir -p "$HOME/Library/LaunchAgents"
+cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>$BRIDGE</string>
+  </array>
+  <key>WorkingDirectory</key><string>$SCRIPT_DIR</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>RELAY_TOKEN</key><string>$RELAY_TOKEN</string>
+    <key>FRONTEND_URL</key><string>$FRONTEND_URL</string>
+    <key>PATH</key><string>$BREW_BIN:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/rd-bridge.out.log</string>
+  <key>StandardErrorPath</key><string>/tmp/rd-bridge.err.log</string>
+</dict>
+</plist>
+EOF
+
+# 3. (Re)load it.
+launchctl unload "$PLIST" 2>/dev/null || true
+launchctl load "$PLIST"
+
+echo "Installed + started $LABEL."
+echo "  logs:      tail -f /tmp/rd-bridge.out.log /tmp/rd-bridge.err.log"
+echo "  status:    launchctl list | grep rd-bridge"
+echo "  stop:      ./install-bridge-service.sh uninstall"
+echo
+echo "Note: runs while this Mac is awake. Disable App Nap / enable 'prevent"
+echo "sleep' (caffeinate) for true 24/7."
