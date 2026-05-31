@@ -75,7 +75,9 @@ def build_heartbeat(mav: mavlink2.MAVLink) -> bytes:
         system_status=0,
         mavlink_version=3,
     )
-    return _pack(mav, msg)
+    # v1: RosettaDrone only registers the GCS link (lights its "connected" icon
+    # and sets shouldConnect) when it parses our heartbeat — and it drops v2.
+    return _pack(mav, msg, v1=True)
 
 
 def build_set_mode(mav: mavlink2.MAVLink, target_system: int, custom_mode: int) -> bytes:
@@ -106,7 +108,10 @@ def build_command_long(
         param6=params[5],
         param7=params[6],
     )
-    return _pack(mav, msg)
+    # Force MAVLink v1: RosettaDrone's Java MAVLink lib reliably parses v1 but
+    # silently drops v2 COMMAND_LONG frames (same as the mission messages below).
+    # ArduPilot/SITL accepts v1 too, so this is safe for both targets.
+    return _pack(mav, msg, v1=True)
 
 
 def build_mission_count(mav: mavlink2.MAVLink, target_system: int, count: int) -> bytes:

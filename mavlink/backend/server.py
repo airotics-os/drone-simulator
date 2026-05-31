@@ -270,26 +270,51 @@ class WsServer:
             raise RuntimeError(f"GPS 3D fix not acquired within {gps_timeout:.0f}s (fix_type={fix})")
 
         # ── RosettaDrone / DJI path ───────────────────────────────────────
-        # No GUIDED/AUTO modes: arm triggers takeoff, then MISSION_START runs
-        # the uploaded DJI waypoint mission. SET_MODE is a no-op against it.
+        # This fork's MAVLink "arm" (COMPONENT_ARM_DISARM) is a no-op flag that
+        # the heartbeat resets every cycle until the motors physically spin, so
+        # gating on the armed bit never works. The real flow is:
+        #   NAV_TAKEOFF (TimeLine takeoff)  → aircraft airborne
+        #   MISSION_START → customWaypointInterpreter flies the uploaded
+        #                   waypoints by virtual-stick, then returns home.
+        # The executor does NOT take off itself, so the aircraft must be
+        # airborne before MISSION_START. We send a takeoff if it isn't already
+        # flying (e.g. a manual RC takeoff), then gate on real altitude (AGL).
+        # Both takeoff and virtual-stick require: safety OFF and the RC mode
+        # switch NOT in position 3 (not Sport).
         if rosetta:
-            self.broadcast_event("arm_status", systemId=sys_id, stage="arming")
-            for attempt in range(1, 6):
-                b.send_arm(sys_id)  # no force-arm magic for DJI
-                await asyncio.sleep(3.0)
-                state = b.drones.get(sys_id)
-                if state and state.isArmed:
-                    log.info("RosettaDrone armed/takeoff on attempt %d", attempt)
-                    self.broadcast_event(
-                        "arm_status", systemId=sys_id, stage="armed", attempt=attempt)
-                    break
-                log.info("RosettaDrone ARM attempt %d — not armed yet, retrying", attempt)
-            else:
-                raise RuntimeError("RosettaDrone failed to arm/takeoff after 5 attempts")
+            takeoff_alt = 20.0
+            if waypoints and waypoints[0].altitude:
+                takeoff_alt = float(waypoints[0].altitude)
 
+            def _airborne() -> bool:
+                st = b.drones.get(sys_id)
+                return bool(st and st.altitudeAGL is not None and st.altitudeAGL > 1.5)
+
+            if not _airborne():
+                self.broadcast_event("arm_status", systemId=sys_id, stage="takeoff")
+                log.info("RosettaDrone: sending NAV_TAKEOFF to %.0f m", takeoff_alt)
+                b.send_takeoff(sys_id, takeoff_alt)
+                t_start = time.monotonic()
+                while time.monotonic() - t_start < 25.0:
+                    if _airborne():
+                        break
+                    await asyncio.sleep(0.5)
+
+            if not _airborne():
+                raise RuntimeError(
+                    "Aircraft not airborne — take off manually (safety OFF, RC "
+                    "mode switch NOT in Sport/position 3), then start the mission")
+
+            st = b.drones.get(sys_id)
+            log.info("RosettaDrone airborne at %.1f m AGL — starting mission",
+                     st.altitudeAGL if st else -1)
+            self.broadcast_event("arm_status", systemId=sys_id, stage="airborne")
+            # Do NOT send MISSION_START here. The app auto-starts the executor
+            # exactly once when the upload lands (safety off + airborne). Sending
+            # MISSION_START too — especially repeatedly — spawns competing
+            # executor threads that corrupt the shared motion state (each one
+            # instantly reports "At Position" and the drone never moves).
             await asyncio.sleep(0.5)
-            if waypoints:
-                b.send_mission_start(sys_id)
             self.broadcast_event("command_ok", command="ARM_AND_START", systemId=sys_id)
             return
 

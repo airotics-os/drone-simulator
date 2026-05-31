@@ -106,7 +106,21 @@ class Bridge:
     # ── UDP send paths ────────────────────────────────────────────────
 
     def send_command(self, data: bytes) -> None:
-        """Transmit to SITL's dedicated command input port."""
+        """Transmit a command/mission frame to the aircraft.
+
+        RosettaDrone connect()s its UDP socket to GCS_IP:14550, so the kernel
+        only delivers datagrams whose *source* is :14550. The dedicated command
+        socket uses an ephemeral source port, so every command from it was
+        silently dropped by the phone. In RosettaDrone mode, send from the
+        telemetry socket (bound to 14550) to the phone's learned address so the
+        source matches and commands/mission items actually arrive. SITL keeps
+        its dedicated command port.
+        """
+        if self.target == "rosettadrone":
+            if (self._telemetry_transport is not None
+                    and self._cmd_addr[0] not in ("0.0.0.0", "sitl")):
+                self._telemetry_transport.sendto(data, self._cmd_addr)
+            return
         if self._command_transport is None:
             return
         self._command_transport.sendto(data, self._cmd_addr)
@@ -159,10 +173,18 @@ class Bridge:
         kind = msg.get_type()
         sys_id = msg.get_srcSystem()
 
+        if "MISSION" in kind:
+            log.info("RX %s seq=%s (cmd_socket=%s)", kind,
+                     getattr(msg, "seq", "?"), from_command_socket)
+
         # Mission responses are authoritative on the command socket.
         # Telemetry-socket copies are ignored to avoid duplicate responses.
+        # RosettaDrone exception: it sends MISSION_REQUEST_INT out its single
+        # GCS socket (arrives here as telemetry, not on the command socket), so
+        # honor mission requests from either socket in that mode or the upload
+        # handshake never completes.
         if kind in ("MISSION_REQUEST_INT", "MISSION_REQUEST"):
-            if from_command_socket:
+            if from_command_socket or self.target == "rosettadrone":
                 self.mission_uploader.handle_request(
                     self.mav, self.send_command, sys_id, msg.seq, use_int=True,
                 )
