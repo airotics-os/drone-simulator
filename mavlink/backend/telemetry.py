@@ -42,6 +42,12 @@ def apply_message(state: DroneTelemetry, msg, offset: MissionOffset | None) -> b
     now = time.time()
     just_disarmed = False
 
+    # Treat ANY telemetry message as "alive" for the watchdog. RosettaDrone's
+    # stream is position-heavy and heartbeat-light (often no HEARTBEAT at all),
+    # so keying liveness off HEARTBEAT alone would drop the drone. SITL sends
+    # heartbeats regularly anyway, so this is harmless there.
+    state.last_heartbeat = now
+
     if kind == "HEARTBEAT":
         if _TARGET == "rosettadrone":
             state.flightMode = f"DJI_{msg.custom_mode}"
@@ -76,7 +82,12 @@ def apply_message(state: DroneTelemetry, msg, offset: MissionOffset | None) -> b
             # Prefer kinematic groundspeed — VFR_HUD.groundspeed drops to 0
             # intermittently on some SITL streams.
             state.groundSpeed = math.hypot(vx, vy)
-        if state.gpsFixType >= 3:
+        # Show the drone once it reports a real position. SITL keeps the
+        # 3D-fix gate; RosettaDrone shows on any non-zero lat/lon (its fix-type
+        # reporting is unreliable, but a non-zero position means a real fix).
+        if state.gpsFixType >= 3 or (
+            _TARGET == "rosettadrone" and (lat != 0.0 or lon != 0.0)
+        ):
             state.has_position = True
 
     elif kind == "ATTITUDE":

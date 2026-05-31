@@ -134,7 +134,7 @@ export function useMavLinkTelemetry() {
       // Find the target drone.
       // Priority: drone already tagged as mavlink, then any actively
       // flying drone with a mission (simulation-driven, pre-handoff).
-      const targetDrone =
+      let targetDrone =
         store.drones.find((d) => d.telemetrySource === "mavlink") ??
         store.drones.find(
           (d) =>
@@ -144,6 +144,15 @@ export function useMavLinkTelemetry() {
               d.status,
             ),
         );
+      // Real-drone fallback: when no simulation→mavlink handoff is in progress,
+      // adopt the first drone as the live MAVLink aircraft. This lets a real
+      // connected drone (via the RosettaDrone bridge) show on the map at its
+      // GPS position without needing a simulated mission.
+      let adopted = false;
+      if (!targetDrone && store.drones.length > 0) {
+        targetDrone = store.drones[0];
+        adopted = true;
+      }
       if (!targetDrone) {
         convergenceState.clear();
         positionFilterState.clear();
@@ -151,7 +160,14 @@ export function useMavLinkTelemetry() {
       }
 
       const droneId = targetDrone.id;
-      const isMavLinkOwned = targetDrone.telemetrySource === "mavlink";
+      const isMavLinkOwned =
+        targetDrone.telemetrySource === "mavlink" || adopted;
+      if (adopted) {
+        store.updateDrone(droneId, {
+          telemetrySource: "mavlink",
+          isTracking: true,
+        });
+      }
       if (!positionFilterState.has(droneId)) {
         positionFilterState.set(droneId, {
           latitude: targetDrone.telemetry.latitude,
@@ -219,7 +235,19 @@ export function useMavLinkTelemetry() {
         Math.abs(inLng) > 1 &&
         (inLat !== 0 || inLng !== 0);
 
-      if (isArmed && hasValidPosition) {
+      // Real-drone direct path: a MAVLink-owned aircraft (no simulation handoff)
+      // gets its GPS position applied straight through, so it shows on the map
+      // even while parked/disarmed on the ground.
+      if (isMavLinkOwned && hasValidPosition) {
+        instrumentUpdate.latitude = inLat;
+        instrumentUpdate.longitude = inLng;
+        instrumentUpdate.altitude =
+          (t.altitudeAGL as number) ?? targetDrone.telemetry.altitude;
+        instrumentUpdate.altitudeMSL =
+          (t.altitudeMSL as number) ?? targetDrone.telemetry.altitudeMSL;
+      }
+
+      if (!isMavLinkOwned && isArmed && hasValidPosition) {
         const curLat = targetDrone.telemetry.latitude;
         const curLng = targetDrone.telemetry.longitude;
 

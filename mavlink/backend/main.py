@@ -112,10 +112,18 @@ class Bridge:
         self._command_transport.sendto(data, self._cmd_addr)
 
     def send_telemetry(self, data: bytes) -> None:
-        """Transmit back on the telemetry socket (GCS heartbeat)."""
-        if self._telemetry_transport is None or self.sitl_addr is None:
+        """Transmit back on the telemetry socket (GCS heartbeat).
+
+        RosettaDrone may stop streaming if it doesn't receive GCS heartbeats,
+        and its source port changes, so reply to the latest learned address.
+        SITL uses the captured telemetry address.
+        """
+        if self._telemetry_transport is None:
             return
-        self._telemetry_transport.sendto(data, self.sitl_addr)
+        addr = self._cmd_addr if self.target == "rosettadrone" else self.sitl_addr
+        if addr is None or addr[0] in ("0.0.0.0", "sitl"):
+            return
+        self._telemetry_transport.sendto(data, addr)
 
     # ── High-level helpers ────────────────────────────────────────────
 
