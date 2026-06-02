@@ -51,8 +51,8 @@ export const emptyDroneForm: DroneForm = {
   name: "",
   model: "",
   serialNumber: "",
-  latitude: "37.55601117278012",
-  longitude: "127.03407279619852",
+  latitude: "30.535", // Ali Town, Chichawatni (default region)
+  longitude: "72.7",
   altitude: "0",
 };
 

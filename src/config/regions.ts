@@ -29,8 +29,16 @@ export const REGIONS: Record<string, RegionConfig> = {
     center: [72.6997, 30.5363], // Chichawatni town
     maxAltitudeM: 120,
   },
+  ali_town: {
+    key: "ali_town",
+    label: "Ali Town, Chichawatni",
+    center: [72.7, 30.535], // Ali Town — inside the Chichawatni Tehsil DSM
+    maxAltitudeM: 120,
+  },
 };
 
-export const DEFAULT_REGION = "chichawatni";
+// Default to Ali Town: live RosettaDrone (DJI Mini 2) flights happen here,
+// routed against the Chichawatni Tehsil DSM that already covers it.
+export const DEFAULT_REGION = "ali_town";
 
 export const regionList = (): RegionConfig[] => Object.values(REGIONS);

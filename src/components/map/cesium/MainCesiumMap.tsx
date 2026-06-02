@@ -29,6 +29,10 @@ import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
 import { ThirdPersonView } from "@/components/map/ui/ThirdPersonView";
 import { cesiumBasemaps, CesiumBasemap } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
+import { DEFAULT_REGION, REGIONS } from "@/config/regions";
+
+// Where the main map opens — the default region (Ali Town, Chichawatni).
+const DEFAULT_CENTER = REGIONS[DEFAULT_REGION].center; // [lng, lat]
 
 // Helper function to create imagery provider based on basemap config
 async function createImageryProvider(basemap: CesiumBasemap) {
@@ -64,7 +68,7 @@ export default function MainCesiumMap() {
     bearing: number;
     pitch: number;
   }>({
-    center: [127.03407279619852, 37.55601117278012], // Seoul
+    center: DEFAULT_CENTER, // Ali Town, Chichawatni (default region)
     zoom: 14,
     bearing: 0,
     pitch: 0,
@@ -150,10 +154,10 @@ export default function MainCesiumMap() {
         // Set initial view
         mainViewerRef.current.camera.setView({
           destination: Cartesian3.fromDegrees(
-            127.03407279619852,
-            37.55601117278012,
+            DEFAULT_CENTER[0],
+            DEFAULT_CENTER[1],
             1000,
-          ), // Seoul, South Korea
+          ), // Ali Town, Chichawatni (default region)
           orientation: {
             heading: 0,
             pitch: -CesiumMath.PI / 2,

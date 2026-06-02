@@ -8,6 +8,7 @@ import type { Drone } from "@/context/droneStore";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import type { RestrictedZone, ZoneShapeType } from "@/context/zoneStore";
 import { mapLibreStyles } from "@/config/basemaps";
+import { DEFAULT_REGION, REGIONS } from "@/config/regions";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { RouteDrawingLayer } from "@/components/map/ui/RouteDrawingLayer";
 import { MapInfoBar } from "@/components/map/ui/MapInfoBar";
@@ -345,7 +346,10 @@ export default function StationMap({
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: "/styles/blue-basemap.json",
-      center: [127.03407279619852, 37.55601117278012],
+      // Open on the default region (Ali Town, Chichawatni) instead of a
+      // hardcoded Seoul center. The focusCenter flyTo effect below re-centers
+      // on the selected region / drone once props settle.
+      center: REGIONS[DEFAULT_REGION].center,
       zoom: 13,
       pitch: 0,
     });

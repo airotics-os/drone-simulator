@@ -277,7 +277,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
           case "get_map_bbox": {
             const map = getGlobalMainMap();
             if (!map)
-              return "Map not available. Use default Seoul coordinates: center [127.034, 37.556], bbox south=37.54, west=127.01, north=37.57, east=127.06.";
+              return "Map not available. Use default Ali Town, Chichawatni coordinates: center [72.7, 30.535], bbox south=30.52, west=72.68, north=30.55, east=72.72.";
             const bounds = map.getBounds();
             const center = map.getCenter();
             return JSON.stringify({
@@ -437,8 +437,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
 
           // ─── DRONE MANAGEMENT ───────────────────────────────────────────────
           case "add_drone": {
-            const lat = (input.latitude as number) ?? 37.556;
-            const lng = (input.longitude as number) ?? 127.034;
+            const lat = (input.latitude as number) ?? 30.535; // Ali Town, Chichawatni
+            const lng = (input.longitude as number) ?? 72.7;
             const newDrone: Omit<Drone, "isSelected" | "isTracking"> = {
               id: `drone-${genId()}`,
               name: input.name as string,

@@ -59,9 +59,21 @@ REGIONS: dict[str, Region] = {
         max_altitude_m=120.0,                      # PCAA RPAS visual-line-of-sight ceiling
         relative_altitude=True,                    # ground ≈150 m AMSL → route AGL
     ),
+    # Ali Town sits inside Chichawatni Tehsil, so it shares that DSM — no new
+    # terrain model needed. This is where live RosettaDrone (DJI Mini 2) flights
+    # take place; the bridge flies the aircraft's real coordinates here.
+    "ali_town": Region(
+        key="ali_town",
+        label="Ali Town, Chichawatni",
+        path_env="DSM_PATH_CHICHAWATNI",           # reuse the Chichawatni tehsil DSM
+        default_path="data/pk_chichawatni_dsm_cog.tif",
+        center=[72.7, 30.535],                     # Ali Town, Chichawatni
+        max_altitude_m=120.0,                      # PCAA RPAS visual-line-of-sight ceiling
+        relative_altitude=True,                    # same elevated terrain as Chichawatni
+    ),
 }
 
-DEFAULT_REGION = "chichawatni"
+DEFAULT_REGION = "ali_town"
 
 
 def get_region(key: str | None) -> Region:

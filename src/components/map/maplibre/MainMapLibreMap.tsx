@@ -13,6 +13,10 @@ import { DroneMarkerLayer } from "@/components/map/ui/DroneMarkerLayer";
 import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
 import { mapLibreStyles } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
+import { DEFAULT_REGION, REGIONS } from "@/config/regions";
+
+// Where the main map opens — the default region (Ali Town, Chichawatni).
+const DEFAULT_CENTER = REGIONS[DEFAULT_REGION].center;
 
 export default function MainMapLibreMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -26,7 +30,7 @@ export default function MainMapLibreMap() {
     bearing: number;
     pitch: number;
   }>({
-    center: [127.03407279619852, 37.55601117278012],
+    center: DEFAULT_CENTER,
     zoom: 13,
     bearing: 0,
     pitch: 60,
@@ -39,7 +43,7 @@ export default function MainMapLibreMap() {
     const map = new maplibregl.Map({
       container: mapContainer.current,
       style: initialStyle?.styleUrl || mapLibreStyles[0].styleUrl,
-      center: [127.03407279619852, 37.55601117278012], // Seoul, South Korea
+      center: DEFAULT_CENTER, // Ali Town, Chichawatni (default region)
       zoom: 13,
       pitch: 60,
       bearing: 0,

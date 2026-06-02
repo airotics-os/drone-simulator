@@ -12,6 +12,7 @@ import {
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useTranslation } from "@/context/LocaleContext";
+import { DEFAULT_REGION, REGIONS } from "@/config/regions";
 
 interface MiniOverviewMapProps {
   // Sync position from parent
@@ -24,7 +25,7 @@ interface MiniOverviewMapProps {
 }
 
 export function MiniOverviewMap({
-  center = [127.03407279619852, 37.55601117278012], // Seoul default
+  center = REGIONS[DEFAULT_REGION].center, // Ali Town, Chichawatni (default region)
   zoom = 14,
   bearing = 0,
   pitch = 0,
