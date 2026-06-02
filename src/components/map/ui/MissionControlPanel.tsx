@@ -26,12 +26,14 @@ import {
   Search,
   Rocket,
   Clock,
+  Upload,
   X,
 } from "lucide-react";
 import { LngLatBounds } from "maplibre-gl";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { hasRouteCollision } from "@/lib/collisionCheck";
 import { convertRouteToMission } from "@/lib/routeToMission";
+import { parseRouteCsv } from "@/lib/routeCsv";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { useMavLinkCommands } from "@/hooks/useMavLinkCommands";
 import { useZoneStore } from "@/context/zoneStore";
@@ -141,6 +143,7 @@ export function MissionControlPanel() {
   const assignButtonRef = useRef<HTMLButtonElement>(null);
   const stationSearchRef = useRef<HTMLInputElement>(null);
   const routeSearchRef = useRef<HTMLInputElement>(null);
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const wasAssignOpenRef = useRef(false);
 
   const showToast = useCallback((msg: string) => {
@@ -228,6 +231,7 @@ export function MissionControlPanel() {
   };
 
   const flightRoutes = useRouteStore((state) => state.routes);
+  const addRoute = useRouteStore((state) => state.addRoute);
   const stations = useMapStore((state) => state.station);
 
   const selectedDrone = selectedDroneId
@@ -460,6 +464,75 @@ export function MissionControlPanel() {
     closeAssignPanel,
   ]);
 
+  const handleImportCsv = useCallback(
+    async (file: File) => {
+      if (!selectedDroneId) return;
+      let parsed;
+      try {
+        parsed = parseRouteCsv(await file.text());
+      } catch {
+        showToast("Could not read the CSV file.");
+        return;
+      }
+      if (parsed.waypoints.length === 0) {
+        showToast(parsed.warnings[0] || "No waypoints found in the CSV.");
+        return;
+      }
+
+      const routeName =
+        file.name.replace(/\.csv$/i, "").trim() || "Imported route";
+      // shapeType "curve" (NOT polygon) so convertRouteToMission flies the
+      // actual waypoints instead of turning them into a survey lawnmower.
+      addRoute({
+        name: routeName,
+        description: `Imported from ${file.name}`,
+        color: "#00e0ff",
+        shapeType: "curve",
+        waypoints: parsed.waypoints,
+      });
+
+      const latestRoutes = useRouteStore.getState().routes;
+      const route = latestRoutes[latestRoutes.length - 1];
+      if (!route) return;
+
+      const converted = convertRouteToMission(route);
+      clearAllPathCaches();
+      addMission({
+        ...converted,
+        status: "planned",
+        droneId: selectedDroneId,
+        priority: "normal",
+      });
+
+      // Park the (idle) drone at the first waypoint without flying.
+      const startWp = converted.waypoints?.[0];
+      if (startWp) {
+        const drone = drones.find((d) => d.id === selectedDroneId);
+        if (drone && !drone.isTracking) {
+          const latestMissions = useDroneStore.getState().missions;
+          const newMission = latestMissions[latestMissions.length - 1];
+          updateDrone(selectedDroneId, {
+            currentMissionId: newMission?.id,
+            telemetry: {
+              ...drone.telemetry,
+              latitude: startWp.latitude,
+              longitude: startWp.longitude,
+              altitude: startWp.altitude,
+              timestamp: Date.now(),
+            },
+          });
+        }
+      }
+
+      if (parsed.warnings.length > 0) {
+        showToast(
+          `Imported "${routeName}" (${parsed.waypoints.length} wp) — ${parsed.warnings.join(" ")}`,
+        );
+      }
+    },
+    [selectedDroneId, drones, addRoute, addMission, updateDrone, showToast],
+  );
+
   const handleAssignStation = useCallback(() => {
     if (!selectedDroneId || !canAssignStation) return;
 
@@ -589,7 +662,7 @@ export function MissionControlPanel() {
           <>
             {/* Add Route Section — only when a drone is selected */}
             {selectedDroneId && (
-              <div className="px-2 pt-2">
+              <div className="px-2 pt-2 space-y-1.5">
                 <button
                   ref={assignButtonRef}
                   aria-expanded={showAddRoute}
@@ -611,6 +684,28 @@ export function MissionControlPanel() {
                     className={`w-4 h-4 transition-transform duration-200 ${showAddRoute ? "rotate-45" : ""}`}
                   />
                   {showAddRoute ? t("common.close") : t("mcp.assignRoute")}
+                </button>
+
+                {/* Import a route from CSV (lat,lon,altitude_agl_m,...) and
+                    assign it to the selected drone, ready to Fly. */}
+                <input
+                  ref={csvInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleImportCsv(file);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  onClick={() => csvInputRef.current?.click()}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 transition-all duration-200 hover:bg-cyan-500/20 hover:border-cyan-500/50"
+                  title="Import a route CSV (lat, lon, altitude_agl_m, action, speed_mps, hold_s)"
+                >
+                  <Upload className="w-4 h-4" />
+                  Import CSV route
                 </button>
               </div>
             )}
