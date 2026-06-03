@@ -40,6 +40,8 @@ import {
   Pentagon,
   Circle as CircleIcon,
   Check,
+  Upload,
+  Download,
 } from "lucide-react";
 import { useMapStore, type Station } from "@/context/mapStore";
 import { useDroneStore, type Drone } from "@/context/droneStore";
@@ -49,6 +51,7 @@ import {
   type FlightRoute,
   type CameraAction,
 } from "@/context/routeStore";
+import { parseRouteCsv, serializeRouteCsv } from "@/lib/routeCsv";
 import {
   useUIStore,
   emptyStationForm,
@@ -642,6 +645,67 @@ export default function MissionsPage() {
   const dismissNotification = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
+
+  // Import a flight route from a CSV file straight into the Routes list.
+  const routeCsvInputRef = useRef<HTMLInputElement>(null);
+  const handleImportRouteCsv = useCallback(
+    async (file: File) => {
+      let parsed;
+      try {
+        parsed = parseRouteCsv(await file.text());
+      } catch {
+        addNotification("Could not read the CSV file.", "error");
+        return;
+      }
+      if (parsed.waypoints.length === 0) {
+        addNotification(
+          parsed.warnings[0] || "No waypoints found in the CSV.",
+          "error",
+        );
+        return;
+      }
+      const routeName =
+        file.name.replace(/\.csv$/i, "").trim() || "Imported route";
+      addRoute({
+        name: routeName,
+        description: `Imported from ${file.name}`,
+        color: "#00e0ff",
+        shapeType: "curve",
+        waypoints: parsed.waypoints,
+      });
+      setSidebarTab("routes");
+      addNotification(
+        `Imported "${routeName}" (${parsed.waypoints.length} wp)${
+          parsed.warnings.length ? " — " + parsed.warnings.join(" ") : ""
+        }`,
+        parsed.warnings.length ? "warning" : "success",
+      );
+    },
+    [addRoute, addNotification, setSidebarTab],
+  );
+
+  // Export a route's waypoints to a CSV file (same shape Import reads back).
+  const handleExportRouteCsv = useCallback(
+    (route: FlightRoute) => {
+      const csv = serializeRouteCsv(route.waypoints);
+      const safeName =
+        (route.name || "route").replace(/[^\w.-]+/g, "_") || "route";
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${safeName}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      addNotification(
+        `Exported "${route.name}" (${route.waypoints.length} wp)`,
+        "success",
+      );
+    },
+    [addNotification],
+  );
 
   // ── AI Routing: Optimize waypoint order (TSP nearest-neighbor + 2-opt) ──
   const handleOptimizeRoute = useCallback(
@@ -3631,13 +3695,36 @@ export default function MissionsPage() {
                 <p className="text-xs text-muted-foreground">
                   {routes.length} route{routes.length !== 1 ? "s" : ""}
                 </p>
-                <button
-                  onClick={startDrawingRoute}
-                  className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
-                  title={t("mc.addRoute")}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {/* Import a route CSV (lat, lon, altitude_agl_m, action,
+                      speed_mps, hold_s) directly into the Routes list. */}
+                  <input
+                    ref={routeCsvInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleImportRouteCsv(file);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    onClick={() => routeCsvInputRef.current?.click()}
+                    className="flex items-center gap-1 rounded-lg bg-cyan-500/15 px-2 py-1.5 text-[11px] font-bold text-cyan-300 transition-colors hover:bg-cyan-500/25"
+                    title="Import a route CSV (lat, lon, altitude_agl_m, action, speed_mps, hold_s)"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import CSV
+                  </button>
+                  <button
+                    onClick={startDrawingRoute}
+                    className="p-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
+                    title={t("mc.addRoute")}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
                 {routes.length === 0 ? (
@@ -3793,6 +3880,18 @@ export default function MissionsPage() {
                                 }
                               >
                                 <Pencil className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* Export route to CSV */}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleExportRouteCsv(route);
+                                }}
+                                className="p-1.5 rounded-lg bg-white/[0.06] text-cyan-400/60 transition-all hover:bg-cyan-500/20 hover:text-cyan-400"
+                                title="Export this route to CSV"
+                              >
+                                <Download className="w-3.5 h-3.5" />
                               </button>
 
                               {/* AI tools toggle — only when card is open */}

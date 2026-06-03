@@ -36,7 +36,9 @@ export function convertRouteToMission(route: {
     const templateWp = route.waypoints[0];
     const templateMsl =
       templateWp.mslAltitude ??
-      (templateWp.elevation ?? 0) + templateWp.altitude;
+      (templateWp.elevation !== undefined
+        ? templateWp.elevation + templateWp.altitude
+        : undefined);
 
     const polyCoords: [number, number][] = route.waypoints.map((wp) => [
       wp.longitude,
@@ -72,7 +74,15 @@ export function convertRouteToMission(route: {
   }
 
   const waypoints: Waypoint[] = route.waypoints.map((wp, i) => {
-    const mslAltitude = wp.mslAltitude ?? (wp.elevation ?? 0) + wp.altitude;
+    // Only derive an MSL altitude when the ground elevation is actually
+    // known. Falling back to elevation 0 makes mslAltitude == AGL, which the
+    // MAVLink bridge then flies in ABSOLUTE-MSL frame — i.e. roughly the
+    // ground elevation in metres underground at inland sites (Ali Town ground
+    // ≈ 143 m MSL). Leaving it undefined makes the bridge use the
+    // relative/AGL frame, which is correct everywhere.
+    const mslAltitude =
+      wp.mslAltitude ??
+      (wp.elevation !== undefined ? wp.elevation + wp.altitude : undefined);
     return {
       id: `wp-fr-${now}-${i}`,
       latitude: wp.latitude,

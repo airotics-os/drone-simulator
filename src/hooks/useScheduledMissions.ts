@@ -4,17 +4,18 @@ import { useDroneStore } from "@/context/droneStore";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 
+const isMavLink = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+
 /**
  * Checks every 10 seconds for missions with a scheduledAt time that has passed,
- * and auto-starts them (same logic as the Fly button).
+ * and auto-starts them (same logic as the Fly button). Dormant in mavlink mode
+ * so stale schedules never auto-launch over a real aircraft.
  */
 export function useScheduledMissions() {
-  const missions = useDroneStore((s) => s.missions);
-  const drones = useDroneStore((s) => s.drones);
-  const startMission = useDroneStore((s) => s.startMission);
-  const addAlert = useDroneStore((s) => s.addAlert);
-
   useEffect(() => {
+    // Real-drone mode: keep the scheduler dormant so stale scheduledAt values
+    // from prior sessions can't auto-start simulation missions / re-tracking.
+    if (isMavLink) return;
     const interval = setInterval(() => {
       const now = Date.now();
       const state = useDroneStore.getState();

@@ -155,3 +155,43 @@ export function parseRouteCsv(text: string): ParsedRouteCsv {
 
   return { waypoints, launch, warnings };
 }
+
+/** Quote a CSV cell only when it contains a comma, quote, or newline. */
+function csvCell(value: unknown): string {
+  const s = value === undefined || value === null ? "" : String(value);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * Serialize route waypoints back into the same CSV shape `parseRouteCsv`
+ * reads, so a route can be exported and re-imported losslessly. Altitudes are
+ * written as metres AGL (the import contract).
+ */
+export function serializeRouteCsv(waypoints: RouteWaypoint[]): string {
+  const header =
+    "type,index,name,latitude,longitude,altitude_agl_m,action,speed_mps,hold_s";
+  const rows = waypoints.map((wp, i) => {
+    const idx = i + 1;
+    const agl = wp.aglAltitude ?? wp.altitude;
+    const action =
+      wp.waypointAction === "Takeoff"
+        ? "takeoff"
+        : wp.waypointAction === "Landed"
+          ? "land"
+          : i === waypoints.length - 1
+            ? "hover"
+            : "flythrough";
+    return [
+      "waypoint",
+      idx,
+      csvCell(wp.name ?? `WP${idx}`),
+      wp.latitude,
+      wp.longitude,
+      agl,
+      action,
+      wp.speed ?? "",
+      wp.holdTime ?? 0,
+    ].join(",");
+  });
+  return [header, ...rows].join("\n") + "\n";
+}

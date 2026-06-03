@@ -238,6 +238,15 @@ export function MissionControlPanel() {
     ? drones.find((d) => d.id === selectedDroneId)
     : null;
 
+  // The route currently assigned to the selected drone — used by the MAVLink
+  // flight-control bar. In mavlink mode the drone is "adopted" (isTracking=true)
+  // as soon as real telemetry arrives, which hides the simulation Fly button;
+  // this lets a real aircraft still be flown from the UI.
+  const mavMission =
+    selectedDrone && mavCmd.isMavLinkEnabled
+      ? missions.find((m) => m.id === selectedDrone.currentMissionId)
+      : undefined;
+
   const selectedRouteCollision = selectedRouteId
     ? hasRouteCollision(selectedRouteId)
     : false;
@@ -660,6 +669,79 @@ export function MissionControlPanel() {
 
         {isExpanded && (
           <>
+            {/* ── MAVLink real-drone flight control ──
+                Sends commands straight to the bridge → RosettaDrone, independent
+                of the simulation isTracking/scheduler state machine, so a real
+                aircraft is flyable from the UI even while telemetry is live. */}
+            {mavCmd.isMavLinkEnabled && selectedDrone && (
+              <div className="mx-2 mt-2 p-2 rounded-lg border border-amber-500/30 bg-amber-500/5 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-amber-400">
+                  <Rocket className="w-3 h-3" />
+                  MAVLINK FLIGHT CONTROL
+                  <span className="ml-auto font-mono text-amber-300/70">
+                    {mavMission
+                      ? `${mavMission.waypoints.length} wp`
+                      : "no route"}
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    if (!mavMission?.waypoints?.length) {
+                      showToast("Assign or import a route first.");
+                      return;
+                    }
+                    mavCmd.uploadAndStartMission(mavMission.waypoints);
+                    showToast(
+                      `ARM_AND_START sent — ${mavMission.waypoints.length} waypoints`,
+                    );
+                  }}
+                  disabled={!mavMission?.waypoints?.length}
+                  className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-md border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Rocket className="w-3.5 h-3.5" />
+                  Fly route (ARM_AND_START)
+                </button>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button
+                    onClick={() => {
+                      mavCmd.pause();
+                      showToast("PAUSE sent");
+                    }}
+                    className="py-1.5 text-[11px] font-bold rounded-md border border-yellow-500/40 bg-yellow-500/10 text-yellow-300 transition-colors hover:bg-yellow-500/20"
+                  >
+                    Pause
+                  </button>
+                  <button
+                    onClick={() => {
+                      mavCmd.resume();
+                      showToast("RESUME sent");
+                    }}
+                    className="py-1.5 text-[11px] font-bold rounded-md border border-sky-500/40 bg-sky-500/10 text-sky-300 transition-colors hover:bg-sky-500/20"
+                  >
+                    Resume
+                  </button>
+                  <button
+                    onClick={() => {
+                      mavCmd.abort();
+                      showToast("RTL sent");
+                    }}
+                    className="py-1.5 text-[11px] font-bold rounded-md border border-orange-500/40 bg-orange-500/10 text-orange-300 transition-colors hover:bg-orange-500/20"
+                  >
+                    RTL
+                  </button>
+                  <button
+                    onClick={() => {
+                      mavCmd.land();
+                      showToast("LAND sent");
+                    }}
+                    className="py-1.5 text-[11px] font-bold rounded-md border border-red-500/40 bg-red-500/10 text-red-300 transition-colors hover:bg-red-500/20"
+                  >
+                    Land
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Add Route Section — only when a drone is selected */}
             {selectedDroneId && (
               <div className="px-2 pt-2 space-y-1.5">
@@ -684,28 +766,6 @@ export function MissionControlPanel() {
                     className={`w-4 h-4 transition-transform duration-200 ${showAddRoute ? "rotate-45" : ""}`}
                   />
                   {showAddRoute ? t("common.close") : t("mcp.assignRoute")}
-                </button>
-
-                {/* Import a route from CSV (lat,lon,altitude_agl_m,...) and
-                    assign it to the selected drone, ready to Fly. */}
-                <input
-                  ref={csvInputRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleImportCsv(file);
-                    e.target.value = "";
-                  }}
-                />
-                <button
-                  onClick={() => csvInputRef.current?.click()}
-                  className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 transition-all duration-200 hover:bg-cyan-500/20 hover:border-cyan-500/50"
-                  title="Import a route CSV (lat, lon, altitude_agl_m, action, speed_mps, hold_s)"
-                >
-                  <Upload className="w-4 h-4" />
-                  Import CSV route
                 </button>
               </div>
             )}
@@ -1388,6 +1448,29 @@ export function MissionControlPanel() {
                         </>
                       ) : (
                         <>
+                          {/* Import a route from CSV (lat, lon, altitude_agl_m,
+                              action, speed_mps, hold_s) — adds it to the list
+                              below and assigns it to the selected drone. */}
+                          <input
+                            ref={csvInputRef}
+                            type="file"
+                            accept=".csv,text/csv"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleImportCsv(file);
+                              e.target.value = "";
+                            }}
+                          />
+                          <button
+                            onClick={() => csvInputRef.current?.click()}
+                            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 py-2 text-xs font-bold text-cyan-400 transition-all duration-200 hover:border-cyan-500/50 hover:bg-cyan-500/20"
+                            title="Import a route CSV (lat, lon, altitude_agl_m, action, speed_mps, hold_s)"
+                          >
+                            <Upload className="h-4 w-4" />
+                            Import CSV route
+                          </button>
+
                           <div className="relative">
                             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                             <input

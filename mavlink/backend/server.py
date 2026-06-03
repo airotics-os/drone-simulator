@@ -286,9 +286,21 @@ class WsServer:
             if waypoints and waypoints[0].altitude:
                 takeoff_alt = float(waypoints[0].altitude)
 
+            # "Already airborne" must clear the on-ground AGL reading, which on
+            # the Mini 2 can sit several metres above zero depending on battery
+            # / launch surface (observed 0.9–3.4 m on the ground). The old 1.5 m
+            # gate let a grounded aircraft look airborne, so NAV_TAKEOFF was
+            # skipped and it never left the ground. 8 m clears the ground noise
+            # while staying well below any real cruise altitude.
+            AIRBORNE_AGL_M = 8.0
+
             def _airborne() -> bool:
                 st = b.drones.get(sys_id)
-                return bool(st and st.altitudeAGL is not None and st.altitudeAGL > 1.5)
+                return bool(
+                    st
+                    and st.altitudeAGL is not None
+                    and st.altitudeAGL > AIRBORNE_AGL_M
+                )
 
             if not _airborne():
                 self.broadcast_event("arm_status", systemId=sys_id, stage="takeoff")
