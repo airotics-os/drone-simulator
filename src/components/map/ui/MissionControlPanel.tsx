@@ -247,6 +247,21 @@ export function MissionControlPanel() {
       ? missions.find((m) => m.id === selectedDrone.currentMissionId)
       : undefined;
 
+  // Start/end point heights (m AGL) the user can set before flying: the drone
+  // takes off and climbs to the START height (first waypoint), flies the route,
+  // and ends at the END height (last waypoint). Defaults track the assigned
+  // route's first/last altitudes.
+  const [startHeight, setStartHeight] = useState<number>(30);
+  const [endHeight, setEndHeight] = useState<number>(30);
+  useEffect(() => {
+    const wps = mavMission?.waypoints;
+    if (wps && wps.length) {
+      setStartHeight(Math.round(wps[0].altitude ?? 30));
+      setEndHeight(Math.round(wps[wps.length - 1].altitude ?? 30));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mavMission?.id]);
+
   const selectedRouteCollision = selectedRouteId
     ? hasRouteCollision(selectedRouteId)
     : false;
@@ -684,15 +699,61 @@ export function MissionControlPanel() {
                       : "no route"}
                   </span>
                 </div>
+
+                {/* Start/end point heights (m AGL): the drone climbs to START on
+                    takeoff, flies the route, and ends at END. */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label className="flex items-center gap-1 text-[10px] text-amber-300/80">
+                    <span className="w-8 shrink-0">Start</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={startHeight}
+                      onChange={(e) => setStartHeight(Number(e.target.value))}
+                      className="w-full rounded border border-amber-500/30 bg-black/30 px-1.5 py-1 text-xs text-amber-100 focus:border-amber-400 focus:outline-none"
+                    />
+                    <span className="text-amber-300/50">m</span>
+                  </label>
+                  <label className="flex items-center gap-1 text-[10px] text-amber-300/80">
+                    <span className="w-8 shrink-0">End</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={endHeight}
+                      onChange={(e) => setEndHeight(Number(e.target.value))}
+                      className="w-full rounded border border-amber-500/30 bg-black/30 px-1.5 py-1 text-xs text-amber-100 focus:border-amber-400 focus:outline-none"
+                    />
+                    <span className="text-amber-300/50">m</span>
+                  </label>
+                </div>
+
                 <button
                   onClick={() => {
                     if (!mavMission?.waypoints?.length) {
                       showToast("Assign or import a route first.");
                       return;
                     }
-                    mavCmd.uploadAndStartMission(mavMission.waypoints);
+                    // Clamp EVERY waypoint to the operator-set AGL height (not
+                    // just first/last): ali_town_box_route stores ~216 m MSL in
+                    // the AGL field, so without this the middle waypoints would
+                    // command the drone to ~216 m. Strip mslAltitude so the
+                    // bridge flies in relative/AGL frame. First/middle hold
+                    // START; the last waypoint ends at END.
+                    const last = mavMission.waypoints.length - 1;
+                    const wps = mavMission.waypoints.map((w, i) => {
+                      const alt = i === last ? endHeight : startHeight;
+                      return {
+                        ...w,
+                        altitude: alt,
+                        aglAltitude: alt,
+                        mslAltitude: undefined,
+                      };
+                    });
+                    mavCmd.uploadAndStartMission(wps);
                     showToast(
-                      `ARM_AND_START sent — ${mavMission.waypoints.length} waypoints`,
+                      `ARM_AND_START — climb to ${startHeight} m, end ${endHeight} m (${wps.length} wp)`,
                     );
                   }}
                   disabled={!mavMission?.waypoints?.length}
@@ -801,7 +862,19 @@ export function MissionControlPanel() {
                   const wpTotal = mission.waypoints.length;
                   const isPaused = mission.status === "paused";
                   const isCompleted = mission.status === "completed";
-                  const isFlying = drone?.isTracking && !isPaused;
+                  // A real connected drone is permanently isTracking=true (the
+                  // telemetry hook adopts it as the live MAVLink aircraft), so
+                  // gate the "can't change route" lock on ACTUAL flight status,
+                  // not isTracking — otherwise an idle-on-ground real drone can
+                  // never have a route assigned to it.
+                  const isAirborneNow = [
+                    "flying",
+                    "hovering",
+                    "takeoff",
+                    "landing",
+                    "returning",
+                  ].includes(drone?.status ?? "");
+                  const isFlying = isAirborneNow && !isPaused;
                   const isCurrentMission =
                     drone?.currentMissionId === mission.id;
                   const isPlanned = ["planned", "queued"].includes(
@@ -866,7 +939,7 @@ export function MissionControlPanel() {
                         {/* ── Accordion Header ── */}
                         <div
                           onClick={() => {
-                            if (!drone || drone.isTracking) return;
+                            if (!drone || isAirborneNow) return;
                             updateDrone(drone.id, {
                               currentMissionId: isCurrentMission
                                 ? undefined
@@ -874,7 +947,7 @@ export function MissionControlPanel() {
                             });
                           }}
                           className={`flex items-center gap-2.5 pl-3 pr-3 py-2.5 select-none ${
-                            drone?.isTracking && !isCurrentMission
+                            isAirborneNow && !isCurrentMission
                               ? "cursor-default"
                               : "cursor-pointer"
                           }`}
@@ -883,22 +956,18 @@ export function MissionControlPanel() {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (
-                                !drone ||
-                                isCurrentMission ||
-                                drone.isTracking
-                              )
+                              if (!drone || isCurrentMission || isAirborneNow)
                                 return;
                               updateDrone(drone.id, {
                                 currentMissionId: mission.id,
                               });
                             }}
-                            disabled={!!drone?.isTracking && !isCurrentMission}
+                            disabled={isAirborneNow && !isCurrentMission}
                             className="flex-shrink-0 group/radio disabled:opacity-40 disabled:cursor-not-allowed"
                             title={
                               isCurrentMission
                                 ? t("mcp.activeRoute")
-                                : drone?.isTracking
+                                : isAirborneNow
                                   ? t("mcp.cannotChangeWhileFlying")
                                   : t("mcp.selectThisRoute")
                             }
@@ -907,7 +976,7 @@ export function MissionControlPanel() {
                               className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
                                 isCurrentMission
                                   ? "border-emerald-400 bg-emerald-400/10"
-                                  : drone?.isTracking
+                                  : isAirborneNow
                                     ? "border-muted-foreground/20 bg-transparent"
                                     : "border-muted-foreground/30 hover:border-primary/60 bg-transparent"
                               }`}

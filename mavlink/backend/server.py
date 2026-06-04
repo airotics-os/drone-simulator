@@ -286,20 +286,24 @@ class WsServer:
             if waypoints and waypoints[0].altitude:
                 takeoff_alt = float(waypoints[0].altitude)
 
-            # "Already airborne" must clear the on-ground AGL reading, which on
-            # the Mini 2 can sit several metres above zero depending on battery
-            # / launch surface (observed 0.9–3.4 m on the ground). The old 1.5 m
-            # gate let a grounded aircraft look airborne, so NAV_TAKEOFF was
-            # skipped and it never left the ground. 8 m clears the ground noise
-            # while staying well below any real cruise altitude.
-            AIRBORNE_AGL_M = 8.0
+            # startTakeoff() lifts the Mini 2 only ~1.0 m and hovers there, so
+            # detect "airborne" RELATIVE to the on-ground AGL captured at arm
+            # time. The hover tops out at ~1.0 m, so a 1.0 m margin never trips
+            # (it needs to be STRICTLY greater); use 0.4 m so the ~1 m auto-
+            # takeoff hover reliably counts as airborne and the executor starts.
+            ground_agl = (
+                prev.altitudeAGL
+                if (prev and prev.altitudeAGL is not None)
+                else 0.0
+            )
+            AIRBORNE_MARGIN_M = 0.4
 
             def _airborne() -> bool:
                 st = b.drones.get(sys_id)
                 return bool(
                     st
                     and st.altitudeAGL is not None
-                    and st.altitudeAGL > AIRBORNE_AGL_M
+                    and st.altitudeAGL > ground_agl + AIRBORNE_MARGIN_M
                 )
 
             if not _airborne():
@@ -318,14 +322,16 @@ class WsServer:
                     "mode switch NOT in Sport/position 3), then start the mission")
 
             st = b.drones.get(sys_id)
-            log.info("RosettaDrone airborne at %.1f m AGL — starting mission",
+            log.info("RosettaDrone airborne at %.1f m AGL — re-uploading mission to start executor",
                      st.altitudeAGL if st else -1)
             self.broadcast_event("arm_status", systemId=sys_id, stage="airborne")
-            # Do NOT send MISSION_START here. The app auto-starts the executor
-            # exactly once when the upload lands (safety off + airborne). Sending
-            # MISSION_START too — especially repeatedly — spawns competing
-            # executor threads that corrupt the shared motion state (each one
-            # instantly reports "At Position" and the drone never moves).
+            # The on-ground upload (step 1) does NOT start the executor —
+            # RosettaDrone's setWaypointMission only auto-starts when the upload
+            # lands while flying. Now that we're airborne, re-upload once so it
+            # engages the virtual-stick executor and flies the route. (One upload
+            # only — repeated MISSION_START spawns competing executors.)
+            if waypoints:
+                await b.mission_uploader.upload(b.mav, b.send_command, sys_id, items)
             await asyncio.sleep(0.5)
             self.broadcast_event("command_ok", command="ARM_AND_START", systemId=sys_id)
             return
