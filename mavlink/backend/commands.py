@@ -279,7 +279,14 @@ def convert_waypoints(waypoints: list[Waypoint]) -> list[MissionItem]:
         has_msl = wp.mslAltitude is not None
         alt = wp.mslAltitude if has_msl else (wp.altitude if wp.altitude is not None else 50)
         nav_frame = 0 if has_msl else 3
-        is_takeoff = wp.waypointAction == "Takeoff" or i == 0
+        # NEVER emit a NAV_TAKEOFF item. Takeoff is always MANUAL (RC joystick),
+        # so a NAV_TAKEOFF item only stalls the Mini 2's MissionManager: its
+        # executor runs doTakeOff()→ascend() then blocks in waitReachLocation()
+        # and never advances to the horizontal waypoints (observed 2026-06-05 on
+        # a route whose first waypoint had waypointAction="Takeoff" — it climbed
+        # to 50 m then hovered, route never flown). Forcing is_takeoff False makes
+        # every waypoint (incl. a "Takeoff"-flagged one) a normal NAV_WAYPOINT.
+        is_takeoff = False
         is_land = wp.waypointAction == "Landed" or wp.action == "land"
 
         # DO_CHANGE_SPEED — before NAV item when speed changes.
@@ -372,18 +379,51 @@ class MissionUploader:
         system_id: int,
         items: list[MissionItem],
         *,
-        timeout: float = 15.0,
+        timeout: float = 60.0,
+        resend_interval: float = 18.0,
     ) -> None:
+        """Upload a mission, tolerant of a slow/flaky RosettaDrone handshake.
+
+        Re-sends MISSION_COUNT every `resend_interval`s until the drone starts
+        requesting items; once it's actively requesting, keeps waiting (the
+        transfer is in progress) up to the overall `timeout`. Only aborts if the
+        drone never engages at all within `timeout`.
+        """
         if not items:
             return
-        future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-        self._pending[system_id] = _Upload(items=items, future=future)
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[None] = loop.create_future()
+        up = _Upload(items=items, future=future)
+        self._pending[system_id] = up
 
-        send(build_mission_count(mav, system_id, len(items)))
-        log.info("Mission upload started: %d items → system %d", len(items), system_id)
-
+        deadline = loop.time() + timeout
+        attempt = 0
         try:
-            await asyncio.wait_for(future, timeout=timeout)
+            while True:
+                attempt += 1
+                send(build_mission_count(mav, system_id, len(items)))
+                log.info("Mission upload: MISSION_COUNT (%d items) → system %d (attempt %d)",
+                         len(items), system_id, attempt)
+                while True:
+                    remaining = deadline - loop.time()
+                    if remaining <= 0:
+                        raise asyncio.TimeoutError
+                    try:
+                        await asyncio.wait_for(
+                            asyncio.shield(future),
+                            timeout=min(resend_interval, remaining),
+                        )
+                        return  # MISSION_ACK received
+                    except asyncio.TimeoutError:
+                        if up.requested:
+                            # Drone is requesting items — transfer in progress.
+                            up.requested = False  # reset window; keep waiting
+                            continue
+                        break  # silence — re-send MISSION_COUNT
+        except asyncio.TimeoutError:
+            raise RuntimeError(
+                f"Mission upload timed out after {timeout:.0f}s — RosettaDrone "
+                f"never acknowledged ({len(items)} items, {attempt} attempts)")
         finally:
             self._pending.pop(system_id, None)
 
@@ -399,6 +439,7 @@ class MissionUploader:
         upload = self._pending.get(system_id)
         if not upload:
             return
+        upload.requested = True  # drone is actively pulling items → in progress
         if seq >= len(upload.items):
             log.warning("Requested seq %d out of range (%d items)", seq, len(upload.items))
             return
@@ -428,3 +469,4 @@ class MissionUploader:
 class _Upload:
     items: list[MissionItem]
     future: asyncio.Future[None]
+    requested: bool = False

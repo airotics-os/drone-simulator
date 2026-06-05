@@ -198,58 +198,29 @@ class WsServer:
             )
 
     async def _arm_and_start(self, sys_id: int, raw_waypoints: list[dict]) -> None:
+        # ── RosettaDrone (DJI) ONLY — SITL/ArduPilot path removed temporarily ──
+        # Takeoff is performed MANUALLY by the operator on the RC joystick (the
+        # auto NAV_TAKEOFF is unreliable on the Mini 2). This routine uploads the
+        # route, waits until the operator has lifted off, then re-uploads so
+        # RosettaDrone's virtual-stick executor flies the waypoints.
         b = self.bridge
         waypoints = [Waypoint.from_dict(wp) for wp in raw_waypoints]
 
-        # 0. Tag telemetry source BEFORE arm so startFlight sees "mavlink"
+        # Tag telemetry source BEFORE arm so startFlight logs as "mavlink"
         flog.set_telemetry_source(sys_id, "mavlink")
         flog.on_command(sys_id, "ARM_AND_START", {"waypointCount": len(waypoints)})
         self.broadcast_event("set_telemetry_source", systemId=sys_id, source="mavlink")
 
-        # Capture SITL's physical position BEFORE state reset, so we can
-        # translate the user's route onto SITL's coordinate space.
-        prev = b.drones.get(sys_id)
-        sitl_lat = prev.latitude if prev else 0.0
-        sitl_lon = prev.longitude if prev else 0.0
-
         b.reset_drone(sys_id)
         self._filter.drop(sys_id)
 
-        rosetta = b.target == "rosettadrone"
-
-        # 1. Upload mission if provided
+        # 1. Upload the route at the user's REAL coordinates (no SITL offset).
+        items: list = []
         if waypoints:
-            first = waypoints[0]
-            if rosetta:
-                # Real aircraft: fly the user's actual coordinates — no SITL
-                # coordinate translation, and no telemetry offset.
-                b.offsets.pop(sys_id, None)
-                translated = waypoints
-                log.info("RosettaDrone: uploading %d waypoints at real coords",
-                         len(waypoints))
-            elif (sitl_lat or sitl_lon) and (sitl_lat != 0 or sitl_lon != 0):
-                d_lat = first.latitude - sitl_lat
-                d_lon = first.longitude - sitl_lon
-                b.offsets[sys_id] = MissionOffset(d_lat=d_lat, d_lon=d_lon)
-                log.info(
-                    "Route offset sys %d: dLat=%.6f, dLon=%.6f (user %.5f,%.5f → SITL %.5f,%.5f)",
-                    sys_id, d_lat, d_lon,
-                    first.latitude, first.longitude, sitl_lat, sitl_lon,
-                )
-                translated = [
-                    Waypoint(
-                        **{**wp.__dict__, "latitude": wp.latitude - d_lat,
-                           "longitude": wp.longitude - d_lon}
-                    )
-                    for wp in waypoints
-                ]
-            else:
-                b.offsets.pop(sys_id, None)
-                log.warning("SITL position unknown for sys %d; no translation applied", sys_id)
-                translated = waypoints
-
+            b.offsets.pop(sys_id, None)
+            log.info("RosettaDrone: uploading %d waypoints at real coords", len(waypoints))
             flog.on_mission_uploaded(sys_id, waypoints)
-            items = commands.convert_waypoints(translated)
+            items = commands.convert_waypoints(waypoints)
             await b.mission_uploader.upload(b.mav, b.send_command, sys_id, items)
             await asyncio.sleep(0.5)
 
@@ -269,104 +240,53 @@ class WsServer:
             fix = state.gpsFixType if state else 0
             raise RuntimeError(f"GPS 3D fix not acquired within {gps_timeout:.0f}s (fix_type={fix})")
 
-        # ── RosettaDrone / DJI path ───────────────────────────────────────
-        # This fork's MAVLink "arm" (COMPONENT_ARM_DISARM) is a no-op flag that
-        # the heartbeat resets every cycle until the motors physically spin, so
-        # gating on the armed bit never works. The real flow is:
-        #   NAV_TAKEOFF (TimeLine takeoff)  → aircraft airborne
-        #   MISSION_START → customWaypointInterpreter flies the uploaded
-        #                   waypoints by virtual-stick, then returns home.
-        # The executor does NOT take off itself, so the aircraft must be
-        # airborne before MISSION_START. We send a takeoff if it isn't already
-        # flying (e.g. a manual RC takeoff), then gate on real altitude (AGL).
-        # Both takeoff and virtual-stick require: safety OFF and the RC mode
-        # switch NOT in position 3 (not Sport).
-        if rosetta:
-            takeoff_alt = 20.0
-            if waypoints and waypoints[0].altitude:
-                takeoff_alt = float(waypoints[0].altitude)
+        # 3. MANUAL takeoff — wait for the operator to lift off on the joystick.
+        #    We deliberately do NOT command NAV_TAKEOFF: DJI's SDK auto-takeoff is
+        #    unreliable on the Mini 2 AND can report a PHANTOM climb that fools an
+        #    airborne gate — observed 2026-06-05, telemetry sailed past 200 m AGL
+        #    (impossible for the Mini 2's 120 m geofence) while the real aircraft
+        #    sat on the ground, so the executor commanded throttle against a
+        #    grounded drone. Manual liftoff is required. Detect airborne by an
+        #    ABSOLUTE AGL threshold (3 m clears GPS ground noise) so lifting off
+        #    BEFORE clicking Fly works (no need to out-climb your takeoff height).
+        AIRBORNE_MIN_AGL_M = 3.0
 
-            # startTakeoff() lifts the Mini 2 only ~1.0 m and hovers there, so
-            # detect "airborne" RELATIVE to the on-ground AGL captured at arm
-            # time. The hover tops out at ~1.0 m, so a 1.0 m margin never trips
-            # (it needs to be STRICTLY greater); use 0.4 m so the ~1 m auto-
-            # takeoff hover reliably counts as airborne and the executor starts.
-            ground_agl = (
-                prev.altitudeAGL
-                if (prev and prev.altitudeAGL is not None)
-                else 0.0
-            )
-            AIRBORNE_MARGIN_M = 0.4
-
-            def _airborne() -> bool:
-                st = b.drones.get(sys_id)
-                return bool(
-                    st
-                    and st.altitudeAGL is not None
-                    and st.altitudeAGL > ground_agl + AIRBORNE_MARGIN_M
-                )
-
-            if not _airborne():
-                self.broadcast_event("arm_status", systemId=sys_id, stage="takeoff")
-                log.info("RosettaDrone: sending NAV_TAKEOFF to %.0f m", takeoff_alt)
-                b.send_takeoff(sys_id, takeoff_alt)
-                t_start = time.monotonic()
-                while time.monotonic() - t_start < 25.0:
-                    if _airborne():
-                        break
-                    await asyncio.sleep(0.5)
-
-            if not _airborne():
-                raise RuntimeError(
-                    "Aircraft not airborne — take off manually (safety OFF, RC "
-                    "mode switch NOT in Sport/position 3), then start the mission")
-
+        def _airborne() -> bool:
             st = b.drones.get(sys_id)
-            log.info("RosettaDrone airborne at %.1f m AGL — re-uploading mission to start executor",
-                     st.altitudeAGL if st else -1)
-            self.broadcast_event("arm_status", systemId=sys_id, stage="airborne")
-            # The on-ground upload (step 1) does NOT start the executor —
-            # RosettaDrone's setWaypointMission only auto-starts when the upload
-            # lands while flying. Now that we're airborne, re-upload once so it
-            # engages the virtual-stick executor and flies the route. (One upload
-            # only — repeated MISSION_START spawns competing executors.)
-            if waypoints:
-                await b.mission_uploader.upload(b.mav, b.send_command, sys_id, items)
-            await asyncio.sleep(0.5)
-            self.broadcast_event("command_ok", command="ARM_AND_START", systemId=sys_id)
-            return
+            return bool(
+                st
+                and st.altitudeAGL is not None
+                and st.altitudeAGL > AIRBORNE_MIN_AGL_M
+            )
 
-        # 3. Set GUIDED mode and confirm
-        self.broadcast_event("arm_status", systemId=sys_id, stage="setting_mode", mode="GUIDED")
-        b.send_set_mode(sys_id, "GUIDED")
-        mode_start = time.monotonic()
-        while time.monotonic() - mode_start < 5.0:
-            state = b.drones.get(sys_id)
-            if state and state.flightMode == "GUIDED":
-                log.info("GUIDED mode confirmed")
-                break
-            await asyncio.sleep(0.2)
+        if not _airborne():
+            self.broadcast_event("arm_status", systemId=sys_id, stage="manual_takeoff")
+            log.info("RosettaDrone: waiting for MANUAL joystick takeoff (need >%.1f m AGL)…",
+                     AIRBORNE_MIN_AGL_M)
+            t_start = time.monotonic()
+            while time.monotonic() - t_start < 120.0:
+                if _airborne():
+                    break
+                await asyncio.sleep(0.5)
+
+        if not _airborne():
+            raise RuntimeError(
+                "Aircraft still on the ground — take off with the RC joystick, "
+                "then trigger Fly route again.")
+
+        st = b.drones.get(sys_id)
+        log.info("RosettaDrone airborne at %.1f m AGL — uploading mission to start route executor",
+                 st.altitudeAGL if st else -1)
+        self.broadcast_event("arm_status", systemId=sys_id, stage="airborne")
+        # Re-upload now that we're airborne so the executor steps a fresh copy
+        # (the takeoff/ascend may have run between the first upload and now).
+        if waypoints:
+            await b.mission_uploader.upload(b.mav, b.send_command, sys_id, items)
         await asyncio.sleep(0.5)
-
-        # 4. Arm (5 attempts, force from attempt 3)
-        self.broadcast_event("arm_status", systemId=sys_id, stage="arming")
-        for attempt in range(1, 6):
-            force = attempt >= 3
-            b.send_arm(sys_id, force=force)
-            await asyncio.sleep(3.0)
-            state = b.drones.get(sys_id)
-            if state and state.isArmed:
-                log.info("Armed on attempt %d%s", attempt, " (force)" if force else "")
-                self.broadcast_event("arm_status", systemId=sys_id, stage="armed", attempt=attempt)
-                break
-            log.info("ARM attempt %d — not armed yet, retrying%s",
-                     attempt, " with force" if force else "")
-        else:
-            raise RuntimeError("Failed to arm after 5 attempts")
-
-        # 5. AUTO + MISSION_START
-        b.send_set_mode(sys_id, "AUTO")
-        await asyncio.sleep(0.5)
+        # Upload alone does NOT start the Mini 2's MissionManager (VirtualStick)
+        # executor — the app's upload handler only stores the route via
+        # setMission(). Explicitly trigger MAV_CMD_MISSION_START, which the app
+        # maps to startWaypointMission() → missionManager.startMission().
         b.send_mission_start(sys_id)
         self.broadcast_event("command_ok", command="ARM_AND_START", systemId=sys_id)
 
