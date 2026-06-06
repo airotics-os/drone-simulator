@@ -295,46 +295,45 @@ relay is on by default; `VIDEO_ENABLED=0` disables it. For a non-RTP source
 (e.g. raw MPEG-TS) set `VIDEO_INPUT="-fflags nobuffer -i udp://@0.0.0.0:5600"`.
 If stream-copy fails to mux (rare NAL ordering), set `VIDEO_TRANSCODE=1`.
 
-#### Smooth playback on a lossy link — "video flicks then goes black/map"
+#### Getting SMOOTH live video — the two problems and the fix
 
-The Mini 2 sends an IDR keyframe only ~every 10s, so each H.264 GOP fragment is
-several MB and a SINGLE lost RTP packet corrupts everything until the next
-keyframe — you see a few seconds of video, then black until ~10s later. The
-relay + `LiveVideoFeed.tsx` already harden against this (a fatal browser decode
-error now reconnects and resyncs instead of dropping to the simulated map; an
-8 MB UDP receive buffer stops the keyframe burst from overflowing the socket and
-shredding the SPS). Two more knobs that materially help, in priority order:
+Two independent issues had to be solved to get smooth FPV from the Mini 2:
 
-1. **Lower the drone's keyframe interval (and bitrate).** This is the biggest
-   win — in RosettaDrone's video settings drop the I-frame interval (e.g. 1–2s)
-   and, if the link is weak, the video bitrate. Smaller fragments + fewer bytes
-   to lose + fast loss recovery = far fewer/shorter black gaps and less flicker.
-2. **Raise the macOS socket-buffer ceiling** so the relay can use a bigger UDP
-   buffer than the 8 MB default cap (needs sudo; not persistent across reboot):
+1. **Network (transport).** On a shared/weak Wi-Fi the raw RTP from the phone
+   arrives **reordered and with gaps** (measured: seq …49360, 49362, 49363,
+   49361…; bursty loss), which corrupts the Mini 2's large ~10s keyframes so the
+   browser can't reconstruct video — even though the phone's own screen is fine
+   (it decodes the camera directly and never re-sends over Wi-Fi). **Fix: put the
+   phone and bridge on a clean, dedicated link.** A 5 GHz iPhone Personal Hotspot
+   that only those two devices join measured **0% loss, 0 reordering** vs. heavy
+   loss on the shared AP. (Remember to set RosettaDrone's GCS/Video IP to the
+   bridge's IP on the new subnet and reconnect the drone.)
 
-   ```bash
-   sudo sysctl -w kern.ipc.maxsockbuf=33554432          # 32 MB
-   VIDEO_UDP_BUFFER=33554432 ... python main.py          # relay then requests it
-   ```
+2. **Broken source timestamps (muxing).** The Mini 2's RTP timestamps are
+   non-monotonic/duplicate. With stream-copy that produced ~zero-duration MP4
+   samples, so MediaSource collapsed a whole 10s GOP into ~0.02s and showed only
+   **one frame per ~10s**. With a naive transcode, ffmpeg's frame-rate sync
+   **dropped ~all frames** (frame=3, drop=662). **Fix (now the default in
+   `video.py`):** transcode with the input restamped from wall-clock arrival time
+   and a constant-rate output — `-use_wallclock_as_timestamps 1` + `-c:v libx264
+-g 30 -fps_mode cfr -r 30`. Measured 600 clean frames / 21s → smooth ~30 fps
+   in the browser (`readyState 4`, buffer tracking playback in real time).
 
-3. **Improve the Wi-Fi link** (phone↔bridge) — distance/interference/congestion
-   are the ultimate source of the RTP loss the above only mitigates. Measured on
-   a flaky link the raw RTP from the phone arrives **reordered and gappy** (e.g.
-   seq …49360, 49362, 49363, 49361…), which corrupts the big keyframes so the
-   browser can only show an intermittent still — the phone's own screen is fine
-   because it decodes the camera directly and never re-sends over Wi-Fi.
+Env toggles (defaults are the smooth-video config above):
 
-Loss-handling toggle: the relay is **loose by default** — it passes corrupt
-frames through so a lossy link still yields (glitchy) frames; the browser
-decoder + `LiveVideoFeed` reconnect absorb the damage. Set
-`VIDEO_DISCARD_CORRUPT=1` to instead drop frames with missing NALs at the source
-— a cleaner picture on a decent link, but on a bad one it can drop whole
-keyframes (sparser/blacker). Prefer fixing the link over either mode.
+- `VIDEO_TRANSCODE=0` — stream-copy instead of transcode. Lower CPU, but with
+  this source you get the 1-frame-per-GOP behaviour; only useful for a
+  known-clean test feed.
+- `VIDEO_DISCARD_CORRUPT=1` — drop frames with missing NALs at the source
+  (cleaner on a decent link; on a bad one it drops whole keyframes → sparser).
+  Default is loose (pass corrupt frames through; the browser + `LiveVideoFeed`
+  reconnect absorb the damage).
+- `VIDEO_UDP_BUFFER` / raising `kern.ipc.maxsockbuf` — for a bigger UDP receive
+  buffer than the 8 MB macOS default cap (needs `sudo sysctl -w
+kern.ipc.maxsockbuf=33554432`), if keyframe bursts still overflow.
 
-`VIDEO_TRANSCODE=1` re-GOPs to a 1s keyframe interval (shorter black gaps) but
-makes ffmpeg DECODE the stream — under heavy loss its decoder starves and emits
-nothing, where stream-copy (default) still lets the browser show what it can. So
-prefer fixing the source keyframe interval over forcing a transcode.
+Also helps regardless: lowering the drone's I-frame interval (1–2s) and bitrate
+in RosettaDrone — smaller, more frequent keyframes are more robust to any loss.
 
 ### Test the video path WITHOUT the drone
 

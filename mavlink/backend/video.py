@@ -47,20 +47,22 @@ FFMPEG_BIN = os.environ.get("FFMPEG_BIN", "ffmpeg")
 # Override the ffmpeg INPUT args (space-split) for non-RTP setups, e.g.
 #   VIDEO_INPUT="-fflags nobuffer -i udp://@0.0.0.0:5600"   (raw MPEG-TS)
 VIDEO_INPUT = os.environ.get("VIDEO_INPUT", "").strip()
-# Output codec args. Default: stream-copy (no transcode, lowest CPU/latency).
+# Output codec args. Default: TRANSCODE.
 #
-# Copy is preferred even on a lossy DJI downlink because the BROWSER's hardware
-# H.264 decoder (VideoToolbox) tolerates packet-loss corruption far better than
-# libavcodec does: in side-by-side tests the browser rendered keyframes that a
-# transcoding ffmpeg dropped outright (it needs a clean SPS+IDR to start, and
-# under loss it would starve and emit nothing). The browser's own resilience —
-# plus the auto-reconnect in LiveVideoFeed.tsx — recovers from the occasional
-# decode error without bouncing to the simulated map.
+# Stream-copy of the Mini 2's RTP is fundamentally broken for smooth playback:
+# its frames carry no usable per-sample durations, so the fragmented-MP4 the
+# relay muxes has ~zero-duration samples. The browser's MediaSource then collapses
+# a whole ~10s GOP into ~0.02s of timeline and only ever shows ONE frame per GOP —
+# i.e. the picture changes once every ~10s (the keyframe cadence). Confirmed in
+# the browser: a 6.5 MB GOP arrived but `video.buffered` only grew 0.02s.
 #
-# Set VIDEO_TRANSCODE=1 to re-encode a clean, fixed-1s-GOP H.264 (-g 30) instead:
-# useful for a non-AVCC source, or to guarantee zero browser-side decode errors
-# on a CLEAN link at the cost of CPU + the decoder starving under heavy loss.
-_TRANSCODE = os.environ.get("VIDEO_TRANSCODE", "0") not in ("0", "false", "False")
+# Transcoding re-encodes with libx264, which writes correct frame durations AND a
+# 1s GOP (-g 30): MediaSource then gets real ~30fps timing and smooth playback,
+# plus small fragments and fast recovery. It needs a reasonably clean link to
+# decode (use the hotspot fix from ROSETTADRONE_BRIDGE.md); on a very lossy link
+# it can starve, so set VIDEO_TRANSCODE=0 to fall back to copy (you'll get the
+# 1-frame-per-GOP behaviour, but at least something) for a known-clean test feed.
+_TRANSCODE = os.environ.get("VIDEO_TRANSCODE", "1") not in ("0", "false", "False")
 # Seconds to keep ffmpeg alive after the last client disconnects.
 LINGER_S = float(os.environ.get("VIDEO_LINGER_S", "8"))
 
@@ -118,7 +120,17 @@ def _build_ffmpeg_cmd() -> list[str]:
             "-reorder_queue_size", os.environ.get("VIDEO_REORDER_QUEUE", "4096"),
             "-analyzeduration", os.environ.get("VIDEO_ANALYZE_US", "10000000"),
             "-probesize", os.environ.get("VIDEO_PROBESIZE", "10000000"),
-            "-flags", "low_delay",
+            # THE timing fix. The Mini 2's RTP timestamps are broken (non-monotonic
+            # / duplicate), which makes ffmpeg either write ~zero-duration samples
+            # (copy → MediaSource shows 1 frame per ~10s GOP) or drop ~all frames
+            # in frame-rate sync (transcode → frame=3, drop=662). Restamping every
+            # packet with its wall-clock ARRIVAL time gives clean monotonic PTS;
+            # paired with the output's CFR 30fps below it yields smooth playback.
+            "-use_wallclock_as_timestamps", "1",
+            # NOTE: do NOT add "-flags low_delay" here. On the Mini 2's High-profile
+            # stream it makes libavcodec fail to decode ("non-existing PPS/SPS
+            # referenced", 444 decode errors in testing) so a transcode produces
+            # zero output.
             "-i", VIDEO_SDP,
         ]
 
@@ -127,6 +139,11 @@ def _build_ffmpeg_cmd() -> list[str]:
         cmd += [
             "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
             "-pix_fmt", "yuv420p", "-g", "30",
+            # Constant 30fps output. With the wall-clock input timestamps above,
+            # this gives MediaSource correct frame timing → smooth playback (vs.
+            # the input's broken timestamps, which dropped ~all frames). 600
+            # frames / 21s measured, vs 3 frames without it.
+            "-fps_mode", "cfr", "-r", "30",
         ]
     else:
         cmd += ["-c:v", "copy"]
