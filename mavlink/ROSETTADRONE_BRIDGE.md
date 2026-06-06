@@ -318,7 +318,18 @@ shredding the SPS). Two more knobs that materially help, in priority order:
    ```
 
 3. **Improve the Wi-Fi link** (phone↔bridge) — distance/interference/congestion
-   are the ultimate source of the RTP loss the above only mitigates.
+   are the ultimate source of the RTP loss the above only mitigates. Measured on
+   a flaky link the raw RTP from the phone arrives **reordered and gappy** (e.g.
+   seq …49360, 49362, 49363, 49361…), which corrupts the big keyframes so the
+   browser can only show an intermittent still — the phone's own screen is fine
+   because it decodes the camera directly and never re-sends over Wi-Fi.
+
+Loss-handling toggle: the relay is **loose by default** — it passes corrupt
+frames through so a lossy link still yields (glitchy) frames; the browser
+decoder + `LiveVideoFeed` reconnect absorb the damage. Set
+`VIDEO_DISCARD_CORRUPT=1` to instead drop frames with missing NALs at the source
+— a cleaner picture on a decent link, but on a bad one it can drop whole
+keyframes (sparser/blacker). Prefer fixing the link over either mode.
 
 `VIDEO_TRANSCODE=1` re-GOPs to a 1s keyframe interval (shorter black gaps) but
 makes ffmpeg DECODE the stream — under heavy loss its decoder starves and emits

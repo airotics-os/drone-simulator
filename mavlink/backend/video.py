@@ -94,13 +94,25 @@ def _build_ffmpeg_cmd() -> list[str]:
             #     instead of a fatal error + fallback).
             #   • bigger UDP socket buffer + RTP reorder queue + max_delay absorb
             #     jitter/bursts instead of dropping.
+            # Loss handling. Default is LOOSE: pass through whatever arrives so a
+            # lossy/reordered Wi-Fi link still yields (glitchy) frames instead of
+            # none — the browser's decoder tolerates the damage and LiveVideoFeed
+            # reconnects on the rare fatal error. Set VIDEO_DISCARD_CORRUPT=1 to
+            # instead drop frames with missing NALs at the source: cleaner picture
+            # but on a bad link it can drop whole keyframes (the Mini 2 sends an
+            # IDR only ~every 10s), leaving long black gaps.
+            *(
+                ["-fflags", "+genpts+discardcorrupt"]
+                if os.environ.get("VIDEO_DISCARD_CORRUPT", "0")
+                not in ("0", "false", "False")
+                else ["-fflags", "+genpts"]
+            ),
             # buffer_size is the UDP socket receive buffer. THE critical knob:
             # the Mini 2 sends each ~10s keyframe as a multi-MB burst, and the
             # macOS default recv buffer (~768 KB) overflows mid-keyframe, dropping
             # the very packets that carry the SPS/PPS — without which the decoder
             # can't start ("non-existing SPS referenced"). 8 MB == kern.ipc.maxsockbuf
             # (raise that sysctl to go higher) lets a whole keyframe burst land.
-            "-fflags", "+genpts+discardcorrupt",
             "-buffer_size", os.environ.get("VIDEO_UDP_BUFFER", "8388608"),
             "-max_delay", os.environ.get("VIDEO_MAX_DELAY_US", "700000"),
             "-reorder_queue_size", os.environ.get("VIDEO_REORDER_QUEUE", "4096"),
