@@ -598,6 +598,7 @@
   "fpv.fpv": "FPV",
   "fpv.openFpv": "FPV 뷰 열기",
   "fpv.closeFpv": "FPV 닫기",
+  "fpv.snapshot": "스냅샷 캡처",
 
   "splash.title": "드론 배송 시스템",
 

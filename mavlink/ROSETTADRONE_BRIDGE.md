@@ -271,23 +271,85 @@ with a short 2–3 waypoint route, and be ready to take manual control.
 
 ---
 
-## Video into the FPV panel
+## Video into the FPV panel ✅ implemented
 
-The phone sends H.264 over UDP/RTP on port 5600. The existing FPV panel
-(`src/components/map/ui/DroneFPVMinimap.tsx`) renders a `<video>` element
-when a replay video is attached — but a raw RTP stream isn't playable
-directly in a browser.
+The phone sends H.264 over UDP/RTP on port 5600. A raw RTP stream isn't
+browser-playable, so the backend now re-muxes it (option 1 below):
 
-Two paths:
+- **`backend/video.py`** (`VideoRelay`) lazily starts an `ffmpeg` subprocess
+  that reads RTP/H.264 from UDP:5600 (described by `backend/stream.sdp`) and
+  re-muxes — **stream-copy, no transcode** — to _fragmented MP4_ on stdout. It
+  caches the init segment (`ftyp`+`moov`) and fans each fragment out as binary
+  WebSocket frames.
+- **`backend/server.py`** routes the **`/video`** WS path to the relay; the
+  normal `/` path still carries telemetry + commands. So **live video rides the
+  same port (3001) and the same Cloudflare tunnel** as telemetry — no second
+  public endpoint, no WebRTC/ICE (which the quick tunnel can't carry).
+- The browser consumes it via MediaSource Extensions in
+  `src/components/map/ui/LiveVideoFeed.tsx`. The frontend
+  (`src/hooks/useDroneMedia.ts`) auto-derives the feed URL by swapping the relay
+  URL's path to `/video`; override with `NEXT_PUBLIC_DRONE_VIDEO_URL`.
 
-1. **Backend re-mux** — add a small ffmpeg subprocess on the backend that
-   re-mux RTP/H.264 → fragmented MP4 over WebSocket; consume in the FPV
-   panel with `MediaSource`. ~150 LOC.
-2. **WebRTC gateway** — `mediamtx` (the project formerly called rtsp-simple-server)
-   accepts RTP and republishes as WebRTC. Configurable in a YAML file,
-   no backend code.
+ffmpeg must be installed on the bridge machine (`brew install ffmpeg`). The
+relay is on by default; `VIDEO_ENABLED=0` disables it. For a non-RTP source
+(e.g. raw MPEG-TS) set `VIDEO_INPUT="-fflags nobuffer -i udp://@0.0.0.0:5600"`.
+If stream-copy fails to mux (rare NAL ordering), set `VIDEO_TRANSCODE=1`.
 
-Pick when the time comes — option 2 is faster to stand up.
+### Test the video path WITHOUT the drone
+
+Pipe an ffmpeg test pattern to UDP:5600, then open the FPV view:
+
+```bash
+# Terminal A — fake a RosettaDrone H.264/RTP stream on :5600
+ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=30 \
+  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 \
+  -f rtp -sdp_file /tmp/out.sdp "rtp://127.0.0.1:5600"
+
+# Terminal B — backend (serves /video on :3001)
+cd backend && VIDEO_ENABLED=1 python main.py
+```
+
+A test pattern should appear in the FPV minimap / CCTV tile once the frontend
+connects (relay published, or `NEXT_PUBLIC_DRONE_VIDEO_URL=ws://localhost:3001/video`).
+
+### Captured images (photos)
+
+The frontend shows captured photos as a thumbnail strip in the FPV/CCTV view
+and as clickable pins on the map. Two ways to populate them:
+
+1. **In-app snapshot** — the camera button on the FPV/CCTV header grabs the
+   current frame (live video or simulated map) and pins it at the drone's
+   position. Works today, no backend changes.
+2. **Pushed by the bridge** — broadcast a JSON message on the telemetry WS and
+   the frontend ingests it (see `useMavLinkTelemetry.ts`):
+
+   ```jsonc
+   {
+     "type": "photo",
+     "url": "https://…/img.jpg", // or "dataUrl": "data:image/jpeg;base64,…"
+     "latitude": 30.53,
+     "longitude": 72.7,
+     "heading": 90,
+     "altitude": 40,
+     "timestamp": 1733500000000,
+     "caption": "WP3",
+   }
+   ```
+
+   Coords/heading/altitude fall back to the drone's live telemetry if omitted.
+   You can also advertise the feed explicitly with
+   `{ "type": "video_stream", "url": "wss://…/video", "format": "ws-mp4" }`.
+
+   A natural source here is the phone itself over **adb (wireless debugging)**:
+   a small watcher can `adb pull` newly-captured JPEGs and POST them as `photo`
+   events. (Confirm where RosettaDrone writes captures before wiring this.)
+
+### Alternative not taken
+
+**WebRTC gateway** — `mediamtx` accepts RTP and republishes as WebRTC/HLS. Lower
+latency, but needs its own public endpoint (UDP/ICE for WebRTC, or a second
+tunneled HTTP port for HLS) which the single Cloudflare quick tunnel here can't
+provide. Revisit if sub-second latency becomes a hard requirement.
 
 ---
 

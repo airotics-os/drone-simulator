@@ -43,12 +43,16 @@ _ACK_NAMES = {
 
 
 class WsServer:
-    def __init__(self, bridge: Bridge, port: int) -> None:
+    def __init__(self, bridge: Bridge, port: int, video=None) -> None:
         self.bridge = bridge
         self.port = port
         self._clients: set[ServerConnection] = set()
         self._broadcast_task: asyncio.Task | None = None
         self._filter = BroadcastFilter()
+        # Optional live-video relay (video.VideoRelay). Clients connecting on the
+        # "/video" path are handed to it instead of the command/telemetry
+        # pipeline, so live video rides the same port + tunnel as telemetry.
+        self._video = video
 
     async def start(self) -> None:
         self._broadcast_task = asyncio.create_task(self._broadcast_loop())
@@ -58,7 +62,31 @@ class WsServer:
 
     # ── Connection handling ──────────────────────────────────────────
 
+    @staticmethod
+    def _request_path(ws: ServerConnection) -> str:
+        """Best-effort path of the incoming WS request, across websockets
+        versions (``ws.request.path`` on v11+; ``ws.path`` on older)."""
+        req = getattr(ws, "request", None)
+        if req is not None and getattr(req, "path", None) is not None:
+            return req.path
+        return getattr(ws, "path", "/") or "/"
+
     async def _on_connection(self, ws: ServerConnection) -> None:
+        # Route "/video" subscribers to the live-video relay.
+        path = self._request_path(ws).split("?", 1)[0]
+        if self._video is not None and path.rstrip("/").endswith("/video"):
+            await self._video.add_client(ws)
+            try:
+                # Hold the connection open; the relay pushes binary fMP4 frames.
+                # We still drain inbound (clients normally stay silent).
+                async for _ in ws:
+                    pass
+            except websockets.ConnectionClosed:
+                pass
+            finally:
+                await self._video.remove_client(ws)
+            return
+
         self._clients.add(ws)
         log.info("Client connected (%d total)", len(self._clients))
         try:

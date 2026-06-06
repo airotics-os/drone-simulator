@@ -1,9 +1,14 @@
 "use client";
-import React, { useEffect, useRef, useCallback } from "react";
+import React, { useEffect, useRef, useCallback, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { Camera } from "lucide-react";
 import { useDroneStore, DroneStatus } from "@/context/droneStore";
+import { useMediaStore } from "@/context/mediaStore";
 import { useTranslation } from "@/context/LocaleContext";
+import { LiveVideoFeed } from "@/components/map/ui/LiveVideoFeed";
+import { PhotoStrip } from "@/components/map/ui/PhotoStrip";
+import { captureSnapshot } from "@/lib/snapshot";
 import type { Waypoint } from "@/context/droneStore";
 
 const ACTIVE_STATUSES = new Set<DroneStatus>([
@@ -181,6 +186,44 @@ export const CCTVFeed = React.memo(function CCTVFeed({
   const waypointMarkersRef = useRef<maplibregl.Marker[]>([]);
   const lastMissionIdRef = useRef<string | undefined>(undefined);
 
+  // Live camera feed for this drone (takes priority over the simulated map).
+  const liveStream = useMediaStore((s) => s.streams[droneId] ?? null);
+  const addPhoto = useMediaStore((s) => s.addPhoto);
+  const [liveFailed, setLiveFailed] = useState(false);
+  const liveMediaElRef = useRef<HTMLVideoElement | HTMLImageElement | null>(
+    null,
+  );
+  const showLive = !!liveStream && !liveFailed;
+
+  useEffect(() => {
+    setLiveFailed(false);
+  }, [liveStream?.url, liveStream?.type]);
+
+  const handleSnapshot = useCallback(async () => {
+    const drone = useDroneStore.getState().drones.find((d) => d.id === droneId);
+    if (!drone) return;
+    const el: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null =
+      liveMediaElRef.current ?? mapRef.current?.getCanvas() ?? null;
+    if (!el) return;
+    const snap = await captureSnapshot(el);
+    if (!snap) return;
+    const tlm = drone.telemetry;
+    addPhoto({
+      id:
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `photo-${Date.now()}`,
+      droneId,
+      url: snap.url,
+      isLocalBlob: true,
+      latitude: tlm.latitude,
+      longitude: tlm.longitude,
+      altitude: tlm.altitude,
+      heading: tlm.heading,
+      timestamp: Date.now(),
+    });
+  }, [droneId, addPhoto]);
+
   // HUD refs
   const nameRef = useRef<HTMLSpanElement>(null);
   const statusRef = useRef<HTMLSpanElement>(null);
@@ -196,7 +239,8 @@ export const CCTVFeed = React.memo(function CCTVFeed({
 
   // Initialize map
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    // Skip the simulated map while a live camera feed is showing.
+    if (!mapContainerRef.current || showLive) return;
 
     const drone = useDroneStore.getState().drones.find((d) => d.id === droneId);
     if (!drone) return;
@@ -239,6 +283,8 @@ export const CCTVFeed = React.memo(function CCTVFeed({
       bearing: drone.telemetry.heading,
       interactive: false,
       attributionControl: false,
+      // Required so snapshot capture of the simulated feed can read pixels.
+      canvasContextAttributes: { preserveDrawingBuffer: true },
     });
 
     map.getContainer().querySelector(".maplibregl-ctrl-logo")?.remove();
@@ -303,7 +349,7 @@ export const CCTVFeed = React.memo(function CCTVFeed({
       markerRef.current = null;
       lastMissionIdRef.current = undefined;
     };
-  }, [droneId]);
+  }, [droneId, showLive]);
 
   // ResizeObserver to sync MapLibre canvas when grid item resizes
   useEffect(() => {
@@ -319,7 +365,6 @@ export const CCTVFeed = React.memo(function CCTVFeed({
   useEffect(() => {
     const unsub = useDroneStore.subscribe((state) => {
       const map = mapRef.current;
-      if (!map) return;
 
       const drone = state.drones.find((d) => d.id === droneId);
       if (!drone) return;
@@ -327,19 +372,23 @@ export const CCTVFeed = React.memo(function CCTVFeed({
       const { telemetry: t } = drone;
       const lngLat: [number, number] = [t.longitude, t.latitude];
 
-      // Update camera
-      map.jumpTo({ center: lngLat, bearing: t.heading, zoom: 17, pitch: 80 });
-      markerRef.current?.setLngLat(lngLat);
+      // Map-only updates — skipped in live-video mode (map not mounted). The
+      // HUD overlays below always update.
+      if (map) {
+        // Update camera
+        map.jumpTo({ center: lngLat, bearing: t.heading, zoom: 17, pitch: 80 });
+        markerRef.current?.setLngLat(lngLat);
 
-      // Update route if mission changed
-      if (drone.currentMissionId !== lastMissionIdRef.current) {
-        lastMissionIdRef.current = drone.currentMissionId;
-        if (drone.currentMissionId && map.isStyleLoaded()) {
-          const mission = state.missions.find(
-            (m) => m.id === drone.currentMissionId,
-          );
-          if (mission && mission.waypoints.length > 0) {
-            updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+        // Update route if mission changed
+        if (drone.currentMissionId !== lastMissionIdRef.current) {
+          lastMissionIdRef.current = drone.currentMissionId;
+          if (drone.currentMissionId && map.isStyleLoaded()) {
+            const mission = state.missions.find(
+              (m) => m.id === drone.currentMissionId,
+            );
+            if (mission && mission.waypoints.length > 0) {
+              updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+            }
           }
         }
       }
@@ -503,6 +552,29 @@ export const CCTVFeed = React.memo(function CCTVFeed({
               {currentSize || "1x1"}
             </button>
           )}
+          {/* Snapshot button */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handleSnapshot();
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="opacity-0 group-hover:opacity-100 transition-opacity"
+            title={t("fpv.snapshot")}
+            style={{
+              background: "rgba(34,197,94,0.2)",
+              border: "1px solid rgba(34,197,94,0.4)",
+              borderRadius: "3px",
+              padding: "2px 4px",
+              color: "#22c55e",
+              cursor: "pointer",
+              lineHeight: 1,
+              display: "flex",
+              alignItems: "center",
+            }}
+          >
+            <Camera className="w-3 h-3" />
+          </button>
           {/* Remove button */}
           <button
             onClick={(e) => {
@@ -530,8 +602,20 @@ export const CCTVFeed = React.memo(function CCTVFeed({
 
       {/* Map + HUD overlays */}
       <>
-        {/* Map */}
-        <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
+        {/* Feed: live camera stream → simulated map */}
+        {showLive && liveStream ? (
+          <LiveVideoFeed
+            stream={liveStream}
+            onMediaElement={(el) => (liveMediaElRef.current = el)}
+            onError={() => setLiveFailed(true)}
+            style={{ width: "100%", height: "100%" }}
+          />
+        ) : (
+          <div
+            ref={mapContainerRef}
+            style={{ width: "100%", height: "100%" }}
+          />
+        )}
 
         {/* Vignette */}
         <div
@@ -880,6 +964,9 @@ export const CCTVFeed = React.memo(function CCTVFeed({
             </div>
           </div>
         </div>
+
+        {/* Captured-photo thumbnail strip */}
+        <PhotoStrip droneId={droneId} />
       </>
 
       <style>{`

@@ -13,6 +13,8 @@ import { useMavLinkTelemetry } from "@/hooks/useMavLinkTelemetry";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import { useDroneStore, useCctvDrones } from "@/context/droneStore";
 import { CCTVFeed } from "@/components/map/ui/CCTVFeed";
+import { PhotoLightbox } from "@/components/map/ui/PhotoLightbox";
+import { useDroneMedia } from "@/hooks/useDroneMedia";
 import { Video, Trash2, MonitorOff } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "@/context/LocaleContext";
@@ -36,6 +38,7 @@ function CCTVContent() {
   useTelemetrySimulation();
   useMavLinkTelemetry();
   useScheduledMissions();
+  useDroneMedia();
 
   const cctvDroneIds = useDroneStore((s) => s.cctvDroneIds);
   const toggleCctvDrone = useDroneStore((s) => s.toggleCctvDrone);
@@ -189,6 +192,8 @@ function CCTVContent() {
           </GridLayout>
         </div>
       )}
+
+      <PhotoLightbox />
 
       <style>{`
         .react-grid-item > .react-resizable-handle::after {

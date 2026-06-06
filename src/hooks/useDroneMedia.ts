@@ -1,0 +1,118 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { useDroneStore } from "@/context/droneStore";
+import { useMediaStore, type VideoStreamType } from "@/context/mediaStore";
+
+/**
+ * Registers a live camera feed for the active drone so <LiveVideoFeed> can play
+ * it in the FPV minimap and CCTV tiles.
+ *
+ * Stream URL resolution, in priority order:
+ *   1. NEXT_PUBLIC_DRONE_VIDEO_URL — an explicit feed (ws/wss fMP4, mp4, hls,
+ *      mjpeg). Type from NEXT_PUBLIC_DRONE_VIDEO_TYPE (default "auto").
+ *   2. The RosettaDrone bridge: derive a "/video" WebSocket from the same relay
+ *      URL the telemetry client uses (/api/relay), so live video rides the same
+ *      Cloudflare tunnel. Only used when NEXT_PUBLIC_TELEMETRY_SOURCE=mavlink.
+ *
+ * The feed is attached to the live MAVLink-owned drone if there is one, else to
+ * the currently selected drone (lets an explicit env URL be demoed on any
+ * drone). With no URL resolvable, the FPV view falls back to the simulated map.
+ */
+
+const ENV_URL = process.env.NEXT_PUBLIC_DRONE_VIDEO_URL?.trim() || "";
+const ENV_TYPE = (process.env.NEXT_PUBLIC_DRONE_VIDEO_TYPE?.trim() ||
+  "auto") as VideoStreamType;
+const TELEMETRY_SOURCE = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
+
+/** Turn a relay WS origin (wss://host) into its "/video" sibling path. */
+function deriveVideoUrl(relayUrl: string): string {
+  try {
+    const u = new URL(relayUrl);
+    u.pathname = "/video";
+    return u.toString();
+  } catch {
+    return relayUrl.replace(/\/+$/, "") + "/video";
+  }
+}
+
+async function resolveVideoUrl(): Promise<{
+  url: string;
+  type: VideoStreamType;
+} | null> {
+  if (ENV_URL) return { url: ENV_URL, type: ENV_TYPE };
+  if (TELEMETRY_SOURCE !== "mavlink") return null;
+  try {
+    const res = await fetch("/api/relay", { cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as { url?: string | null };
+      if (data?.url) return { url: deriveVideoUrl(data.url), type: "ws-mp4" };
+    }
+  } catch {
+    /* no relay published — fall through */
+  }
+  return null;
+}
+
+export function useDroneMedia() {
+  const resolvedRef = useRef<{ url: string; type: VideoStreamType } | null>(
+    null,
+  );
+  const targetRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    // Simulation-only with no explicit feed: nothing to register.
+    if (!ENV_URL && TELEMETRY_SOURCE !== "mavlink") return;
+
+    let disposed = false;
+
+    const applyStream = () => {
+      if (disposed) return;
+      const resolved = resolvedRef.current;
+      const store = useDroneStore.getState();
+      // Prefer the live MAVLink-owned aircraft; else the selected drone.
+      const target =
+        store.drones.find((d) => d.telemetrySource === "mavlink")?.id ??
+        store.selectedDroneId ??
+        null;
+
+      const media = useMediaStore.getState();
+      // Target changed — drop the stale stream binding.
+      if (targetRef.current && targetRef.current !== target) {
+        media.removeStream(targetRef.current);
+      }
+      targetRef.current = target;
+
+      if (target && resolved) {
+        media.setStream(target, {
+          url: resolved.url,
+          type: resolved.type,
+          label: "LIVE",
+        });
+      }
+    };
+
+    // Resolve the URL now and refresh periodically (the bridge tunnel URL can
+    // change). setStream is a no-op when the config is unchanged.
+    const refresh = async () => {
+      const resolved = await resolveVideoUrl();
+      if (disposed) return;
+      resolvedRef.current = resolved;
+      applyStream();
+    };
+    refresh();
+    const poll = setInterval(refresh, 30_000);
+
+    // Re-evaluate the target drone as the fleet/selection changes.
+    const unsub = useDroneStore.subscribe(applyStream);
+
+    return () => {
+      disposed = true;
+      clearInterval(poll);
+      unsub();
+      if (targetRef.current) {
+        useMediaStore.getState().removeStream(targetRef.current);
+        targetRef.current = null;
+      }
+    };
+  }, []);
+}

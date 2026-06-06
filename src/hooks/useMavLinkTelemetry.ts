@@ -1,7 +1,28 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useDroneStore, type DroneTelemetry } from "@/context/droneStore";
+import { useMediaStore, type VideoStreamType } from "@/context/mediaStore";
 import { setMavLinkWs } from "@/lib/mavlinkWs";
+
+/** Resolve which drone an out-of-band media event belongs to: the live
+ *  MAVLink-owned aircraft, else the selected drone, else the first drone. */
+function resolveMediaDroneId(): string | null {
+  const store = useDroneStore.getState();
+  return (
+    store.drones.find((d) => d.telemetrySource === "mavlink")?.id ??
+    store.selectedDroneId ??
+    store.drones[0]?.id ??
+    null
+  );
+}
+
+function newPhotoId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `photo-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+  }
+}
 
 // ── Convergence state: smooth handoff from Simulation → MAVLink ──
 // On the first valid MAVLink packet we compute the positional AND
@@ -515,6 +536,73 @@ export function useMavLinkTelemetry() {
         if (disposed) return;
         try {
           const data = JSON.parse(event.data);
+
+          // ── Live video stream advertisement from the bridge ──
+          // { type:"video_stream", url, format? }. Lets the backend tell the
+          // frontend where the camera feed is instead of deriving it.
+          if (data.type === "video_stream") {
+            const targetId = resolveMediaDroneId();
+            if (targetId && typeof data.url === "string") {
+              useMediaStore.getState().setStream(targetId, {
+                url: data.url,
+                type: (data.format as VideoStreamType) ?? "auto",
+                label: "LIVE",
+              });
+            }
+            return;
+          }
+
+          // ── Captured photo pushed by the bridge ──
+          // { type:"photo", url|dataUrl, latitude, longitude, heading?,
+          //   altitude?, timestamp?, caption? }. Falls back to the drone's
+          // current telemetry position when coords are absent.
+          if (data.type === "photo") {
+            const targetId = resolveMediaDroneId();
+            const src =
+              typeof data.url === "string"
+                ? data.url
+                : typeof data.dataUrl === "string"
+                  ? data.dataUrl
+                  : null;
+            if (targetId && src) {
+              const drone = useDroneStore
+                .getState()
+                .drones.find((d) => d.id === targetId);
+              const tlm = drone?.telemetry;
+              useMediaStore.getState().addPhoto({
+                id: typeof data.id === "string" ? data.id : newPhotoId(),
+                droneId: targetId,
+                url: src,
+                thumbnailUrl:
+                  typeof data.thumbnailUrl === "string"
+                    ? data.thumbnailUrl
+                    : undefined,
+                latitude:
+                  typeof data.latitude === "number"
+                    ? data.latitude
+                    : (tlm?.latitude ?? 0),
+                longitude:
+                  typeof data.longitude === "number"
+                    ? data.longitude
+                    : (tlm?.longitude ?? 0),
+                altitude:
+                  typeof data.altitude === "number"
+                    ? data.altitude
+                    : tlm?.altitude,
+                heading:
+                  typeof data.heading === "number"
+                    ? data.heading
+                    : tlm?.heading,
+                timestamp:
+                  typeof data.timestamp === "number"
+                    ? data.timestamp
+                    : Date.now(),
+                caption:
+                  typeof data.caption === "string" ? data.caption : undefined,
+              });
+            }
+            return;
+          }
 
           // Handle telemetry source switch events from the backend.
           // When ARM_AND_START fires, the backend broadcasts source="mavlink"

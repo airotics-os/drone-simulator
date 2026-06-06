@@ -19,6 +19,8 @@ import { useMavLinkTelemetry } from "@/hooks/useMavLinkTelemetry";
 import { useReplayTelemetry } from "@/hooks/useReplayTelemetry";
 import { useScheduledMissions } from "@/hooks/useScheduledMissions";
 import { ReplayPlayerOverlay } from "@/components/map/ui/ReplayPlayerOverlay";
+import { PhotoLightbox } from "@/components/map/ui/PhotoLightbox";
+import { useDroneMedia } from "@/hooks/useDroneMedia";
 import type { CollisionPair } from "@/lib/droneCollision";
 import { useDroneStore } from "@/context/droneStore";
 import { useWeather } from "@/hooks/useWeather";
@@ -401,6 +403,9 @@ function HomeContent() {
   useMavLinkTelemetry();
   useReplayTelemetry();
 
+  // Register the live drone camera feed (bridge /video or env URL).
+  useDroneMedia();
+
   // Auto-start scheduled missions
   useScheduledMissions();
 
@@ -629,6 +634,9 @@ function HomeContent() {
           )}
         </div>
       </div>
+
+      {/* Full-screen viewer for captured photos (FPV strip + map pins) */}
+      <PhotoLightbox />
     </div>
   );
 }

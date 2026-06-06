@@ -1,12 +1,16 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Minimize2, Maximize2, Video, X } from "lucide-react";
+import { Minimize2, Maximize2, Video, X, Camera } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore } from "@/context/droneStore";
 import type { Waypoint } from "@/context/droneStore";
 import { useReplayStore } from "@/context/replayStore";
+import { useMediaStore } from "@/context/mediaStore";
 import { useTranslation } from "@/context/LocaleContext";
+import { LiveVideoFeed } from "@/components/map/ui/LiveVideoFeed";
+import { PhotoStrip } from "@/components/map/ui/PhotoStrip";
+import { captureSnapshot } from "@/lib/snapshot";
 
 const ACTIVE_STATUSES = new Set([
   "flying",
@@ -145,6 +149,11 @@ export function DroneFPVMinimap() {
   const videoBlobUrl = useReplayStore((s) =>
     selectedDroneId ? (s.states[selectedDroneId]?.videoBlobUrl ?? null) : null,
   );
+  const liveStream = useMediaStore((s) =>
+    selectedDroneId ? (s.streams[selectedDroneId] ?? null) : null,
+  );
+  const addPhoto = useMediaStore((s) => s.addPhoto);
+  const [liveFailed, setLiveFailed] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isClosed, setIsClosed] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
@@ -156,6 +165,48 @@ export function DroneFPVMinimap() {
   const waypointMarkersRef = useRef<maplibregl.Marker[]>([]);
   const lastMissionIdRef = useRef<string | undefined>(undefined);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const liveMediaElRef = useRef<HTMLVideoElement | HTMLImageElement | null>(
+    null,
+  );
+
+  // Live stream takes priority over a replay clip, which takes priority over
+  // the simulated map. A live feed that errors out falls back to the map.
+  const showLive = !!liveStream && !liveFailed;
+
+  // Reset the live-failed flag whenever the stream config changes.
+  useEffect(() => {
+    setLiveFailed(false);
+  }, [liveStream?.url, liveStream?.type]);
+
+  // Capture a still from the current feed (live video, or the simulated map
+  // canvas) and pin it at the drone's current position.
+  const handleSnapshot = useCallback(async () => {
+    if (!selectedDroneId) return;
+    const drone = useDroneStore
+      .getState()
+      .drones.find((d) => d.id === selectedDroneId);
+    if (!drone) return;
+    const el: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null =
+      liveMediaElRef.current ?? mapRef.current?.getCanvas() ?? null;
+    if (!el) return;
+    const snap = await captureSnapshot(el);
+    if (!snap) return; // not ready, or cross-origin tainted
+    const tlm = drone.telemetry;
+    addPhoto({
+      id:
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `photo-${Date.now()}`,
+      droneId: selectedDroneId,
+      url: snap.url,
+      isLocalBlob: true,
+      latitude: tlm.latitude,
+      longitude: tlm.longitude,
+      altitude: tlm.altitude,
+      heading: tlm.heading,
+      timestamp: Date.now(),
+    });
+  }, [selectedDroneId, addPhoto]);
 
   // Sync the <video> element to the replay clock when in video mode.
   useEffect(() => {
@@ -227,9 +278,11 @@ export function DroneFPVMinimap() {
     setIsClosed(false);
   }, [selectedDroneId]);
 
-  // Initialize FPV map
+  // Initialize FPV map (only in simulated-map mode — not while a live or replay
+  // video is showing, since the map container isn't mounted then).
   useEffect(() => {
     if (!mapContainerRef.current || !isVisible || isClosed) return;
+    if (showLive || videoBlobUrl) return;
 
     const drone = useDroneStore
       .getState()
@@ -238,6 +291,8 @@ export function DroneFPVMinimap() {
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
+      // Required so snapshot capture of the simulated feed reads back pixels.
+      canvasContextAttributes: { preserveDrawingBuffer: true },
       style: {
         version: 8,
         sources: {
@@ -353,7 +408,14 @@ export function DroneFPVMinimap() {
       chevronRef.current = null;
       lastMissionIdRef.current = undefined;
     };
-  }, [isVisible, isClosed, selectedDroneId, isExpanded]);
+  }, [
+    isVisible,
+    isClosed,
+    selectedDroneId,
+    isExpanded,
+    showLive,
+    videoBlobUrl,
+  ]);
 
   // Real-time FPV camera + HUD updates via store subscription
   useEffect(() => {
@@ -364,7 +426,6 @@ export function DroneFPVMinimap() {
 
     const unsub = useDroneStore.subscribe((state) => {
       const map = mapRef.current;
-      if (!map) return;
 
       const drone = state.drones.find((d) => d.id === selectedDroneId);
       if (!drone) return;
@@ -375,35 +436,39 @@ export function DroneFPVMinimap() {
       const { telemetry: t } = drone;
       const lngLat: [number, number] = [t.longitude, t.latitude];
 
-      // Update trail marker to previous position
-      if (trailMarkerRef.current && prevLng !== 0) {
-        trailMarkerRef.current.setLngLat([prevLng, prevLat]);
-      }
-      prevLng = t.longitude;
-      prevLat = t.latitude;
+      // Map-only updates — skipped in live-video / replay-video mode where the
+      // FPV map isn't mounted. The HUD overlays further down always update.
+      if (map) {
+        // Update trail marker to previous position
+        if (trailMarkerRef.current && prevLng !== 0) {
+          trailMarkerRef.current.setLngLat([prevLng, prevLat]);
+        }
+        prevLng = t.longitude;
+        prevLat = t.latitude;
 
-      // Update camera
-      map.jumpTo({
-        center: lngLat,
-        bearing: t.heading,
-        zoom: 17,
-        pitch: 80,
-      });
+        // Update camera
+        map.jumpTo({
+          center: lngLat,
+          bearing: t.heading,
+          zoom: 17,
+          pitch: 80,
+        });
 
-      // Update drone marker position
-      if (droneMarkerRef.current) {
-        droneMarkerRef.current.setLngLat(lngLat);
-      }
+        // Update drone marker position
+        if (droneMarkerRef.current) {
+          droneMarkerRef.current.setLngLat(lngLat);
+        }
 
-      // Update route if mission changed
-      if (drone.currentMissionId !== lastMissionIdRef.current) {
-        lastMissionIdRef.current = drone.currentMissionId;
-        if (drone.currentMissionId && map.isStyleLoaded()) {
-          const mission = state.missions.find(
-            (m) => m.id === drone.currentMissionId,
-          );
-          if (mission && mission.waypoints.length > 0) {
-            updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+        // Update route if mission changed
+        if (drone.currentMissionId !== lastMissionIdRef.current) {
+          lastMissionIdRef.current = drone.currentMissionId;
+          if (drone.currentMissionId && map.isStyleLoaded()) {
+            const mission = state.missions.find(
+              (m) => m.id === drone.currentMissionId,
+            );
+            if (mission && mission.waypoints.length > 0) {
+              updateRouteOnMap(map, mission.waypoints, waypointMarkersRef);
+            }
           }
         }
       }
@@ -524,6 +589,13 @@ export function DroneFPVMinimap() {
         </div>
         <div className="flex items-center gap-0.5">
           <button
+            onClick={handleSnapshot}
+            className="p-1 hover:bg-accent rounded transition-colors"
+            title={t("fpv.snapshot")}
+          >
+            <Camera className="w-3 h-3 text-muted-foreground" />
+          </button>
+          <button
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1 hover:bg-accent rounded transition-colors"
             title={isExpanded ? t("miniMap.shrink") : t("miniMap.expand")}
@@ -552,8 +624,15 @@ export function DroneFPVMinimap() {
           height: "calc(100% - 32px)",
         }}
       >
-        {/* Video (replay mode) or Map (live mode) */}
-        {videoBlobUrl ? (
+        {/* Feed priority: live camera stream → replay clip → simulated map */}
+        {showLive && liveStream ? (
+          <LiveVideoFeed
+            stream={liveStream}
+            onMediaElement={(el) => (liveMediaElRef.current = el)}
+            onError={() => setLiveFailed(true)}
+            style={{ width: "100%", height: "100%" }}
+          />
+        ) : videoBlobUrl ? (
           <video
             ref={videoRef}
             src={videoBlobUrl}
@@ -799,6 +878,9 @@ export function DroneFPVMinimap() {
             --%
           </span>
         </div>
+
+        {/* Captured-photo thumbnail strip */}
+        <PhotoStrip droneId={selectedDroneId} />
       </div>
 
       {/* Animations */}

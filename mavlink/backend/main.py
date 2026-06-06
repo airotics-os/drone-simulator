@@ -30,6 +30,7 @@ import flight_logger as flog
 from models import DroneTelemetry, MissionOffset
 from server import WsServer
 from telemetry import apply_message
+from video import VideoRelay
 
 log = logging.getLogger("mavlink.main")
 
@@ -268,7 +269,12 @@ async def _run() -> None:
     )
     bridge._command_transport = command_transport
 
-    server = WsServer(bridge, WS_PORT)
+    video = VideoRelay()
+    if video.enabled:
+        log.info("Live video relay enabled — subscribers connect on /video")
+    else:
+        video = None
+    server = WsServer(bridge, WS_PORT, video=video)
     bridge.server = server
 
     await asyncio.gather(

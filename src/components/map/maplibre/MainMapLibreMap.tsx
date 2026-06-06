@@ -11,6 +11,7 @@ import { MiniOverviewMap } from "@/components/map/ui/MiniOverviewMap";
 import { RouteLayer } from "@/components/map/ui/RouteLayer";
 import { DroneMarkerLayer } from "@/components/map/ui/DroneMarkerLayer";
 import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
+import { DronePhotoMarkers } from "@/components/map/ui/DronePhotoMarkers";
 import { mapLibreStyles } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 import { DEFAULT_REGION, REGIONS } from "@/config/regions";
@@ -130,6 +131,7 @@ export default function MainMapLibreMap() {
           />
           <RouteLayer />
           <DroneMarkerLayer />
+          <DronePhotoMarkers />
           <DroneFPVMinimap />
         </>
       )}
