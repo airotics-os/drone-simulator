@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Live video/WebSocket lifecycles (LiveVideoFeed/MediaSource) don't tolerate
+  // StrictMode's dev-only double mount/unmount, which tears the /video socket
+  // down right after it connects. Disable it so the live FPV feed stays stable.
+  reactStrictMode: false,
   basePath: "",
   assetPrefix: "/",
   // Emit a self-contained server bundle under .next/standalone. Drops a
