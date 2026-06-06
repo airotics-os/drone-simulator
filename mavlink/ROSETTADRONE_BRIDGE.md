@@ -297,13 +297,16 @@ If stream-copy fails to mux (rare NAL ordering), set `VIDEO_TRANSCODE=1`.
 
 ### Test the video path WITHOUT the drone
 
-Pipe an ffmpeg test pattern to UDP:5600, then open the FPV view:
+Pipe an ffmpeg test pattern to UDP:5600, then open the FPV view. The helper
+`backend/scripts/fpv-test-feed.sh` does the ffmpeg part (test pattern matched to
+`stream.sdp` — payload type 96, H264 — with sensible defaults and a `testsrc`
+fallback):
 
 ```bash
 # Terminal A — fake a RosettaDrone H.264/RTP stream on :5600
-ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=30 \
-  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -g 30 \
-  -f rtp -sdp_file /tmp/out.sdp "rtp://127.0.0.1:5600"
+./backend/scripts/fpv-test-feed.sh
+#   overrides: HOST=192.168.1.50 SIZE=1920x1080 RATE=25 PORT=5600 ./backend/scripts/fpv-test-feed.sh
+#   stop:      Ctrl-C  (or  pkill -f 'rtp://.*:5600')
 
 # Terminal B — backend (serves /video on :3001)
 cd backend && VIDEO_ENABLED=1 python main.py
