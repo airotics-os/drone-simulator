@@ -48,8 +48,18 @@ FFMPEG_BIN = os.environ.get("FFMPEG_BIN", "ffmpeg")
 #   VIDEO_INPUT="-fflags nobuffer -i udp://@0.0.0.0:5600"   (raw MPEG-TS)
 VIDEO_INPUT = os.environ.get("VIDEO_INPUT", "").strip()
 # Output codec args. Default: stream-copy (no transcode, lowest CPU/latency).
-# Set VIDEO_TRANSCODE=1 to force a low-latency H.264 transcode (use only if the
-# source can't be copied into MP4 — e.g. non-AVCC NAL ordering).
+#
+# Copy is preferred even on a lossy DJI downlink because the BROWSER's hardware
+# H.264 decoder (VideoToolbox) tolerates packet-loss corruption far better than
+# libavcodec does: in side-by-side tests the browser rendered keyframes that a
+# transcoding ffmpeg dropped outright (it needs a clean SPS+IDR to start, and
+# under loss it would starve and emit nothing). The browser's own resilience —
+# plus the auto-reconnect in LiveVideoFeed.tsx — recovers from the occasional
+# decode error without bouncing to the simulated map.
+#
+# Set VIDEO_TRANSCODE=1 to re-encode a clean, fixed-1s-GOP H.264 (-g 30) instead:
+# useful for a non-AVCC source, or to guarantee zero browser-side decode errors
+# on a CLEAN link at the cost of CPU + the decoder starving under heavy loss.
 _TRANSCODE = os.environ.get("VIDEO_TRANSCODE", "0") not in ("0", "false", "False")
 # Seconds to keep ffmpeg alive after the last client disconnects.
 LINGER_S = float(os.environ.get("VIDEO_LINGER_S", "8"))
@@ -72,8 +82,30 @@ def _build_ffmpeg_cmd() -> list[str]:
         # cadence, not these startup limits.
         cmd += [
             "-protocol_whitelist", "file,udp,rtp",
-            "-analyzeduration", os.environ.get("VIDEO_ANALYZE_US", "15000000"),
-            "-probesize", os.environ.get("VIDEO_PROBESIZE", "15000000"),
+            # Tolerate a lossy / bursty RTP link — both a real RF downlink (the
+            # Mini 2 drops packets over WiFi/OcuSync) and a localhost test feed
+            # that briefly outruns realtime. Without this, ffmpeg's tiny default
+            # RTP reorder window discards packets as "received too late", the
+            # muxed H.264 loses reference frames, and the browser hits a FATAL
+            # MSE decode error (VideoToolbox -12909) that bounces the FPV panel
+            # back to the simulated map.
+            #   • discardcorrupt — drop frames with missing NALs at the SOURCE so
+            #     the browser decoder never sees broken P-frames (a brief freeze
+            #     instead of a fatal error + fallback).
+            #   • bigger UDP socket buffer + RTP reorder queue + max_delay absorb
+            #     jitter/bursts instead of dropping.
+            # buffer_size is the UDP socket receive buffer. THE critical knob:
+            # the Mini 2 sends each ~10s keyframe as a multi-MB burst, and the
+            # macOS default recv buffer (~768 KB) overflows mid-keyframe, dropping
+            # the very packets that carry the SPS/PPS — without which the decoder
+            # can't start ("non-existing SPS referenced"). 8 MB == kern.ipc.maxsockbuf
+            # (raise that sysctl to go higher) lets a whole keyframe burst land.
+            "-fflags", "+genpts+discardcorrupt",
+            "-buffer_size", os.environ.get("VIDEO_UDP_BUFFER", "8388608"),
+            "-max_delay", os.environ.get("VIDEO_MAX_DELAY_US", "700000"),
+            "-reorder_queue_size", os.environ.get("VIDEO_REORDER_QUEUE", "4096"),
+            "-analyzeduration", os.environ.get("VIDEO_ANALYZE_US", "10000000"),
+            "-probesize", os.environ.get("VIDEO_PROBESIZE", "10000000"),
             "-flags", "low_delay",
             "-i", VIDEO_SDP,
         ]

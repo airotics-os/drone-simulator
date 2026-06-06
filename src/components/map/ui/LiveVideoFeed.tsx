@@ -68,9 +68,56 @@ export function LiveVideoFeed({
   const onMediaElementRef = useRef(onMediaElement);
   onMediaElementRef.current = onMediaElement;
 
-  const fail = (msg: string) => {
+  // ── Resilience: reconnect instead of giving up on a transient glitch ──
+  // A real DJI downlink is lossy: keyframes arrive ~every 10s and RTP packets
+  // drop, so the browser's MediaSource hits the occasional fatal decode error
+  // (VideoToolbox -12909). Tearing the panel down to the simulated satellite map
+  // on the FIRST such error is what made live video "flick then disappear". So
+  // a transient failure now re-opens the socket + MediaSource and resyncs at the
+  // next keyframe, keeping the live panel up. We only hand control back to the
+  // caller (→ map) if the feed NEVER produced a single frame after several cold
+  // attempts (genuinely no camera) — a feed that has ever played keeps retrying.
+  const MAX_COLD_RETRIES = 6;
+  const RETRY_BACKOFF_MS = 1200;
+  const [reconnectTick, setReconnectTick] = useState(0);
+  const attemptsRef = useRef(0);
+  const everPlayedRef = useRef(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    };
+  }, []);
+
+  // Permanent failure: surface to the caller, which falls back to the map.
+  const giveUp = (msg: string) => {
     setFailed(true);
     onErrorRef.current?.(msg);
+  };
+
+  // Transient failure: schedule a reconnect (re-runs the transport effect),
+  // unless we've never decoded a frame and have run out of cold attempts.
+  const retry = (reason: string) => {
+    if (!mountedRef.current) return;
+    attemptsRef.current += 1;
+    if (!everPlayedRef.current && attemptsRef.current > MAX_COLD_RETRIES) {
+      giveUp(reason);
+      return;
+    }
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setReconnectTick((t) => t + 1);
+    }, RETRY_BACKOFF_MS);
+  };
+
+  // Mark a healthy feed: stop counting cold attempts so a once-working stream
+  // keeps reconnecting forever rather than ever falling back to the map.
+  const markPlaying = () => {
+    everPlayedRef.current = true;
+    attemptsRef.current = 0;
   };
 
   // ── MediaSource path: fragmented MP4 over WebSocket ──
@@ -79,7 +126,7 @@ export function LiveVideoFeed({
     const video = videoRef.current;
     if (!video) return;
     if (typeof MediaSource === "undefined") {
-      fail("MediaSource not supported in this browser");
+      giveUp("MediaSource not supported in this browser");
       return;
     }
 
@@ -116,7 +163,10 @@ export function LiveVideoFeed({
           }
           queue.unshift(chunk);
         } else {
-          fail("Video decode error");
+          // Fatal MSE decode error (corrupt frame from a lossy link). Halt this
+          // instance and reconnect to resync at the next keyframe.
+          disposed = true;
+          retry("Video decode error");
         }
       }
     };
@@ -131,13 +181,16 @@ export function LiveVideoFeed({
         .map((c) => `video/mp4; codecs="${c}"`)
         .find((m) => MediaSource.isTypeSupported(m));
       if (!mime) {
-        fail("No supported H.264 decoder for this stream");
+        giveUp("No supported H.264 decoder for this stream");
         return;
       }
       try {
         sourceBuffer = mediaSource.addSourceBuffer(mime);
       } catch {
-        fail("Could not initialize video buffer");
+        // A malformed init segment (e.g. truncated by loss) can fail here;
+        // reconnect for a fresh one rather than dropping to the map.
+        disposed = true;
+        retry("Could not initialize video buffer");
         return;
       }
       sourceBuffer.mode = "sequence";
@@ -173,9 +226,13 @@ export function LiveVideoFeed({
         queue.push(ev.data);
         pump();
       };
-      ws.onerror = () => fail("Video connection error");
+      ws.onerror = () => {
+        if (!disposed) retry("Video connection error");
+      };
       ws.onclose = () => {
-        if (!disposed && !gotInit) fail("Video stream unavailable");
+        // Reconnect on an unexpected close (bridge relay restarted, tunnel
+        // hiccup, etc.) whether or not we'd received the init segment yet.
+        if (!disposed) retry("Video stream closed");
       };
     };
     openWs();
@@ -203,8 +260,9 @@ export function LiveVideoFeed({
       video.removeAttribute("src");
       video.load();
     };
+    // reconnectTick re-runs this effect to rebuild the WS + MediaSource.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, stream.url]);
+  }, [type, stream.url, reconnectTick]);
 
   // ── Native <video src> path (mp4 / webm / HLS-in-Safari) ──
   useEffect(() => {
@@ -241,12 +299,16 @@ export function LiveVideoFeed({
     const ok = () => {
       settled = true;
       clearTimeout(timer);
+      markPlaying();
     };
     // Generous window: the bridge's ffmpeg must wait for the source's first
     // keyframe (the DJI Mini 2 emits an IDR only ~every 10s) before it can emit
     // the init segment, so a 12s grace was too tight and fell back prematurely.
+    // On timeout we reconnect (retry) rather than fall back outright — retry()
+    // only surfaces to the caller (→ map) once we've exhausted cold attempts
+    // without ever decoding a frame.
     const timer = setTimeout(() => {
-      if (!settled && video.readyState < 2) fail("No video frames received");
+      if (!settled && video.readyState < 2) retry("No video frames received");
     }, 30000);
     video.addEventListener("loadeddata", ok);
     video.addEventListener("playing", ok);
@@ -256,10 +318,15 @@ export function LiveVideoFeed({
       video.removeEventListener("playing", ok);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, stream.url]);
+  }, [type, stream.url, reconnectTick]);
 
-  // Reset the failed flag when the stream changes.
-  useEffect(() => setFailed(false), [stream.url, type]);
+  // Reset all transient state when the stream itself changes.
+  useEffect(() => {
+    setFailed(false);
+    attemptsRef.current = 0;
+    everPlayedRef.current = false;
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+  }, [stream.url, type]);
 
   if (failed) {
     return (
@@ -290,7 +357,7 @@ export function LiveVideoFeed({
         src={stream.url}
         alt="Live drone feed"
         crossOrigin="anonymous"
-        onError={() => fail("MJPEG stream error")}
+        onError={() => giveUp("MJPEG stream error")}
         className={className}
         style={{
           objectFit: "cover",
@@ -310,7 +377,19 @@ export function LiveVideoFeed({
       autoPlay
       playsInline
       crossOrigin="anonymous"
-      onError={() => fail("Video playback error")}
+      onError={() => {
+        // The async MSE decode failure (VideoToolbox -12909) surfaces HERE as a
+        // MEDIA_ERR_DECODE, not as an appendBuffer throw — reconnect on it. Ignore
+        // MEDIA_ERR_ABORTED / SRC_NOT_SUPPORTED, which our own teardown emits when
+        // it clears the src, so we don't spin in a reconnect loop.
+        const code = videoRef.current?.error?.code;
+        if (
+          code === MediaError.MEDIA_ERR_DECODE ||
+          code === MediaError.MEDIA_ERR_NETWORK
+        ) {
+          retry("Video playback error");
+        }
+      }}
       className={className}
       style={{
         objectFit: "cover",

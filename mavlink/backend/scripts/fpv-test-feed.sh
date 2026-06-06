@@ -57,8 +57,18 @@ echo "Matches mavlink/backend/stream.sdp (payload type 96, H264). Ctrl-C to stop
 
 # -re paces output at real time; libx264 ultrafast/zerolatency keeps CPU + latency
 # low; payload_type 96 + pkt_size 1200 match the SDP and avoid UDP fragmentation.
+#
+# The bitrate cap matters: an uncapped testsrc2 encodes at ~20-25 Mbps, which
+# bursts RTP packets faster than the relay's ffmpeg drains them on localhost —
+# they get dropped as "received too late", the muxed H.264 loses reference
+# frames, and the browser decoder dies with a fatal error (bouncing the FPV
+# panel back to the simulated map). ~2.5 Mbps mirrors a real DJI Mini 2 downlink
+# and keeps the RTP flow smooth. main profile + no B-frames = broad MSE support.
+BITRATE="${BITRATE:-2M}"
 exec ffmpeg -hide_banner -loglevel warning -re \
   -f lavfi -i "$SRC" \
-  -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p \
+  -c:v libx264 -preset ultrafast -tune zerolatency -profile:v main -bf 0 \
+  -pix_fmt yuv420p \
+  -b:v "$BITRATE" -maxrate "$BITRATE" -bufsize "$BITRATE" \
   -g "$GOP" -keyint_min "$GOP" \
   -an -f rtp -payload_type 96 "rtp://${HOST}:${PORT}?pkt_size=1200"

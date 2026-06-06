@@ -295,6 +295,36 @@ relay is on by default; `VIDEO_ENABLED=0` disables it. For a non-RTP source
 (e.g. raw MPEG-TS) set `VIDEO_INPUT="-fflags nobuffer -i udp://@0.0.0.0:5600"`.
 If stream-copy fails to mux (rare NAL ordering), set `VIDEO_TRANSCODE=1`.
 
+#### Smooth playback on a lossy link — "video flicks then goes black/map"
+
+The Mini 2 sends an IDR keyframe only ~every 10s, so each H.264 GOP fragment is
+several MB and a SINGLE lost RTP packet corrupts everything until the next
+keyframe — you see a few seconds of video, then black until ~10s later. The
+relay + `LiveVideoFeed.tsx` already harden against this (a fatal browser decode
+error now reconnects and resyncs instead of dropping to the simulated map; an
+8 MB UDP receive buffer stops the keyframe burst from overflowing the socket and
+shredding the SPS). Two more knobs that materially help, in priority order:
+
+1. **Lower the drone's keyframe interval (and bitrate).** This is the biggest
+   win — in RosettaDrone's video settings drop the I-frame interval (e.g. 1–2s)
+   and, if the link is weak, the video bitrate. Smaller fragments + fewer bytes
+   to lose + fast loss recovery = far fewer/shorter black gaps and less flicker.
+2. **Raise the macOS socket-buffer ceiling** so the relay can use a bigger UDP
+   buffer than the 8 MB default cap (needs sudo; not persistent across reboot):
+
+   ```bash
+   sudo sysctl -w kern.ipc.maxsockbuf=33554432          # 32 MB
+   VIDEO_UDP_BUFFER=33554432 ... python main.py          # relay then requests it
+   ```
+
+3. **Improve the Wi-Fi link** (phone↔bridge) — distance/interference/congestion
+   are the ultimate source of the RTP loss the above only mitigates.
+
+`VIDEO_TRANSCODE=1` re-GOPs to a 1s keyframe interval (shorter black gaps) but
+makes ffmpeg DECODE the stream — under heavy loss its decoder starves and emits
+nothing, where stream-copy (default) still lets the browser show what it can. So
+prefer fixing the source keyframe interval over forcing a transcode.
+
 ### Test the video path WITHOUT the drone
 
 Pipe an ffmpeg test pattern to UDP:5600, then open the FPV view. The helper
