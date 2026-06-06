@@ -242,9 +242,12 @@ export function LiveVideoFeed({
       settled = true;
       clearTimeout(timer);
     };
+    // Generous window: the bridge's ffmpeg must wait for the source's first
+    // keyframe (the DJI Mini 2 emits an IDR only ~every 10s) before it can emit
+    // the init segment, so a 12s grace was too tight and fell back prematurely.
     const timer = setTimeout(() => {
       if (!settled && video.readyState < 2) fail("No video frames received");
-    }, 12000);
+    }, 30000);
     video.addEventListener("loadeddata", ok);
     video.addEventListener("playing", ok);
     return () => {

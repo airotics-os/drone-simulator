@@ -72,8 +72,8 @@ def _build_ffmpeg_cmd() -> list[str]:
         # cadence, not these startup limits.
         cmd += [
             "-protocol_whitelist", "file,udp,rtp",
-            "-analyzeduration", os.environ.get("VIDEO_ANALYZE_US", "10000000"),
-            "-probesize", os.environ.get("VIDEO_PROBESIZE", "10000000"),
+            "-analyzeduration", os.environ.get("VIDEO_ANALYZE_US", "15000000"),
+            "-probesize", os.environ.get("VIDEO_PROBESIZE", "15000000"),
             "-flags", "low_delay",
             "-i", VIDEO_SDP,
         ]
