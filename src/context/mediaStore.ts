@@ -19,6 +19,7 @@ import { create } from "zustand";
 export type VideoStreamType =
   | "auto" // infer from the URL extension
   | "ws-mp4" // fragmented MP4 over WebSocket (the RosettaDrone bridge /video path)
+  | "webrtc" // WebRTC via WHEP (mediamtx) — lowest latency, H.264 stream-copy
   | "hls" // .m3u8 (native in Safari; elsewhere needs hls.js — not bundled)
   | "mp4" // progressive / native-playable file or endpoint
   | "webm"

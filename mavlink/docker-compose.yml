@@ -14,9 +14,9 @@ services:
       - "14560:14560/udp"  # MAVLink UDP command input (from backend)
     environment:
       - VEHICLE=ArduCopter
-      - LAT=37.5665
-      - LON=126.9780
-      - ALT=10
+      - LAT=30.528947
+      - LON=72.697333
+      - ALT=183
       - HEADING=0
       - SPEEDUP=1
     networks:

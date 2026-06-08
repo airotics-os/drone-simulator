@@ -16,6 +16,8 @@ interface LiveVideoFeedProps {
 function resolveType(stream: DroneVideoStream): VideoStreamType {
   if (stream.type !== "auto") return stream.type;
   const u = stream.url.toLowerCase();
+  // A WHEP endpoint (mediamtx WebRTC) — an http(s) URL ending in /whep.
+  if (u.includes("/whep")) return "webrtc";
   if (u.startsWith("ws://") || u.startsWith("wss://")) return "ws-mp4";
   if (u.endsWith(".m3u8")) return "hls";
   if (u.endsWith(".webm")) return "webm";
@@ -264,9 +266,142 @@ export function LiveVideoFeed({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, stream.url, reconnectTick]);
 
+  // ── WebRTC (WHEP) path: lowest-latency, H.264 stream-copy via mediamtx ──
+  // The browser receives the drone's H.264 directly over WebRTC (no fMP4
+  // re-mux, no MediaSource buffering), so glass-to-glass latency drops from the
+  // MSE path's ~2-3s to a few hundred ms. mediamtx advertises host ICE
+  // candidates, so on localhost/LAN no STUN/TURN is needed.
+  useEffect(() => {
+    if (type !== "webrtc") return;
+    const video = videoRef.current;
+    if (!video) return;
+    if (typeof RTCPeerConnection === "undefined") {
+      giveUp("WebRTC not supported in this browser");
+      return;
+    }
+
+    let disposed = false;
+    // WHEP session resource URL (from the POST's Location header) — DELETEd on
+    // teardown so mediamtx releases the session.
+    let resourceUrl: string | null = null;
+    const pc = new RTCPeerConnection({
+      // Local/LAN only — no STUN/TURN. Remote access over the Cloudflare tunnel
+      // would need a TURN server (WebRTC media is UDP and can't ride the HTTP
+      // tunnel); see mavlink/webrtc/mediamtx-drone.yml.
+      iceServers: [],
+      bundlePolicy: "max-bundle",
+    });
+    pc.addTransceiver("video", { direction: "recvonly" });
+
+    pc.ontrack = (ev) => {
+      if (disposed) return;
+      video.srcObject = ev.streams[0] ?? new MediaStream([ev.track]);
+      onMediaElementRef.current?.(video);
+      video.play().catch(() => {});
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (disposed) return;
+      // Only "failed" is terminal. "disconnected" is transient — ICE recovers
+      // it on its own, and on a lossy Wi-Fi link it flaps; tearing the
+      // PeerConnection down on it would cause a reconnect storm (the exact
+      // thing this component's resilience notes warn against). If ICE can't
+      // recover it escalates to "failed", and we reconnect then.
+      if (pc.connectionState === "failed") {
+        disposed = true;
+        retry("WebRTC failed");
+      }
+    };
+
+    // Non-trickle: gather ICE fully (or time out) before POSTing the offer, so a
+    // single WHEP request carries every candidate. Simpler than trickle/PATCH
+    // and fine for the host-candidate-only LAN case.
+    const waitForIce = () =>
+      new Promise<void>((resolve) => {
+        if (pc.iceGatheringState === "complete") return resolve();
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          pc.removeEventListener("icegatheringstatechange", check);
+          resolve();
+        };
+        const check = () => {
+          if (pc.iceGatheringState === "complete") finish();
+        };
+        pc.addEventListener("icegatheringstatechange", check);
+        // Don't block forever on a stalled candidate.
+        const timer = setTimeout(finish, 1500);
+      });
+
+    const negotiate = async () => {
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitForIce();
+        if (disposed) return;
+        // WHEP: POST the SDP offer, get the SDP answer back as the body.
+        const res = await fetch(stream.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/sdp" },
+          body: pc.localDescription?.sdp ?? offer.sdp ?? "",
+        });
+        if (!res.ok) throw new Error(`WHEP ${res.status}`);
+        // WHEP returns the session resource URL in Location (may be relative);
+        // we DELETE it on teardown so mediamtx frees the session.
+        const loc = res.headers.get("Location");
+        if (loc) {
+          try {
+            resourceUrl = new URL(loc, stream.url).toString();
+          } catch {
+            resourceUrl = null;
+          }
+        }
+        const answer = await res.text();
+        if (disposed) return;
+        await pc.setRemoteDescription({ type: "answer", sdp: answer });
+      } catch (err) {
+        if (!disposed) {
+          disposed = true;
+          retry(
+            err instanceof Error ? err.message : "WebRTC negotiation failed",
+          );
+        }
+      }
+    };
+    negotiate();
+
+    return () => {
+      disposed = true;
+      onMediaElementRef.current?.(null);
+      // Release the WHEP session server-side (fire-and-forget; keepalive lets
+      // it survive a page unload). Without this, the retry loop leaks one
+      // mediamtx session per reconnect.
+      if (resourceUrl) {
+        try {
+          void fetch(resourceUrl, { method: "DELETE", keepalive: true }).catch(
+            () => {},
+          );
+        } catch {
+          /* ignore */
+        }
+      }
+      try {
+        pc.getReceivers().forEach((r) => r.track?.stop());
+        pc.close();
+      } catch {
+        /* ignore */
+      }
+      video.srcObject = null;
+    };
+    // reconnectTick re-runs this effect to rebuild the peer connection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, stream.url, reconnectTick]);
+
   // ── Native <video src> path (mp4 / webm / HLS-in-Safari) ──
   useEffect(() => {
-    if (type === "ws-mp4" || type === "mjpeg") return;
+    if (type === "ws-mp4" || type === "mjpeg" || type === "webrtc") return;
     const video = videoRef.current;
     if (!video) return;
     video.src = stream.url;
