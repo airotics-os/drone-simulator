@@ -14,7 +14,10 @@
 #     rewrites the Mini 2's broken (non-monotonic) RTP timestamps with packet
 #     arrival time, so the RTSP->WebRTC RTP timestamps are clean and monotonic.
 #
-# Start with:  mediamtx mavlink/webrtc/mediamtx-drone.yml   (see run-webrtc.sh)
+# Start with:  mavlink/webrtc/run-webrtc.sh
+# (it exports DRONE_SDP — the absolute path to backend/stream.sdp — which the
+# runOnDemand command below references via ${DRONE_SDP}. Running mediamtx on
+# this file directly requires DRONE_SDP to be exported first.)
 
 logLevel: info
 logDestinations: [stdout]
@@ -53,7 +56,7 @@ paths:
       -max_delay 200000
       -analyzeduration 10000000
       -probesize 10000000
-      -i /Volumes/external/projects/freelance/fiverr_jacob/drone-simulator/mavlink/backend/stream.sdp
+      -i ${DRONE_SDP}
       -an -c:v copy
       -f rtsp -rtsp_transport tcp rtsp://localhost:8554/$MTX_PATH
     runOnDemandRestart: yes

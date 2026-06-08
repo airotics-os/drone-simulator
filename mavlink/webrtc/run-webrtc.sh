@@ -21,6 +21,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="$SCRIPT_DIR/mediamtx-drone.yml"
 
+# Absolute path to the RTP SDP, derived from this script's location so the repo
+# is portable across machines/checkouts. mediamtx expands ${DRONE_SDP} in the
+# config's runOnDemand ffmpeg command.
+export DRONE_SDP="$(cd "$SCRIPT_DIR/../backend" && pwd)/stream.sdp"
+
 command -v mediamtx >/dev/null || {
   echo "mediamtx not found — install with: brew install mediamtx" >&2
   exit 1
