@@ -1,0 +1,63 @@
+# mediamtx config for the RosettaDrone WebRTC (WHEP) video path.
+#
+# Pipeline:
+#   DJI Mini 2  --H.264/RTP UDP:5600-->  ffmpeg (stream-copy, restamped)
+#               --RTSP publish-->  mediamtx path "drone"
+#               --WebRTC/WHEP :8889-->  browser <video srcObject>
+#
+# Why this beats the old fMP4-over-WebSocket + MediaSource path:
+#   * No re-encode: ffmpeg uses -c:v copy, so there's no libx264 transcode
+#     latency or CPU. WebRTC carries the drone's H.264 natively.
+#   * WebRTC's jitter buffer + loss concealment are purpose-built for a lossy
+#     RF/Wi-Fi downlink — far lower glass-to-glass latency than MSE's buffering.
+#   * We KEEP the one ffmpeg trick that matters: -use_wallclock_as_timestamps
+#     rewrites the Mini 2's broken (non-monotonic) RTP timestamps with packet
+#     arrival time, so the RTSP->WebRTC RTP timestamps are clean and monotonic.
+#
+# Start with:  mediamtx mavlink/webrtc/mediamtx-drone.yml   (see run-webrtc.sh)
+
+logLevel: info
+logDestinations: [stdout]
+
+# Disable the protocols we don't use, keep RTSP (ffmpeg publishes into it) and
+# WebRTC (the browser reads from it).
+rtmp: no
+hls: no
+srt: no
+
+# RTSP server — the on-demand ffmpeg publisher pushes the drone feed here.
+rtsp: yes
+rtspTransports: [tcp]
+rtspAddress: :8554
+
+# WebRTC / WHEP server — the browser plays from http://<host>:8889/drone/whep
+webrtc: yes
+webrtcAddress: :8889
+# Local UDP port WebRTC media (ICE) flows over. For localhost/LAN this needs no
+# STUN/TURN; advertise loopback + LAN so the browser's ICE finds a host pair.
+webrtcLocalUDPAddress: :8189
+webrtcAdditionalHosts: [127.0.0.1]
+
+paths:
+  # The live drone camera. Lazy: ffmpeg only runs while a WHEP viewer is watching
+  # (runOnDemand), and stops 10s after the last one leaves — same "nothing runs
+  # until you open the FPV" behaviour as the old lazy /video relay.
+  drone:
+    runOnDemand: >
+      ffmpeg -hide_banner -loglevel warning
+      -protocol_whitelist file,udp,rtp
+      -fflags +genpts
+      -use_wallclock_as_timestamps 1
+      -buffer_size 8388608
+      -reorder_queue_size 4096
+      -max_delay 200000
+      -analyzeduration 10000000
+      -probesize 10000000
+      -i /Volumes/external/projects/freelance/fiverr_jacob/drone-simulator/mavlink/backend/stream.sdp
+      -an -c:v copy
+      -f rtsp -rtsp_transport tcp rtsp://localhost:8554/$MTX_PATH
+    runOnDemandRestart: yes
+    # The Mini 2 emits an IDR only ~every 10s; give ffmpeg room to catch the
+    # first keyframe before mediamtx declares the on-demand source dead.
+    runOnDemandStartTimeout: 30s
+    runOnDemandCloseAfter: 10s
