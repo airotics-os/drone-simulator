@@ -14,6 +14,8 @@ interface UIContextType {
   setDrawing: Dispatch<SetStateAction<boolean>>;
   miniVisible: boolean;
   setMiniVisible: Dispatch<SetStateAction<boolean>>;
+  fpvVisible: boolean;
+  setFpvVisible: Dispatch<SetStateAction<boolean>>;
 }
 
 const UIContext = createContext<UIContextType | undefined>(undefined);
@@ -22,6 +24,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [locationTableVisible, setLocationTableVisible] = useState(true);
   const [drawing, setDrawing] = useState(false);
   const [miniVisible, setMiniVisible] = useState(false);
+  const [fpvVisible, setFpvVisible] = useState(true);
   return (
     <UIContext.Provider
       value={{
@@ -31,6 +34,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
         setDrawing,
         miniVisible,
         setMiniVisible,
+        fpvVisible,
+        setFpvVisible,
       }}
     >
       {children}

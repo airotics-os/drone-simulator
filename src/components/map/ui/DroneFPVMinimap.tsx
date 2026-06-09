@@ -8,6 +8,7 @@ import type { Waypoint } from "@/context/droneStore";
 import { useReplayStore } from "@/context/replayStore";
 import { useMediaStore } from "@/context/mediaStore";
 import { useTranslation } from "@/context/LocaleContext";
+import { useUIContext } from "@/context/UIContext";
 import { LiveVideoFeed } from "@/components/map/ui/LiveVideoFeed";
 import { PhotoStrip } from "@/components/map/ui/PhotoStrip";
 import { captureSnapshot } from "@/lib/snapshot";
@@ -155,7 +156,9 @@ export function DroneFPVMinimap() {
   const addPhoto = useMediaStore((s) => s.addPhoto);
   const [liveFailed, setLiveFailed] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isClosed, setIsClosed] = useState(false);
+  // FPV open/close is shared via UIContext so the header toolbar can toggle it.
+  const { fpvVisible, setFpvVisible } = useUIContext();
+  const isClosed = !fpvVisible;
   const [isVisible, setIsVisible] = useState(false);
   const [droneName, setDroneName] = useState("");
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -262,8 +265,10 @@ export function DroneFPVMinimap() {
         setIsVisible(false);
         return;
       }
-      const shouldShow = drone.isTracking || ACTIVE_STATUSES.has(drone.status);
-      setIsVisible(shouldShow);
+      // A drone is selected, so FPV is available. Whether it actually shows is
+      // controlled by the user's FPV toggle (fpvVisible) — not by flight status,
+      // so the enable button works even when the drone is idle on the ground.
+      setIsVisible(true);
       setDroneName(drone.name);
     };
 
@@ -273,10 +278,10 @@ export function DroneFPVMinimap() {
     return () => unsub();
   }, [selectedDroneId]);
 
-  // Reset closed state when drone changes
+  // Reopen FPV when the selected drone changes
   useEffect(() => {
-    setIsClosed(false);
-  }, [selectedDroneId]);
+    if (selectedDroneId) setFpvVisible(true);
+  }, [selectedDroneId, setFpvVisible]);
 
   // Initialize FPV map (only in simulated-map mode — not while a live or replay
   // video is showing, since the map container isn't mounted then).
@@ -544,7 +549,7 @@ export function DroneFPVMinimap() {
   if (isClosed) {
     return (
       <button
-        onClick={() => setIsClosed(false)}
+        onClick={() => setFpvVisible(true)}
         className="absolute bottom-20 left-2 z-10 p-2 bg-card/95 backdrop-blur-md border border-border rounded-lg shadow-xl hover:bg-accent transition-colors"
         title={t("fpv.openFpv")}
       >
@@ -607,7 +612,7 @@ export function DroneFPVMinimap() {
             )}
           </button>
           <button
-            onClick={() => setIsClosed(true)}
+            onClick={() => setFpvVisible(false)}
             className="p-1 hover:bg-accent rounded transition-colors"
             title={t("fpv.closeFpv")}
           >

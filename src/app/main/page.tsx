@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 
 import { CesiumProvider } from "@/context/CesiumContext";
 import { MapLibreProvider } from "@/context/MapLibreContext";
-import { UIProvider } from "@/context/UIContext";
+import { UIProvider, useUIContext } from "@/context/UIContext";
 import ClientOnly from "@/components/ClientOnly";
 import { FleetSidebar } from "@/components/map/ui/FleetSidebar";
 import { TelemetryHUD } from "@/components/map/ui/TelemetryHUD";
@@ -47,6 +47,7 @@ import {
   ShieldAlert,
   Joystick,
   Video,
+  VideoOff,
   Trash2,
   MonitorOff,
 } from "lucide-react";
@@ -396,6 +397,7 @@ function HomeContent() {
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isGridView, setIsGridView] = useState(false);
+  const { fpvVisible, setFpvVisible } = useUIContext();
   const { t } = useTranslation();
 
   // Initialize telemetry: local simulation + MAVLink if configured + replay clock
@@ -494,6 +496,17 @@ function HomeContent() {
                     <Square className="w-4 h-4" />
                   ) : (
                     <Grid3X3 className="w-4 h-4 text-muted-foreground" />
+                  )}
+                </button>
+                <button
+                  onClick={() => setFpvVisible(!fpvVisible)}
+                  className={`p-2 rounded-lg transition-colors ${fpvVisible ? "bg-primary/20 text-primary" : "hover:bg-accent"}`}
+                  title={fpvVisible ? t("fpv.closeFpv") : t("fpv.openFpv")}
+                >
+                  {fpvVisible ? (
+                    <Video className="w-4 h-4" />
+                  ) : (
+                    <VideoOff className="w-4 h-4 text-muted-foreground" />
                   )}
                 </button>
               </>
