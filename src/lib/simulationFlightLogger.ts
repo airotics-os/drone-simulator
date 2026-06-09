@@ -8,7 +8,7 @@
  * isTracking=true, and ends on completeMission / abortMission / landing
  * complete (status goes to idle/returning/offline).
  *
- * Telemetry is sampled at 1 Hz from the Zustand store. The finished log
+ * Telemetry is sampled at 2 Hz (every 0.5s) from the Zustand store. The finished log
  * is POSTed to /api/flight-logs for persistence.
  */
 
@@ -91,7 +91,7 @@ const activeFlights = new Map<string, ActiveFlight>();
 let sampleInterval: ReturnType<typeof setInterval> | null = null;
 let initialized = false;
 
-const SAMPLE_INTERVAL_MS = 1000;
+const SAMPLE_INTERVAL_MS = 500;
 const EARTH_RADIUS = 6371000;
 
 // ── Helpers ────────────────────────────────────────────────────
@@ -544,7 +544,7 @@ export function initSimulationFlightLogger() {
   // Check transitions on every store update
   useDroneStore.subscribe(checkDroneTransitions);
 
-  // Sample telemetry at 1Hz
+  // Sample telemetry at 2Hz (every 0.5s)
   sampleInterval = setInterval(sampleAllFlights, SAMPLE_INTERVAL_MS);
 
   console.log(

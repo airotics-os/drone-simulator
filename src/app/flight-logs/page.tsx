@@ -824,7 +824,7 @@ function FlightLogDetail({
             <StatCard
               label="Telemetry Samples"
               value={`${log.telemetry.length}`}
-              sub={`~1 sample/sec`}
+              sub={`~2 samples/sec`}
               icon={<Satellite className="w-4 h-4" />}
             />
           </div>
