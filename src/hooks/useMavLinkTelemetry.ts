@@ -103,8 +103,9 @@ export function getMavLinkConvergenceSpeed(): number | null {
  * Connects to the MAVLink WebSocket backend and feeds real SITL
  * telemetry into the user's active flying drone.
  *
- * No auto-created drones — the user's own drones receive MAVLink
- * telemetry when they have an active mission in flight.
+ * The user's own drones receive MAVLink telemetry when they have an active
+ * mission in flight; with an empty fleet (fresh browser profile) a drone is
+ * auto-created for the live aircraft so it appears with zero setup.
  */
 export function useMavLinkTelemetry() {
   const wsRef = useRef<WebSocket | null>(null);
@@ -173,6 +174,83 @@ export function useMavLinkTelemetry() {
       if (!targetDrone && store.drones.length > 0) {
         targetDrone = store.drones[0];
         adopted = true;
+      }
+      // Empty-fleet fallback: drones are persisted per browser, so a fresh
+      // profile has none and live telemetry would have nothing to attach to.
+      // Auto-create one for the real aircraft at its reported GPS position
+      // (the bridge only broadcasts once it has a fix) and select it so the
+      // map marker and FPV work with zero manual setup; the adoption branch
+      // above tags it "mavlink" on the next flush.
+      if (!targetDrone && store.drones.length === 0) {
+        const lat = t.latitude as number;
+        const lng = t.longitude as number;
+        if (
+          Number.isFinite(lat) &&
+          Number.isFinite(lng) &&
+          (lat !== 0 || lng !== 0)
+        ) {
+          const id = `drone-live-${Math.random().toString(36).slice(2, 9)}`;
+          store.addDrone({
+            id,
+            name: "Live Drone",
+            model: "MAVLink",
+            serialNumber: "SN-LIVE",
+            status: "idle",
+            telemetry: {
+              timestamp: Date.now(),
+              latitude: lat,
+              longitude: lng,
+              altitude: (t.altitudeAGL as number) ?? 0,
+              altitudeMSL: (t.altitudeMSL as number) ?? 0,
+              heading: (t.heading as number) ?? 0,
+              groundSpeed: 0,
+              verticalSpeed: 0,
+              airSpeed: 0,
+              pitch: 0,
+              roll: 0,
+              yaw: 0,
+              batteryPercent: (t.batteryPercent as number) || 100,
+              batteryVoltage: (t.batteryVoltage as number) || 0,
+              batteryCurrent: 0,
+              batteryTemperature: 25,
+              estimatedFlightTime: 1800,
+              gpsStatus: ((t.gpsStatus as string) ??
+                "3d_fix") as DroneTelemetry["gpsStatus"],
+              gpsSatellites: (t.gpsSatellites as number) ?? 0,
+              gpsHdop: (t.gpsHDOP as number) ?? 99,
+              signalStrength: 95,
+              motorRpm: [0, 0, 0, 0],
+              temperature: 30,
+              flightMode: (t.flightMode as string) ?? "UNKNOWN",
+            },
+            homeLocation: { latitude: lat, longitude: lng, altitude: 0 },
+            health: {
+              overall: 100,
+              motors: [100, 100, 100, 100],
+              sensors: 100,
+              gps: 100,
+              battery: 100,
+            },
+            capabilities: {
+              maxAltitude: 120,
+              maxSpeed: 15,
+              maxRange: 10000,
+              maxFlightTime: 1800,
+              payloadCapacity: 0,
+              hasCamera: true,
+              hasLidar: false,
+              hasRTK: false,
+            },
+            lastMaintenance: Date.now(),
+            nextMaintenance: Date.now() + 30 * 24 * 3600 * 1000,
+            totalFlightTime: 0,
+            totalFlights: 0,
+            collisionRadius: 5,
+            telemetrySource: "simulation",
+          });
+          if (!store.selectedDroneId) store.selectDrone(id);
+        }
+        return;
       }
       if (!targetDrone) {
         convergenceState.clear();
