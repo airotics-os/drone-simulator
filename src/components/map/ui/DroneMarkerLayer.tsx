@@ -231,6 +231,19 @@ function isValidPosition(lat: number, lng: number): boolean {
   );
 }
 
+/** Best [lng, lat] to place a marker at: the live telemetry fix if valid,
+ *  otherwise the known home location (so a drone with no GPS fix still shows
+ *  at its base instead of vanishing). Returns null if neither is usable. */
+function markerLngLat(drone: Drone): [number, number] | null {
+  const { latitude, longitude } = drone.telemetry;
+  if (isValidPosition(latitude, longitude)) return [longitude, latitude];
+  const home = drone.homeLocation;
+  if (home && isValidPosition(home.latitude, home.longitude)) {
+    return [home.longitude, home.latitude];
+  }
+  return null;
+}
+
 /** Returns true if lat/lng are effectively the drone's home/start location */
 function isHomePosition(drone: Drone): boolean {
   const { latitude, longitude } = drone.telemetry;
@@ -288,15 +301,14 @@ export function DroneMarkerLayer() {
   // Returns null if the drone's telemetry position is invalid (0,0).
   const createMarker = useCallback(
     (drone: Drone, map: maplibregl.Map): maplibregl.Marker | null => {
-      if (
-        !isValidPosition(drone.telemetry.latitude, drone.telemetry.longitude)
-      ) {
-        return null; // Don't create marker at null-island
+      const lngLat = markerLngLat(drone);
+      if (!lngLat) {
+        return null; // No valid telemetry fix and no usable home — skip
       }
       const color = getDroneColor(drone.status);
       const el = createDroneMarkerEl(color, drone.name, drone.status);
       const marker = new maplibregl.Marker({ element: el, ...MARKER_OPTS })
-        .setLngLat([drone.telemetry.longitude, drone.telemetry.latitude])
+        .setLngLat(lngLat)
         .setRotation(0)
         .addTo(map);
       setIconHeading(el, drone.telemetry.heading);
@@ -416,14 +428,11 @@ export function DroneMarkerLayer() {
       // ─── Update selected drone marker + camera (same RAF frame) ───
       if (selectedId) {
         const drone = state.droneMap[selectedId];
-        if (
-          drone &&
-          isValidPosition(
-            drone.telemetry.latitude,
-            drone.telemetry.longitude,
-          ) &&
-          !isHomePosition(drone)
-        ) {
+        // The explicitly-selected drone always shows at its current position
+        // (live fix, or home as fallback) — not gated by "has it left home",
+        // so a parked/idle drone is still pinned on the map.
+        const selLngLat = drone ? markerLngLat(drone) : null;
+        if (drone && selLngLat) {
           validPositionsRef.current.add(selectedId);
           // Lazily create selected marker if it was deferred due to invalid position
           if (!selectedMarkerRef.current) {
@@ -438,10 +447,7 @@ export function DroneMarkerLayer() {
             selectedMarkerRef.current &&
             hasMoved(prevPositions.get(selectedId), drone)
           ) {
-            const lngLat: [number, number] = [
-              drone.telemetry.longitude,
-              drone.telemetry.latitude,
-            ];
+            const lngLat: [number, number] = selLngLat;
 
             // Marker position + rotation in this frame.
             // Position is translated instantly by MapLibre; rotation is
