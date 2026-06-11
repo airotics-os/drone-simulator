@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import dynamic from "next/dynamic";
 import {
   Plus,
@@ -2565,11 +2566,14 @@ export default function MissionsPage() {
     const dst = stations.find((s) => s.id === Number(destStationId));
     if (!src || !dst || !simDroneId) return;
 
-    // Block if drone battery is below 20%
+    // No-fly restriction below the battery floor
     const simDrone = drones.find((d) => d.id === simDroneId);
-    if (simDrone && simDrone.telemetry.batteryPercent < 20) {
+    if (
+      simDrone &&
+      simDrone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT
+    ) {
       alert(
-        `Cannot start flight. Drone battery is at ${simDrone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required.`,
+        `Cannot start flight. Drone battery is at ${simDrone.telemetry.batteryPercent.toFixed(1)}% — minimum ${BATTERY_NO_FLY_PERCENT}% required.`,
       );
       return;
     }

@@ -1,5 +1,6 @@
 "use client";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/context/LocaleContext";
 import { useDroneStore, type DroneStatus } from "@/context/droneStore";
@@ -254,6 +255,10 @@ export function MissionControlPanel() {
   // route's first/last altitudes.
   const [startHeight, setStartHeight] = useState<number>(30);
   const [endHeight, setEndHeight] = useState<number>(30);
+  // Waypoint corner radius (m). 0 = the aircraft stops at each waypoint,
+  // turns in place, then proceeds. > 0 = it passes waypoints on a smooth
+  // curved path without stopping (safer + better battery efficiency).
+  const [cornerRadius, setCornerRadius] = useState<number>(2);
   useEffect(() => {
     const wps = mavMission?.waypoints;
     if (wps && wps.length) {
@@ -705,7 +710,7 @@ export function MissionControlPanel() {
 
                 {/* Start/end point heights (m AGL): the drone climbs to START on
                     takeoff, flies the route, and ends at END. */}
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
                   <label className="flex items-center gap-1 text-[10px] text-amber-300/80">
                     <span className="w-8 shrink-0">Start</span>
                     <input
@@ -730,12 +735,41 @@ export function MissionControlPanel() {
                     />
                     <span className="text-amber-300/50">m</span>
                   </label>
+                  <label
+                    className="flex items-center gap-1 text-[10px] text-amber-300/80"
+                    title="Waypoint corner radius. 0 = stop at each waypoint and turn in place. > 0 = fly a smooth curved path through waypoints without stopping."
+                  >
+                    <span className="w-10 shrink-0">Radius</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      step={0.5}
+                      value={cornerRadius}
+                      onChange={(e) =>
+                        setCornerRadius(Math.max(0, Number(e.target.value)))
+                      }
+                      className="w-full rounded border border-amber-500/30 bg-black/30 px-1.5 py-1 text-xs text-amber-100 focus:border-amber-400 focus:outline-none"
+                    />
+                    <span className="text-amber-300/50">m</span>
+                  </label>
                 </div>
 
                 <button
                   onClick={() => {
                     if (!mavMission?.waypoints?.length) {
                       showToast("Assign or import a route first.");
+                      return;
+                    }
+                    // No-fly restriction below the battery floor.
+                    if (
+                      selectedDrone &&
+                      selectedDrone.telemetry.batteryPercent <
+                        BATTERY_NO_FLY_PERCENT
+                    ) {
+                      showToast(
+                        `No-fly: battery at ${Math.round(selectedDrone.telemetry.batteryPercent)}% (minimum ${BATTERY_NO_FLY_PERCENT}%).`,
+                      );
                       return;
                     }
                     // Curve missions are expanded into edge waypoints along
@@ -759,11 +793,14 @@ export function MissionControlPanel() {
                         altitude: alt,
                         aglAltitude: alt,
                         mslAltitude: undefined,
+                        // 0 = stop & turn at the waypoint; > 0 = smooth
+                        // curved pass-through (bridge clamps per segment).
+                        radius: cornerRadius > 0 ? cornerRadius : undefined,
                       };
                     });
                     mavCmd.uploadAndStartMission(wps);
                     showToast(
-                      `ARM_AND_START — climb to ${startHeight} m, end ${endHeight} m (${wps.length} wp)`,
+                      `ARM_AND_START — climb to ${startHeight} m, end ${endHeight} m, radius ${cornerRadius} m (${wps.length} wp)`,
                     );
                   }}
                   disabled={!mavMission?.waypoints?.length}
@@ -1124,7 +1161,8 @@ export function MissionControlPanel() {
                                       e.stopPropagation();
                                       if (
                                         !isCompleted &&
-                                        drone.telemetry.batteryPercent < 20
+                                        drone.telemetry.batteryPercent <
+                                          BATTERY_NO_FLY_PERCENT
                                       ) {
                                         addAlert({
                                           droneId: drone.id,
@@ -1167,12 +1205,19 @@ export function MissionControlPanel() {
                                       clearAllPathCaches();
                                       if (mavCmd.isMavLinkEnabled) {
                                         // Fly curve missions along the
-                                        // displayed spline, as edge waypoints.
+                                        // displayed spline, as edge waypoints;
+                                        // apply the operator's corner radius.
                                         mavCmd.uploadAndStartMission(
                                           densifyCurveWaypoints(
                                             mission.waypoints,
                                             mission.shapeType,
-                                          ),
+                                          ).map((w) => ({
+                                            ...w,
+                                            radius:
+                                              cornerRadius > 0
+                                                ? cornerRadius
+                                                : undefined,
+                                          })),
                                         );
                                       }
                                       startMission(mission.id, drone.id);

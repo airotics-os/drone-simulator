@@ -1,5 +1,6 @@
 "use client";
 import { useState, useMemo } from "react";
+import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore, Station } from "@/context/mapStore";
 import { useRouteStore } from "@/context/routeStore";
@@ -182,14 +183,14 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
       action: "hover",
     });
 
-    // Block if drone battery is below 20%
+    // No-fly restriction below the battery floor
     const drone = drones.find((d) => d.id === droneId);
-    if (drone && drone.telemetry.batteryPercent < 20) {
+    if (drone && drone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT) {
       addAlert({
         droneId,
         severity: "critical",
         title: "Low Battery",
-        message: `Cannot start flight. Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required for flight.`,
+        message: `Cannot start flight. Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum ${BATTERY_NO_FLY_PERCENT}% required for flight.`,
       });
       return;
     }
@@ -231,14 +232,14 @@ export function StationSelectPopup({ droneId }: StationSelectPopupProps) {
     const route = flightRoutes.find((r) => r.id === selectedRouteId);
     if (!route || route.waypoints.length === 0) return;
 
-    // Block if drone battery is below 20%
+    // No-fly restriction below the battery floor
     const drone = drones.find((d) => d.id === droneId);
-    if (drone && drone.telemetry.batteryPercent < 20) {
+    if (drone && drone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT) {
       addAlert({
         droneId,
         severity: "critical",
         title: "Low Battery",
-        message: `Cannot start flight on "${route.name}". Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum 20% required for flight.`,
+        message: `Cannot start flight on "${route.name}". Drone battery is at ${drone.telemetry.batteryPercent.toFixed(1)}% — minimum ${BATTERY_NO_FLY_PERCENT}% required for flight.`,
       });
       return;
     }

@@ -951,18 +951,8 @@ export function useTelemetrySimulation() {
 
         const newTelemetry = result.telemetry;
 
-        if (
-          newTelemetry.batteryPercent !== undefined &&
-          newTelemetry.batteryPercent < 20 &&
-          drone.telemetry.batteryPercent >= 20
-        ) {
-          addAlert({
-            droneId: drone.id,
-            severity: "warning",
-            title: "Low Battery",
-            message: `${drone.name} battery below 20%. Consider returning to home.`,
-          });
-        }
+        // (Tiered battery warnings at 50/40/30% + the 25% no-fly alert are
+        // fired centrally in droneStore.updateDroneTelemetry.)
 
         if (
           !isMavLink &&

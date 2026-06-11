@@ -64,6 +64,9 @@ class Waypoint:
     action: Optional[str] = None
     yaw: Optional[float] = None
     gimbalPitch: Optional[float] = None
+    # Corner radius (m): 0/None = stop at the waypoint and turn in place;
+    # > 0 = pass through on a smooth curve without stopping.
+    radius: Optional[float] = None
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "Waypoint":
@@ -78,6 +81,7 @@ class Waypoint:
             action=raw.get("action"),
             yaw=_maybe_float(raw.get("yaw")),
             gimbalPitch=_maybe_float(raw.get("gimbalPitch")),
+            radius=_maybe_float(raw.get("radius")),
         )
 
 

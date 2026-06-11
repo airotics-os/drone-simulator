@@ -2,6 +2,10 @@ import { create } from "zustand";
 import { devtools, persist, subscribeWithSelector } from "zustand/middleware";
 import { useMemo } from "react";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
+import {
+  batteryCrossingAlerts,
+  BATTERY_NO_FLY_PERCENT,
+} from "@/lib/batteryAlarm";
 
 // Drone status types matching M1 UCS system
 export type DroneStatus =
@@ -81,6 +85,9 @@ export interface Waypoint {
   yaw?: number;
   gimbalPitch?: number;
   waypointAction?: "Takeoff" | "Recharge" | "Landed";
+  /** Corner radius (m) at this waypoint: 0/undefined = stop and turn in
+   *  place; > 0 = pass through on a smooth curve without stopping. */
+  radius?: number;
 }
 
 // Mission structure
@@ -404,6 +411,17 @@ export const useDroneStore = create<DroneStore>()(
               droneMap: { ...state.droneMap, [id]: updated },
               drones: state.drones.map((d) => (d.id === id ? updated : d)),
             }));
+
+            // Tiered battery alarms (50/40/30% + no-fly 25%) — checked here so
+            // both simulated and live MAVLink telemetry trigger them.
+            if (safeTelemetry.batteryPercent !== undefined) {
+              batteryCrossingAlerts(
+                id,
+                existing.name,
+                existing.telemetry.batteryPercent,
+                safeTelemetry.batteryPercent,
+              ).forEach((a) => get().addAlert(a));
+            }
           },
 
           removeDrone: (id) =>
@@ -457,8 +475,9 @@ export const useDroneStore = create<DroneStore>()(
                 );
                 if (!activeMission) return state;
 
-                // Block if drone battery is below 20%
-                if (drone.telemetry.batteryPercent < 20) return state;
+                // No-fly restriction: block start below the battery floor
+                if (drone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT)
+                  return state;
 
                 // Block if route has collision
                 if (hasMissionRouteCollision(activeMission.waypoints))

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/context/LocaleContext";
 import { useDroneStore } from "@/context/droneStore";
@@ -1088,8 +1089,8 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (!drone && !ds.drones.find((d) => d.id === droneId))
               return "Drone not found.";
             const targetDrone = ds.drones.find((d) => d.id === droneId)!;
-            if (targetDrone.telemetry.batteryPercent < 20)
-              return `Cannot start: drone battery is ${Math.round(targetDrone.telemetry.batteryPercent)}% (minimum 20%).`;
+            if (targetDrone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT)
+              return `Cannot start: drone battery is ${Math.round(targetDrone.telemetry.batteryPercent)}% — below the ${BATTERY_NO_FLY_PERCENT}% no-fly restriction.`;
             clearAllPathCaches();
             // Live drone: upload + ARM_AND_START over MAVLink, same as the
             // Mission Control panel's Fly button. Curve missions are expanded

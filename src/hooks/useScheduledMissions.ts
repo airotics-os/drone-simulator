@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { useDroneStore } from "@/context/droneStore";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
@@ -33,7 +34,7 @@ export function useScheduledMissions() {
         if (!drone || drone.isTracking) return;
 
         // Battery check
-        if (drone.telemetry.batteryPercent < 20) {
+        if (drone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT) {
           state.addAlert({
             droneId: drone.id,
             severity: "critical",

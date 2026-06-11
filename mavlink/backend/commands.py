@@ -263,6 +263,33 @@ def convert_waypoints(waypoints: list[Waypoint]) -> list[MissionItem]:
     seq = 0
     prev_speed: Optional[float] = None
 
+    def _seg_m(a: Waypoint, b: Waypoint) -> float:
+        """Ground distance (m) between two waypoints (haversine)."""
+        from math import atan2, cos, radians, sin, sqrt
+        dlat = radians(b.latitude - a.latitude)
+        dlng = radians(b.longitude - a.longitude)
+        h = (sin(dlat / 2) ** 2
+             + cos(radians(a.latitude)) * cos(radians(b.latitude))
+             * sin(dlng / 2) ** 2)
+        return 6371000.0 * 2 * atan2(sqrt(h), sqrt(1 - h))
+
+    def _corner_radius(i: int, wp: Waypoint) -> float:
+        """Clamped per-waypoint corner radius for NAV_WAYPOINT param3.
+
+        0 → the aircraft stops at the waypoint and turns in place. > 0 → it
+        passes through on a smooth curve without stopping. Clamped to 45% of
+        the shorter adjacent segment (a curve can't be wider than the legs it
+        joins; DJI requires < half) and dropped below 0.2 m (DJI minimum).
+        First/last waypoints always stop (radius 0).
+        """
+        r = wp.radius or 0.0
+        if r <= 0 or i == 0 or i == len(waypoints) - 1:
+            return 0.0
+        r = min(r,
+                0.45 * _seg_m(waypoints[i - 1], wp),
+                0.45 * _seg_m(wp, waypoints[i + 1]))
+        return r if r >= 0.2 else 0.0
+
     # Item 0: ArduPilot convention — home/planned home (absolute frame).
     home = waypoints[0]
     items.append(MissionItem(
@@ -335,7 +362,15 @@ def convert_waypoints(waypoints: list[Waypoint]) -> list[MissionItem]:
                 seq=seq, command=MAV_CMD_NAV_WAYPOINT, frame=nav_frame,
                 x=lat, y=lon, z=alt,
                 param1=0,
-                param2=DEFAULT_ACCEPT_RADIUS_M,
+                # param2 MUST be 0 for RosettaDrone: it (non-standardly) reads
+                # any param2 > 0 as a ROTATE_AIRCRAFT action — the old
+                # DEFAULT_ACCEPT_RADIUS_M=2.0 here made the aircraft stop and
+                # spin ~115° at EVERY waypoint. (If the ArduPilot/SITL path
+                # returns, restore the acceptance radius for that target only.)
+                param2=0,
+                # Corner radius: 0 = stop & turn in place; > 0 = smooth curved
+                # pass-through without stopping (clamped per segment).
+                param3=_corner_radius(i, wp),
                 param4=wp.yaw if wp.yaw is not None else 0,
                 current=1 if i == 0 else 0, autocontinue=1,
             ))

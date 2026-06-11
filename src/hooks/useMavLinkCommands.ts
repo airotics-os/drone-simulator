@@ -28,6 +28,7 @@ export function uploadAndStartMission(waypoints: Waypoint[]) {
       waypointAction: wp.waypointAction,
       yaw: wp.yaw,
       gimbalPitch: wp.gimbalPitch,
+      radius: wp.radius,
     })),
   });
 }
