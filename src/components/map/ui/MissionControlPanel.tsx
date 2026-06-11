@@ -33,6 +33,7 @@ import { LngLatBounds } from "maplibre-gl";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { hasRouteCollision } from "@/lib/collisionCheck";
 import { convertRouteToMission } from "@/lib/routeToMission";
+import { densifyCurveWaypoints } from "@/lib/missionPath";
 import { parseRouteCsv } from "@/lib/routeCsv";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 import { useMavLinkCommands } from "@/hooks/useMavLinkCommands";
@@ -505,13 +506,15 @@ export function MissionControlPanel() {
 
       const routeName =
         file.name.replace(/\.csv$/i, "").trim() || "Imported route";
-      // shapeType "curve" (NOT polygon) so convertRouteToMission flies the
-      // actual waypoints instead of turning them into a survey lawnmower.
+      // shapeType "line" so convertRouteToMission flies the actual waypoints
+      // (NOT "polygon", which becomes a survey lawnmower) and the route
+      // renders with straight edges (NOT "curve", which spline-smooths both
+      // the rendering and the simulated path).
       addRoute({
         name: routeName,
         description: `Imported from ${file.name}`,
         color: "#00e0ff",
-        shapeType: "curve",
+        shapeType: "line",
         waypoints: parsed.waypoints,
       });
 
@@ -735,14 +738,21 @@ export function MissionControlPanel() {
                       showToast("Assign or import a route first.");
                       return;
                     }
+                    // Curve missions are expanded into edge waypoints along
+                    // the displayed spline so the real drone flies the curved
+                    // line, not straight cuts between control points.
+                    const pathWps = densifyCurveWaypoints(
+                      mavMission.waypoints,
+                      mavMission.shapeType,
+                    );
                     // Clamp EVERY waypoint to the operator-set AGL height (not
                     // just first/last): ali_town_box_route stores ~216 m MSL in
                     // the AGL field, so without this the middle waypoints would
                     // command the drone to ~216 m. Strip mslAltitude so the
                     // bridge flies in relative/AGL frame. First/middle hold
                     // START; the last waypoint ends at END.
-                    const last = mavMission.waypoints.length - 1;
-                    const wps = mavMission.waypoints.map((w, i) => {
+                    const last = pathWps.length - 1;
+                    const wps = pathWps.map((w, i) => {
                       const alt = i === last ? endHeight : startHeight;
                       return {
                         ...w,
@@ -1156,8 +1166,13 @@ export function MissionControlPanel() {
                                       }
                                       clearAllPathCaches();
                                       if (mavCmd.isMavLinkEnabled) {
+                                        // Fly curve missions along the
+                                        // displayed spline, as edge waypoints.
                                         mavCmd.uploadAndStartMission(
-                                          mission.waypoints,
+                                          densifyCurveWaypoints(
+                                            mission.waypoints,
+                                            mission.shapeType,
+                                          ),
                                         );
                                       }
                                       startMission(mission.id, drone.id);

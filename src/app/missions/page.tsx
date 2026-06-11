@@ -670,7 +670,10 @@ export default function MissionsPage() {
         name: routeName,
         description: `Imported from ${file.name}`,
         color: "#00e0ff",
-        shapeType: "curve",
+        // "line": imported waypoints fly and draw with straight edges
+        // (NOT "polygon", which becomes a survey lawnmower; NOT "curve",
+        // which spline-smooths both the rendering and the simulated path).
+        shapeType: "line",
         waypoints: parsed.waypoints,
       });
       setSidebarTab("routes");
@@ -874,6 +877,10 @@ export default function MissionsPage() {
 
         const finalWps = restoreViaWaypoints(newWaypoints, viaUserWps);
         reorderWaypoints(route.id, finalWps);
+        // The A*/D* planner output is already a dense path — its waypoints ARE
+        // the line to fly, so render/fly them as straight edges, never as a
+        // re-smoothed spline.
+        updateRoute(route.id, { shapeType: "line" });
         addNotification(
           `Terrain route generated — ${finalWps.length} waypoints, terrain-following altitude applied.`,
           "success",
@@ -1159,6 +1166,8 @@ export default function MissionsPage() {
         finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
 
         reorderWaypoints(route.id, finalWaypoints);
+        // Planner output is a dense path — fly/draw its waypoints as edges.
+        updateRoute(route.id, { shapeType: "line" });
 
         // Re-check terrain route for zone intersections
         const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
@@ -1438,6 +1447,8 @@ export default function MissionsPage() {
         finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
 
         reorderWaypoints(route.id, finalWaypoints);
+        // Planner output is a dense path — fly/draw its waypoints as edges.
+        updateRoute(route.id, { shapeType: "line" });
 
         // Re-check terrain route for zone intersections
         const stillViolates = routeViolatesZones(finalWaypoints, zonesAfter);
