@@ -554,7 +554,8 @@ const tools = [
   },
   {
     name: "start_mission",
-    description: "Start a planned mission with a drone",
+    description:
+      "Start a planned mission with a drone. When a live MAVLink drone is connected this also uploads the waypoints and arms the real aircraft (curve routes are flown as densified edge waypoints along the displayed spline).",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -593,7 +594,7 @@ const tools = [
   {
     name: "stop_drone",
     description:
-      "Stop a drone immediately. Sets the drone to idle and aborts its current mission if any. Use this when the user says 'stop drone' or 'stop the drone'.",
+      "Stop a drone immediately. Sets the drone to idle, aborts its current mission if any, and sends RTL (return to launch) to a live MAVLink drone. Use this when the user says 'stop drone' or 'stop the drone'.",
     input_schema: {
       type: "object" as const,
       properties: {
@@ -605,7 +606,8 @@ const tools = [
   },
   {
     name: "abort_mission",
-    description: "Abort an active or paused mission",
+    description:
+      "Abort an active or paused mission. A live MAVLink drone is sent RTL (return to launch).",
     input_schema: {
       type: "object" as const,
       properties: {

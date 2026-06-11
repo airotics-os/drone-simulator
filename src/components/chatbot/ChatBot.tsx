@@ -20,6 +20,14 @@ import {
 } from "@/lib/routeOptimizer";
 import { rerouteAroundCollisions } from "@/lib/collisionRerouter";
 import { convertRouteToMission } from "@/lib/routeToMission";
+import { densifyCurveWaypoints } from "@/lib/missionPath";
+import {
+  isMavLinkEnabled,
+  uploadAndStartMission,
+  pause as mavPause,
+  resume as mavResume,
+  abort as mavRtl,
+} from "@/hooks/useMavLinkCommands";
 import { cumulativeDistances } from "@/lib/geo";
 import { restoreViaWaypoints, flightHeightToMaxAlt } from "@/lib/terrainRoute";
 import {
@@ -810,6 +818,10 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               restoreViaWaypoints(newWaypoints, viaUserWps),
             );
             useRouteStore.getState().reorderWaypoints(route.id, finalWps);
+            // Planner output is a dense path — fly/draw its waypoints as edges.
+            useRouteStore
+              .getState()
+              .updateRoute(route.id, { shapeType: "line" });
             return `Terrain route generated for "${route.name}" — ${finalWps.length} waypoints with terrain-following altitude (${route.flightHeight ?? "high"} tier).`;
           }
 
@@ -911,6 +923,10 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             finalWaypoints = rerouteAroundZones(finalWaypoints, zonesAfter);
 
             useRouteStore.getState().reorderWaypoints(route.id, finalWaypoints);
+            // Planner output is a dense path — fly/draw its waypoints as edges.
+            useRouteStore
+              .getState()
+              .updateRoute(route.id, { shapeType: "line" });
 
             const stillViolates = routeViolatesZones(
               finalWaypoints,
@@ -1075,8 +1091,17 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (targetDrone.telemetry.batteryPercent < 20)
               return `Cannot start: drone battery is ${Math.round(targetDrone.telemetry.batteryPercent)}% (minimum 20%).`;
             clearAllPathCaches();
+            // Live drone: upload + ARM_AND_START over MAVLink, same as the
+            // Mission Control panel's Fly button. Curve missions are expanded
+            // into edge waypoints along the displayed spline so the real
+            // aircraft flies the curved line.
+            if (isMavLinkEnabled) {
+              uploadAndStartMission(
+                densifyCurveWaypoints(mission.waypoints, mission.shapeType),
+              );
+            }
             useDroneStore.getState().startMission(mission.id, droneId);
-            return `Mission "${mission.name}" started with drone "${targetDrone.name}".`;
+            return `Mission "${mission.name}" started with drone "${targetDrone.name}".${isMavLinkEnabled ? " ARM_AND_START uploaded to the live drone via MAVLink." : ""}`;
           }
 
           case "schedule_mission": {
@@ -1138,8 +1163,9 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (!mission) return "Mission not found.";
             if (mission.status !== "active")
               return `Mission is "${mission.status}", not active.`;
+            mavPause(); // also pause the live drone (no-op without MAVLink)
             useDroneStore.getState().pauseMission(mission.id);
-            return `Mission "${mission.name}" paused.`;
+            return `Mission "${mission.name}" paused.${isMavLinkEnabled ? " PAUSE sent to the live drone." : ""}`;
           }
 
           case "resume_mission": {
@@ -1150,8 +1176,9 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (!mission) return "Mission not found.";
             if (mission.status !== "paused")
               return `Mission is "${mission.status}", not paused.`;
+            mavResume(); // also resume the live drone (no-op without MAVLink)
             useDroneStore.getState().resumeMission(mission.id);
-            return `Mission "${mission.name}" resumed.`;
+            return `Mission "${mission.name}" resumed.${isMavLinkEnabled ? " RESUME sent to the live drone." : ""}`;
           }
 
           case "stop_drone": {
@@ -1170,6 +1197,9 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             }
             if (!drone) return "No active drone found to stop.";
             const store = useDroneStore.getState();
+            // Live drone: RTL, matching the panel's RTL button. Without this
+            // the assistant could launch a real aircraft it cannot stop.
+            mavRtl();
             // Abort the drone's current mission if it has one
             if (drone.currentMissionId) {
               store.abortMission(drone.currentMissionId);
@@ -1179,7 +1209,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               status: "idle" as DroneStatus,
               isTracking: false,
             });
-            return `Drone "${drone.name}" stopped.`;
+            return `Drone "${drone.name}" stopped.${isMavLinkEnabled ? " RTL sent to the live drone." : ""}`;
           }
 
           case "abort_mission": {
@@ -1188,8 +1218,9 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.mission_name as string,
             );
             if (!mission) return "Mission not found.";
+            mavRtl(); // live drone returns to launch (no-op without MAVLink)
             useDroneStore.getState().abortMission(mission.id);
-            return `Mission "${mission.name}" aborted.`;
+            return `Mission "${mission.name}" aborted.${isMavLinkEnabled ? " RTL sent to the live drone." : ""}`;
           }
 
           case "remove_mission": {
