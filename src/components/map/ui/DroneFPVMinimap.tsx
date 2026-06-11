@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Minimize2, Maximize2, Video, X, Camera } from "lucide-react";
+import { Minimize2, Maximize2, Video, X, Camera, Gauge } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDroneStore } from "@/context/droneStore";
@@ -12,6 +12,7 @@ import { useUIContext } from "@/context/UIContext";
 import { LiveVideoFeed } from "@/components/map/ui/LiveVideoFeed";
 import { PhotoStrip } from "@/components/map/ui/PhotoStrip";
 import { captureSnapshot } from "@/lib/snapshot";
+import { FighterHUD } from "@/components/map/ui/FighterHUD";
 
 const ACTIVE_STATUSES = new Set([
   "flying",
@@ -156,6 +157,16 @@ export function DroneFPVMinimap() {
   const addPhoto = useMediaStore((s) => s.addPhoto);
   const [liveFailed, setLiveFailed] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  // Fighter-jet HUD overlay (pitch ladder + status) on the FPV feed.
+  const [hudMode, setHudMode] = useState(
+    () =>
+      typeof window !== "undefined" && localStorage.getItem("fpv-hud") === "1",
+  );
+  const toggleHud = () =>
+    setHudMode((v) => {
+      localStorage.setItem("fpv-hud", v ? "0" : "1");
+      return !v;
+    });
   // FPV open/close is shared via UIContext so the header toolbar can toggle it.
   const { fpvVisible, setFpvVisible } = useUIContext();
   const isClosed = !fpvVisible;
@@ -601,6 +612,17 @@ export function DroneFPVMinimap() {
             <Camera className="w-3 h-3 text-muted-foreground" />
           </button>
           <button
+            onClick={toggleHud}
+            className={`p-1 hover:bg-accent rounded transition-colors ${
+              hudMode ? "bg-accent" : ""
+            }`}
+            title="Toggle fighter-jet HUD overlay"
+          >
+            <Gauge
+              className={`w-3 h-3 ${hudMode ? "text-green-400" : "text-muted-foreground"}`}
+            />
+          </button>
+          <button
             onClick={() => setIsExpanded(!isExpanded)}
             className="p-1 hover:bg-accent rounded transition-colors"
             title={isExpanded ? t("miniMap.shrink") : t("miniMap.expand")}
@@ -683,138 +705,151 @@ export function DroneFPVMinimap() {
           }}
         />
 
+        {/* Fighter-jet HUD overlay (toggled from the header) */}
+        {hudMode && selectedDroneId && <FighterHUD droneId={selectedDroneId} />}
+
         {/* === Center Crosshair Reticle === */}
-        <div
-          style={{
-            position: "absolute",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-            pointerEvents: "none",
-            zIndex: 2,
-          }}
-        >
-          {/* Horizontal line */}
+        {!hudMode && (
           <div
             style={{
               position: "absolute",
-              width: "20px",
-              height: "1px",
-              background: "rgba(255,255,255,0.4)",
               top: "50%",
               left: "50%",
               transform: "translate(-50%, -50%)",
+              pointerEvents: "none",
+              zIndex: 2,
             }}
-          />
-          {/* Vertical line */}
-          <div
-            style={{
-              position: "absolute",
-              width: "1px",
-              height: "20px",
-              background: "rgba(255,255,255,0.4)",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-            }}
-          />
-          {/* Center dot */}
-          <div
-            style={{
-              position: "absolute",
-              width: "3px",
-              height: "3px",
-              borderRadius: "50%",
-              background: "rgba(255,255,255,0.5)",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-            }}
-          />
-        </div>
+          >
+            {/* Horizontal line */}
+            <div
+              style={{
+                position: "absolute",
+                width: "20px",
+                height: "1px",
+                background: "rgba(255,255,255,0.4)",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+              }}
+            />
+            {/* Vertical line */}
+            <div
+              style={{
+                position: "absolute",
+                width: "1px",
+                height: "20px",
+                background: "rgba(255,255,255,0.4)",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+              }}
+            />
+            {/* Center dot */}
+            <div
+              style={{
+                position: "absolute",
+                width: "3px",
+                height: "3px",
+                borderRadius: "50%",
+                background: "rgba(255,255,255,0.5)",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+              }}
+            />
+          </div>
+        )}
 
         {/* === HUD Telemetry Overlay === */}
 
-        {/* Top-left: Altitude + Vertical Speed */}
-        <div
-          style={{
-            position: "absolute",
-            top: "6px",
-            left: "6px",
-            zIndex: 3,
-            pointerEvents: "none",
-            ...hudPillStyle,
-            ...hudTextStyle,
-          }}
-        >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-            {t("cctvFeed.alt")}
-          </span>
-          <span ref={altitudeRef}>--m</span>
-          <span ref={vSpeedRef} style={{ fontSize: "8px", marginLeft: "2px" }}>
-            {"\u25C6"} 0.0
-          </span>
-        </div>
+        {/* Top-left: Altitude + Vertical Speed (replaced by the fighter HUD
+            when it's enabled) */}
+        {!hudMode && (
+          <>
+            <div
+              style={{
+                position: "absolute",
+                top: "6px",
+                left: "6px",
+                zIndex: 3,
+                pointerEvents: "none",
+                ...hudPillStyle,
+                ...hudTextStyle,
+              }}
+            >
+              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+                {t("cctvFeed.alt")}
+              </span>
+              <span ref={altitudeRef}>--m</span>
+              <span
+                ref={vSpeedRef}
+                style={{ fontSize: "8px", marginLeft: "2px" }}
+              >
+                {"\u25C6"} 0.0
+              </span>
+            </div>
 
-        {/* Top-right: Ground Speed */}
-        <div
-          style={{
-            position: "absolute",
-            top: "6px",
-            right: "6px",
-            zIndex: 3,
-            pointerEvents: "none",
-            ...hudPillStyle,
-            ...hudTextStyle,
-          }}
-        >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-            {t("cctvFeed.gs")}
-          </span>
-          <span ref={speedRef}>-- m/s</span>
-        </div>
+            {/* Top-right: Ground Speed */}
+            <div
+              style={{
+                position: "absolute",
+                top: "6px",
+                right: "6px",
+                zIndex: 3,
+                pointerEvents: "none",
+                ...hudPillStyle,
+                ...hudTextStyle,
+              }}
+            >
+              <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+                {t("cctvFeed.gs")}
+              </span>
+              <span ref={speedRef}>-- m/s</span>
+            </div>
 
-        {/* Top-center: Compass Heading Tape */}
-        <div
-          style={{
-            position: "absolute",
-            top: "6px",
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 3,
-            pointerEvents: "none",
-            ...hudPillStyle,
-            width: isExpanded ? "140px" : "100px",
-            overflow: "hidden",
-            justifyContent: "center",
-            padding: "3px 0",
-          }}
-        >
-          {/* Center indicator tick */}
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: "1px",
-              height: "100%",
-              background: "rgba(34,197,94,0.6)",
-              zIndex: 1,
-            }}
-          />
-          {/* Scrolling tape */}
-          <div
-            ref={compassTapeRef}
-            style={{
-              position: "relative",
-              whiteSpace: "nowrap",
-              height: "12px",
-              ...hudTextStyle,
-            }}
-            dangerouslySetInnerHTML={{ __html: buildCompassTapeHTML() }}
-          />
-        </div>
+            {/* Top-center: Compass Heading Tape */}
+            <div
+              style={{
+                position: "absolute",
+                top: "6px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 3,
+                pointerEvents: "none",
+                ...hudPillStyle,
+                width: isExpanded ? "140px" : "100px",
+                overflow: "hidden",
+                justifyContent: "center",
+                padding: "3px 0",
+              }}
+            >
+              {/* Center indicator tick */}
+              <div
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  width: "1px",
+                  height: "100%",
+                  background: "rgba(34,197,94,0.6)",
+                  zIndex: 1,
+                }}
+              />
+              {/* Scrolling tape */}
+              <div
+                ref={compassTapeRef}
+                style={{
+                  position: "relative",
+                  whiteSpace: "nowrap",
+                  height: "12px",
+                  ...hudTextStyle,
+                }}
+                dangerouslySetInnerHTML={{ __html: buildCompassTapeHTML() }}
+              />
+            </div>
+          </>
+        )}
 
         {/* Bottom-left: LIVE badge + GPS + Waypoint */}
         <div
@@ -864,25 +899,27 @@ export function DroneFPVMinimap() {
           </div>
         </div>
 
-        {/* Bottom-right: Battery */}
-        <div
-          style={{
-            position: "absolute",
-            bottom: "6px",
-            right: "6px",
-            zIndex: 3,
-            pointerEvents: "none",
-            ...hudPillStyle,
-            ...hudTextStyle,
-          }}
-        >
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
-            {t("cctvFeed.bat")}
-          </span>
-          <span ref={batteryRef} style={{ fontWeight: 700 }}>
-            --%
-          </span>
-        </div>
+        {/* Bottom-right: Battery (in HUD mode the status row shows it) */}
+        {!hudMode && (
+          <div
+            style={{
+              position: "absolute",
+              bottom: "6px",
+              right: "6px",
+              zIndex: 3,
+              pointerEvents: "none",
+              ...hudPillStyle,
+              ...hudTextStyle,
+            }}
+          >
+            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: "8px" }}>
+              {t("cctvFeed.bat")}
+            </span>
+            <span ref={batteryRef} style={{ fontWeight: 700 }}>
+              --%
+            </span>
+          </div>
+        )}
 
         {/* Captured-photo thumbnail strip */}
         <PhotoStrip droneId={selectedDroneId} />
