@@ -433,28 +433,44 @@ class MissionUploader:
 
         deadline = loop.time() + timeout
         attempt = 0
+        last_progress = loop.time()
         try:
             while True:
                 attempt += 1
                 send(build_mission_count(mav, system_id, len(items)))
                 log.info("Mission upload: MISSION_COUNT (%d items) → system %d (attempt %d)",
                          len(items), system_id, attempt)
+                last_progress = loop.time()
                 while True:
                     remaining = deadline - loop.time()
                     if remaining <= 0:
                         raise asyncio.TimeoutError
                     try:
+                        # Poll on a short interval so we can react to full
+                        # delivery / request activity promptly, not only every
+                        # resend_interval seconds.
                         await asyncio.wait_for(
                             asyncio.shield(future),
-                            timeout=min(resend_interval, remaining),
+                            timeout=min(2.0, remaining),
                         )
                         return  # MISSION_ACK received
                     except asyncio.TimeoutError:
+                        if up.delivered:
+                            # Every item has been sent. RosettaDrone's DJI-native
+                            # mission path accepts the route via setWaypointMission()
+                            # but never emits MISSION_ACK, so a strict wait hangs
+                            # forever. Treat full delivery as acceptance.
+                            log.info("Mission fully delivered (%d items) without "
+                                     "MISSION_ACK — proceeding (RosettaDrone DJI-native path)",
+                                     len(items))
+                            return
                         if up.requested:
-                            # Drone is requesting items — transfer in progress.
-                            up.requested = False  # reset window; keep waiting
+                            # Drone is actively pulling items — transfer in progress.
+                            up.requested = False  # consume the window; keep waiting
+                            last_progress = loop.time()
                             continue
-                        break  # silence — re-send MISSION_COUNT
+                        if loop.time() - last_progress >= resend_interval:
+                            break  # silence — re-send MISSION_COUNT
         except asyncio.TimeoutError:
             raise RuntimeError(
                 f"Mission upload timed out after {timeout:.0f}s — RosettaDrone "
@@ -483,6 +499,10 @@ class MissionUploader:
                    if use_int else
                    build_mission_item(mav, system_id, item))
         send(payload)
+        if seq == len(upload.items) - 1:
+            # Last item handed off. RosettaDrone may never send MISSION_ACK, so
+            # this flag lets upload() proceed once the whole route is delivered.
+            upload.delivered = True
         if seq == 0 or seq == len(upload.items) - 1 or seq % 20 == 0:
             fmt = "INT" if use_int else "FLOAT"
             log.info("Sent mission item %d/%d (cmd=%d, %s)",
@@ -505,3 +525,4 @@ class _Upload:
     items: list[MissionItem]
     future: asyncio.Future[None]
     requested: bool = False
+    delivered: bool = False
