@@ -157,7 +157,7 @@ export default function MainCesiumMap() {
             DEFAULT_CENTER[0],
             DEFAULT_CENTER[1],
             1000,
-          ), // Ali Town, Chichawatni (default region)
+          ), // Seoul, South Korea (default region)
           orientation: {
             heading: 0,
             pitch: -CesiumMath.PI / 2,

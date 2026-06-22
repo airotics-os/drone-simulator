@@ -51,8 +51,8 @@ export const emptyDroneForm: DroneForm = {
   name: "",
   model: "",
   serialNumber: "",
-  latitude: "30.535", // Ali Town, Chichawatni (default region)
-  longitude: "72.7",
+  latitude: "37.556", // Seoul, South Korea (default region)
+  longitude: "127.034",
   altitude: "0",
 };
 
