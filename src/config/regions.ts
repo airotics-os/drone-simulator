@@ -37,8 +37,8 @@ export const REGIONS: Record<string, RegionConfig> = {
   },
 };
 
-// Default to Ali Town: live RosettaDrone (DJI Mini 2) flights happen here,
-// routed against the Chichawatni Tehsil DSM that already covers it.
-export const DEFAULT_REGION = "ali_town";
+// Default to Seoul, South Korea: routed against the Korean TM (EPSG:5179) DSM
+// that DSM_PATH points at.
+export const DEFAULT_REGION = "korea";
 
 export const regionList = (): RegionConfig[] => Object.values(REGIONS);
