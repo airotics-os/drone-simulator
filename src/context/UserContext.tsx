@@ -25,6 +25,16 @@ interface UserContextType {
   logout: () => void;
 }
 
+function toUser(email: string): User {
+  return {
+    id: "operator",
+    name: "Operator",
+    email,
+    role: "Operator",
+    initials: email.substring(0, 2).toUpperCase(),
+  };
+}
+
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: ReactNode }) {
@@ -33,30 +43,38 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMounted(true);
+    // Restore the logged-in operator from the session cookie after a reload.
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { user?: { email: string } | null } | null) => {
+        if (data?.user?.email) setUser(toUser(data.user.email));
+      })
+      .catch(() => {});
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
-    // Mock login - replace with real authentication
-    if (email && password) {
-      const mockUser: User = {
-        id: "user-001",
-        name: "Admin User",
-        email: email,
-        role: "System Administrator",
-        initials: email.substring(0, 2).toUpperCase(),
-      };
-
-      setUser(mockUser);
+    if (!email || !password) return false;
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) return false;
+      setUser(toUser(email));
       return true;
+    } catch {
+      return false;
     }
-    return false;
   };
 
   const logout = () => {
     setUser(null);
-    if (typeof window !== "undefined") {
-      window.location.replace("/");
-    }
+    fetch("/api/auth/logout", { method: "POST" })
+      .catch(() => {})
+      .finally(() => {
+        if (typeof window !== "undefined") window.location.replace("/");
+      });
   };
 
   // Don't render children until mounted to avoid hydration mismatch

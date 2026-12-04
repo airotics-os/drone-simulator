@@ -159,28 +159,27 @@ function removeSharpTurns(waypoints: RouteWaypoint[]): RouteWaypoint[] {
   return result;
 }
 
-/** Backend route URL — tries Next.js API proxy first, falls back to direct backend */
-const BACKEND_ROUTE_URL =
-  process.env.NEXT_PUBLIC_DRONE_ROUTE_URL ??
-  `http://localhost:${process.env.NEXT_PUBLIC_DRONE_ROUTE_PORT ?? 8000}`;
-
+/** Terrain routing goes through the authenticated Next.js proxy only. */
 async function fetchAutoRoute(
   body: Record<string, unknown>,
 ): Promise<Response> {
-  // Try Next.js API proxy first
-  const proxyRes = await fetch("/api/auto-route", {
+  return fetch("/api/auto-route", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (proxyRes.ok) return proxyRes;
+}
 
-  // Fallback: call backend directly
-  return fetch(`${BACKEND_ROUTE_URL}/api/route`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+/**
+ * Human-in-the-loop gate for assistant actions. The model cannot answer this
+ * itself: the operator has to click OK in the browser. Used before anything
+ * that moves the real aircraft and before destructive deletes.
+ */
+const DECLINED = "Cancelled — the operator declined the confirmation.";
+
+function operatorConfirms(message: string): boolean {
+  if (typeof window === "undefined") return false;
+  return window.confirm(message);
 }
 
 // ─── Tool Executor ────────────────────────────────────────────────────────────
@@ -344,6 +343,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.zone_name as string,
             );
             if (!zone) return "Zone not found.";
+            if (
+              !operatorConfirms(
+                `Assistant wants to delete zone "${zone.name}". Allow?`,
+              )
+            )
+              return DECLINED;
             useZoneStore.getState().deleteZone(zone.id);
             return `Zone "${zone.name}" deleted.`;
           }
@@ -492,6 +497,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.drone_name as string,
             );
             if (!drone) return "Drone not found.";
+            if (
+              !operatorConfirms(
+                `Assistant wants to remove drone "${drone.name}". Allow?`,
+              )
+            )
+              return DECLINED;
             useDroneStore.getState().removeDrone(drone.id);
             return `Drone "${drone.name}" removed.`;
           }
@@ -537,6 +548,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.station_name as string,
             );
             if (!st) return "Station not found.";
+            if (
+              !operatorConfirms(
+                `Assistant wants to delete station "${st.name}". Allow?`,
+              )
+            )
+              return DECLINED;
             useMapStore.getState().deleteStation(st.id);
             useDroneStore.getState().cleanupDeletedStation(st.id);
             return `Station "${st.name}" deleted.`;
@@ -607,6 +624,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.route_name as string,
             );
             if (!route) return "Route not found.";
+            if (
+              !operatorConfirms(
+                `Assistant wants to delete route "${route.name}". Allow?`,
+              )
+            )
+              return DECLINED;
             useRouteStore.getState().deleteRoute(route.id);
             useDroneStore.getState().cleanupDeletedRoute(route.id);
             return `Route "${route.name}" deleted.`;
@@ -1091,6 +1114,15 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             const targetDrone = ds.drones.find((d) => d.id === droneId)!;
             if (targetDrone.telemetry.batteryPercent < BATTERY_NO_FLY_PERCENT)
               return `Cannot start: drone battery is ${Math.round(targetDrone.telemetry.batteryPercent)}% — below the ${BATTERY_NO_FLY_PERCENT}% no-fly restriction.`;
+            // A live aircraft only takes off on a human click, never on model
+            // output alone (prompt-injected text could otherwise launch it).
+            if (
+              isMavLinkEnabled &&
+              !operatorConfirms(
+                `Assistant wants to START mission "${mission.name}" on the LIVE drone "${targetDrone.name}" (${mission.waypoints.length} waypoints). The real aircraft will fly. Allow?`,
+              )
+            )
+              return DECLINED;
             clearAllPathCaches();
             // Live drone: upload + ARM_AND_START over MAVLink, same as the
             // Mission Control panel's Fly button. Curve missions are expanded
@@ -1177,6 +1209,13 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             if (!mission) return "Mission not found.";
             if (mission.status !== "paused")
               return `Mission is "${mission.status}", not paused.`;
+            if (
+              isMavLinkEnabled &&
+              !operatorConfirms(
+                `Assistant wants to RESUME mission "${mission.name}" on the LIVE drone. Allow?`,
+              )
+            )
+              return DECLINED;
             mavResume(); // also resume the live drone (no-op without MAVLink)
             useDroneStore.getState().resumeMission(mission.id);
             return `Mission "${mission.name}" resumed.${isMavLinkEnabled ? " RESUME sent to the live drone." : ""}`;
@@ -1232,6 +1271,12 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
               input.mission_name as string,
             );
             if (!mission) return "Mission not found.";
+            if (
+              !operatorConfirms(
+                `Assistant wants to delete mission "${mission.name}". Allow?`,
+              )
+            )
+              return DECLINED;
             useDroneStore.getState().removeMission(mission.id);
             return `Mission "${mission.name}" removed.`;
           }

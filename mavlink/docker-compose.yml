@@ -7,11 +7,13 @@ services:
     container_name: ardupilot-sitl
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # Published on loopback only: anyone who can reach these ports can
+    # command the simulator. The backend talks to SITL over `mavnet`.
     ports:
-      - "5760:5760/tcp"    # MAVLink TCP (legacy)
-      - "14550:14550/udp"  # MAVLink UDP telemetry broadcast
-      - "14551:14551/udp"  # MAVLink UDP to host (GCS / test)
-      - "14560:14560/udp"  # MAVLink UDP command input (from backend)
+      - "127.0.0.1:5760:5760/tcp"    # MAVLink TCP (legacy)
+      - "127.0.0.1:14550:14550/udp"  # MAVLink UDP telemetry broadcast
+      - "127.0.0.1:14551:14551/udp"  # MAVLink UDP to host (GCS / test)
+      - "127.0.0.1:14560:14560/udp"  # MAVLink UDP command input (from backend)
     environment:
       - VEHICLE=ArduCopter
       - LAT=30.528947
@@ -29,8 +31,12 @@ services:
       dockerfile: Dockerfile
     container_name: mavlink-backend
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     environment:
+      # Local SITL dev: the WebSocket is loopback-only, so auth is optional.
+      # Set BRIDGE_SECRET (same value as the frontend) to require tokens.
+      - BRIDGE_SECRET=${BRIDGE_SECRET:-}
+      - BRIDGE_ALLOW_NO_AUTH=${BRIDGE_ALLOW_NO_AUTH:-1}
       - MAVLINK_PORT=14550
       - WS_PORT=3001
       - SITL_CMD_HOST=sitl

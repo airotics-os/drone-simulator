@@ -224,20 +224,16 @@ export default function LoginPage() {
       repeat: 1,
     });
 
-    // Simulate network delay for "Authentication"
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    // Simple mock validation
-    if (email === "demo@drone.com" && password === "demo123") {
+    // Authenticate against the server (sets an httpOnly session cookie).
+    const ok = await login(email, password);
+    if (ok) {
       // Success animation
       gsap.to(cardRef.current, {
         scale: 1.02,
         boxShadow: "0 0 60px rgba(6, 182, 212, 0.4)",
         duration: 0.3,
         onComplete: () => {
-          login(email, password).then(() => {
-            router.push("/dashboard");
-          });
+          router.push("/dashboard");
         },
       });
     } else {
@@ -589,22 +585,6 @@ export default function LoginPage() {
                 <div className="absolute inset-0 bg-white/10 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
               </Button>
             </form>
-
-            {/* Demo Credentials */}
-            <div className="mt-4 pt-4 border-t border-white/5 text-center">
-              <p className="text-[10px] text-muted-foreground/50 font-mono">
-                {t("login.demo")}{" "}
-                <button
-                  onClick={() => {
-                    setEmail("demo@drone.com");
-                    setPassword("demo123");
-                  }}
-                  className="text-primary/60 hover:text-primary underline"
-                >
-                  {t("login.autoFill")}
-                </button>
-              </p>
-            </div>
           </CardContent>
         </Card>
       </div>

@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useDroneStore } from "@/context/droneStore";
 import { useMediaStore, type VideoStreamType } from "@/context/mediaStore";
+import { fetchRelay, withBridgeToken } from "@/lib/bridgeRelay";
 
 /**
  * Registers a live camera feed for the active drone so <LiveVideoFeed> can play
@@ -41,16 +42,9 @@ async function resolveVideoUrl(): Promise<{
 } | null> {
   if (ENV_URL) return { url: ENV_URL, type: ENV_TYPE };
   if (TELEMETRY_SOURCE !== "mavlink") return null;
-  try {
-    const res = await fetch("/api/relay", { cache: "no-store" });
-    if (res.ok) {
-      const data = (await res.json()) as { url?: string | null };
-      if (data?.url) return { url: deriveVideoUrl(data.url), type: "ws-mp4" };
-    }
-  } catch {
-    /* no relay published — fall through */
-  }
-  return null;
+  const { url, token } = await fetchRelay();
+  if (!url) return null;
+  return { url: withBridgeToken(deriveVideoUrl(url), token), type: "ws-mp4" };
 }
 
 export function useDroneMedia() {

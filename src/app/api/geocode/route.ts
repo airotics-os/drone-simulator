@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clientKey, rateLimit, tooManyRequests } from "@/lib/rateLimit";
+
+// Nominatim's usage policy asks for an identifying User-Agent and at most
+// ~1 request/second; GEOCODE_USER_AGENT should name your deployment + contact.
+const USER_AGENT =
+  process.env.GEOCODE_USER_AGENT ??
+  "drone-simulator (https://github.com/airotics-os/drone-simulator)";
 
 export async function GET(req: NextRequest) {
-  const query = req.nextUrl.searchParams.get("q");
+  const retry = rateLimit("geocode", clientKey(req), 30, 60_000);
+  if (retry !== null) return tooManyRequests(retry);
+
+  const query = req.nextUrl.searchParams.get("q")?.slice(0, 200);
   if (!query) {
     return NextResponse.json(
       { error: "Missing query parameter 'q'" },
@@ -17,7 +27,7 @@ export async function GET(req: NextRequest) {
 
     const res = await fetch(url.toString(), {
       headers: {
-        "User-Agent": "DroneSimulator/1.0",
+        "User-Agent": USER_AGENT,
         Accept: "application/json",
       },
     });
@@ -45,7 +55,7 @@ export async function GET(req: NextRequest) {
       display_name: best.display_name,
     });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error("Geocode error:", error);
+    return NextResponse.json({ error: "Geocoding failed" }, { status: 502 });
   }
 }
