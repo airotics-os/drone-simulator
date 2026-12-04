@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clientKey, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
@@ -723,10 +724,59 @@ const tools = [
   },
 ];
 
-export async function POST(req: NextRequest) {
-  try {
-    const { messages } = await req.json();
+// Abuse limits: this route spends the server's Anthropic key.
+// New user turns are limited per minute; each turn may take many tool-use
+// round trips, which count against a separate, larger allowance.
+const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT_PER_MIN ?? 20);
+const CHAT_STEP_LIMIT = CHAT_RATE_LIMIT * 8;
+const MAX_BODY_BYTES = 256 * 1024;
+const MAX_MESSAGES = 80;
 
+export async function POST(req: NextRequest) {
+  if (!ANTHROPIC_API_KEY) {
+    return NextResponse.json(
+      { error: "Assistant is not configured on this server" },
+      { status: 503 },
+    );
+  }
+
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Request too large" }, { status: 413 });
+  }
+
+  let messages: unknown;
+  try {
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 });
+    }
+    messages = (JSON.parse(raw) as { messages?: unknown }).messages;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (
+    !Array.isArray(messages) ||
+    messages.length === 0 ||
+    messages.length > MAX_MESSAGES
+  ) {
+    return NextResponse.json(
+      { error: `messages must be an array of 1-${MAX_MESSAGES} items` },
+      { status: 400 },
+    );
+  }
+
+  // A new turn ends in a plain-text user message; a tool-loop continuation
+  // ends in tool_result blocks.
+  const last = messages[messages.length - 1] as { content?: unknown };
+  const isNewTurn = typeof last?.content === "string";
+  const key = clientKey(req);
+  const retry =
+    rateLimit("chat-steps", key, CHAT_STEP_LIMIT, 60_000) ??
+    (isNewTurn ? rateLimit("chat-turns", key, CHAT_RATE_LIMIT, 60_000) : null);
+  if (retry !== null) return tooManyRequests(retry);
+
+  try {
     const response = await fetch(ANTHROPIC_API_URL, {
       method: "POST",
       headers: {
@@ -744,20 +794,23 @@ export async function POST(req: NextRequest) {
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Anthropic API error ${response.status}: ${errText}`);
+      console.error(
+        "Anthropic API error",
+        response.status,
+        await response.text(),
+      );
+      return NextResponse.json(
+        { error: "The assistant is unavailable right now" },
+        { status: 502 },
+      );
     }
 
     const data = await response.json();
 
-    // Handle Anthropic error format
     if (data.error) {
-      const errMsg =
-        typeof data.error === "string"
-          ? data.error
-          : (data.error?.message ?? JSON.stringify(data.error));
+      console.error("Anthropic API error payload", data.error);
       return NextResponse.json(
-        { error: `Anthropic API: ${errMsg}` },
+        { error: "The assistant is unavailable right now" },
         { status: 502 },
       );
     }
@@ -768,7 +821,9 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error("Chat API error:", error);
-    const msg = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json(
+      { error: "The assistant is unavailable right now" },
+      { status: 500 },
+    );
   }
 }

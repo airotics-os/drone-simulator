@@ -22,6 +22,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY *.py ./
 
+# Run unprivileged; /app stays writable for flight logs.
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
+
 EXPOSE 3001
 
 CMD ["python", "main.py"]

@@ -4,6 +4,10 @@ import path from "path";
 
 const LOGS_DIR = path.join(process.cwd(), "mavlink", "backend", "flight-logs");
 
+// Abuse limits for POST (logs are written to local disk).
+const MAX_LOG_BYTES = 20 * 1024 * 1024;
+const MAX_LOG_FILES = Number(process.env.FLIGHT_LOGS_MAX_FILES ?? 2000);
+
 /**
  * GET /api/flight-logs
  *   → List all flight logs (metadata only, no telemetry array)
@@ -114,9 +118,22 @@ export async function DELETE(req: NextRequest) {
  *   → Save a simulation flight log
  */
 export async function POST(req: NextRequest) {
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_LOG_BYTES) {
+    return NextResponse.json({ error: "Log too large" }, { status: 413 });
+  }
+
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    const raw = await req.text();
+    if (raw.length > MAX_LOG_BYTES) {
+      return NextResponse.json({ error: "Log too large" }, { status: 413 });
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("not an object");
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
@@ -127,7 +144,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Sanitize filename
-  const safe = flightId.replace(/[^a-zA-Z0-9_-]/g, "");
+  const safe = flightId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120);
   if (!safe) {
     return NextResponse.json({ error: "Invalid flightId" }, { status: 400 });
   }
@@ -138,6 +155,18 @@ export async function POST(req: NextRequest) {
   }
 
   const filepath = path.join(LOGS_DIR, `${safe}.json`);
+
+  if (!fs.existsSync(filepath)) {
+    const count = fs
+      .readdirSync(LOGS_DIR)
+      .filter((f) => f.endsWith(".json")).length;
+    if (count >= MAX_LOG_FILES) {
+      return NextResponse.json(
+        { error: "Flight log storage is full; delete old logs first" },
+        { status: 507 },
+      );
+    }
+  }
 
   try {
     fs.writeFileSync(filepath, JSON.stringify(body, null, 2), "utf-8");

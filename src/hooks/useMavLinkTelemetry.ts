@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { fetchRelay, withBridgeToken } from "@/lib/bridgeRelay";
 import { useDroneStore, type DroneTelemetry } from "@/context/droneStore";
 import { useMediaStore, type VideoStreamType } from "@/context/mediaStore";
 import { setMavLinkWs } from "@/lib/mavlinkWs";
@@ -121,16 +122,8 @@ export function useMavLinkTelemetry() {
     // publish a changing Cloudflare-tunnel URL to /api/relay; prefer that,
     // falling back to the build-time env var. See src/app/api/relay/route.ts.
     async function resolveWsUrl(): Promise<string> {
-      try {
-        const res = await fetch("/api/relay", { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as { url?: string | null };
-          if (data?.url) return data.url;
-        }
-      } catch {
-        /* fall through to the env fallback */
-      }
-      return fallbackUrl;
+      const { url, token } = await fetchRelay();
+      return withBridgeToken(url ?? fallbackUrl, token);
     }
 
     let disposed = false;

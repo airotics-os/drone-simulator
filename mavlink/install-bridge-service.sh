@@ -26,11 +26,13 @@ if [[ "${1:-}" == "uninstall" ]]; then
 fi
 
 command -v cloudflared >/dev/null || { echo "Install cloudflared first: brew install cloudflared" >&2; exit 1; }
-if [[ -z "${RELAY_TOKEN:-}" ]]; then
-  echo "Set RELAY_TOKEN (same value as on the Railway frontend):" >&2
-  echo "  RELAY_TOKEN=xxxx ./install-bridge-service.sh" >&2
+if [[ -z "${RELAY_TOKEN:-}" || -z "${BRIDGE_SECRET:-}" ]]; then
+  echo "Set RELAY_TOKEN and BRIDGE_SECRET (same values as on the frontend):" >&2
+  echo "  RELAY_TOKEN=xxxx BRIDGE_SECRET=yyyy ./install-bridge-service.sh" >&2
   exit 1
 fi
+LOG_DIR="$HOME/Library/Logs/rd-bridge"
+mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR"
 
 # 1. Ensure the MAVLink backend has its deps in a venv.
 if [[ ! -x "$BACKEND_DIR/venv/bin/python" ]]; then
@@ -39,7 +41,18 @@ if [[ ! -x "$BACKEND_DIR/venv/bin/python" ]]; then
   "$BACKEND_DIR/venv/bin/pip" install -q -r "$BACKEND_DIR/requirements.txt"
 fi
 
+# XML-escape values written into the plist (secrets may contain & < > " ').
+xml_escape() {
+  local s="$1"
+  s="${s//&/&amp;}"; s="${s//</&lt;}"; s="${s//>/&gt;}"
+  s="${s//\"/&quot;}"; s="${s//\'/&apos;}"
+  printf '%s' "$s"
+}
+
 # 2. Write the LaunchAgent. PATH includes Homebrew so cloudflared resolves.
+# umask 077: the plist holds secrets and must never be readable by others,
+# not even briefly before a chmod.
+umask 077
 BREW_BIN="$(dirname "$(command -v cloudflared)")"
 mkdir -p "$HOME/Library/LaunchAgents"
 cat > "$PLIST" <<EOF
@@ -56,24 +69,28 @@ cat > "$PLIST" <<EOF
   <key>WorkingDirectory</key><string>$SCRIPT_DIR</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>RELAY_TOKEN</key><string>$RELAY_TOKEN</string>
-    <key>FRONTEND_URL</key><string>$FRONTEND_URL</string>
+    <key>RELAY_TOKEN</key><string>$(xml_escape "$RELAY_TOKEN")</string>
+    <key>BRIDGE_SECRET</key><string>$(xml_escape "$BRIDGE_SECRET")</string>
+    <key>LOG_DIR</key><string>$LOG_DIR</string>
+    <key>FRONTEND_URL</key><string>$(xml_escape "$FRONTEND_URL")</string>
     <key>PATH</key><string>$BREW_BIN:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/tmp/rd-bridge.out.log</string>
-  <key>StandardErrorPath</key><string>/tmp/rd-bridge.err.log</string>
+  <key>StandardOutPath</key><string>$LOG_DIR/out.log</string>
+  <key>StandardErrorPath</key><string>$LOG_DIR/err.log</string>
 </dict>
 </plist>
 EOF
+# The plist holds secrets: owner-only.
+chmod 600 "$PLIST"
 
 # 3. (Re)load it.
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
 
 echo "Installed + started $LABEL."
-echo "  logs:      tail -f /tmp/rd-bridge.out.log /tmp/rd-bridge.err.log"
+echo "  logs:      tail -f $LOG_DIR/out.log $LOG_DIR/err.log"
 echo "  status:    launchctl list | grep rd-bridge"
 echo "  stop:      ./install-bridge-service.sh uninstall"
 echo

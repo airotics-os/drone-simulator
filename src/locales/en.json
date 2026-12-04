@@ -48,8 +48,6 @@
   "login.authenticating": "Authenticating...",
   "login.initiateSession": "Initiate Session",
   "login.accessDenied": "ACCESS DENIED: Invalid Credentials",
-  "login.demo": "Demo:",
-  "login.autoFill": "Auto-fill credentials",
 
   "dashboard.commandInterface": "Command Interface v2.4",
   "dashboard.systemOverview": "System Overview",

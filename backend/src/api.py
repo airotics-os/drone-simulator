@@ -20,12 +20,16 @@ import os
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+import hmac
+import logging
+import math
+
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # GDAL/rasterio performance tuning for remote COG reads over S3/HTTP.
 # Safe defaults — don't override values set in the environment.
@@ -60,6 +64,53 @@ def _dsm_reachable(path: str) -> bool:
     # (rasterio will surface the real error on first open).
     return _is_remote(path) or Path(path).exists()
 
+log = logging.getLogger("route.api")
+
+# ── Abuse limits ───────────────────────────────────────────────────────────────
+# Requests are authenticated with a shared key sent by the Next.js proxy
+# (X-Route-Api-Key). Without ROUTE_API_KEY the service refuses route requests
+# unless ROUTE_ALLOW_NO_AUTH=1 (local dev).
+ROUTE_API_KEY = os.environ.get("ROUTE_API_KEY", "")
+ROUTE_ALLOW_NO_AUTH = os.environ.get("ROUTE_ALLOW_NO_AUTH") == "1"
+MAX_VIA_POINTS = int(os.environ.get("ROUTE_MAX_VIA_POINTS", "25"))
+MAX_ROUTE_SPAN_KM = float(os.environ.get("ROUTE_MAX_SPAN_KM", "30"))
+MAX_NO_FLY_ZONES = int(os.environ.get("ROUTE_MAX_NO_FLY_ZONES", "100"))
+MAX_ZONE_VERTICES = int(os.environ.get("ROUTE_MAX_ZONE_VERTICES", "500"))
+# Routing is CPU/memory heavy: cap concurrent jobs per process.
+_ROUTE_SLOTS = threading.BoundedSemaphore(int(os.environ.get("ROUTE_MAX_CONCURRENT", "2")))
+
+if not ROUTE_API_KEY:
+    if ROUTE_ALLOW_NO_AUTH:
+        log.warning("ROUTE_ALLOW_NO_AUTH=1 — route endpoints are unauthenticated")
+    else:
+        log.warning("ROUTE_API_KEY is not set — route endpoints will return 503")
+
+
+def require_api_key(x_route_api_key: Optional[str] = Header(None)) -> None:
+    if not ROUTE_API_KEY:
+        if ROUTE_ALLOW_NO_AUTH:
+            return
+        raise HTTPException(status_code=503, detail="Route API key not configured")
+    if not x_route_api_key or not hmac.compare_digest(
+        x_route_api_key.encode(), ROUTE_API_KEY.encode()
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def _acquire_slot(wait_s: float = 0.5) -> None:
+    # wait_s=0 from async endpoints so the event loop never blocks.
+    if not (_ROUTE_SLOTS.acquire(timeout=wait_s) if wait_s > 0
+            else _ROUTE_SLOTS.acquire(blocking=False)):
+        raise HTTPException(status_code=429, detail="Router busy, retry shortly")
+
+
+def _haversine_km(a: list[float], b: list[float]) -> float:
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    dp, dl = p2 - p1, math.radians(b[1] - a[1])
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6371.0 * math.asin(math.sqrt(h))
+
+
 # ── App setup ──────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="Drone Route KR",
@@ -68,8 +119,8 @@ app = FastAPI(
 )
 
 # Allowed browser origins (comma-separated env). Localhost is always allowed
-# so dev works without extra config. Set ALLOWED_ORIGINS on Railway to the
-# deployed frontend domain (e.g. https://frontend-production-4734.up.railway.app).
+# so dev works without extra config. The frontend calls this service through
+# its server-side proxy, so browsers normally never hit it directly.
 _default_origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
@@ -84,8 +135,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_default_origins + _extra_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Route-Api-Key"],
 )
 
 # DSM path from environment (set in root .env or as env var).
@@ -171,17 +222,37 @@ class RouteRequest(BaseModel):
         return v
 
 
+    @field_validator("no_fly_zones")
+    @classmethod
+    def validate_no_fly_zones(cls, v: list[list[list[float]]]) -> list[list[list[float]]]:
+        if len(v) > MAX_NO_FLY_ZONES:
+            raise ValueError(f"At most {MAX_NO_FLY_ZONES} no-fly zones")
+        for poly in v:
+            if len(poly) > MAX_ZONE_VERTICES:
+                raise ValueError(f"No-fly zone exceeds {MAX_ZONE_VERTICES} vertices")
+        return v
+
+    @model_validator(mode="after")
+    def validate_span(self) -> "RouteRequest":
+        if len(self.via_points) > MAX_VIA_POINTS:
+            raise ValueError(f"At most {MAX_VIA_POINTS} via_points")
+        pts = [self.start] + self.via_points + [self.end]
+        for i in range(len(pts) - 1):
+            seg = _haversine_km(pts[i], pts[i + 1])
+            if seg > MAX_ROUTE_SPAN_KM:
+                raise ValueError(
+                    f"Route segment {i + 1} is {seg:.1f} km (max {MAX_ROUTE_SPAN_KM:.0f} km)")
+        return self
+
+
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 @app.get("/health")
 def health_check() -> dict:
+    """Liveness + per-region availability. Never exposes DSM paths/buckets."""
     regions = {
         r.key: {
             "label": r.label,
-            "dsm_path": r.dsm_path,
             "dsm_loaded": _dsm_reachable(r.dsm_path),
-            "dsm_remote": _is_remote(r.dsm_path),
-            "center": r.center,
-            "max_altitude_m": r.max_altitude_m,
         }
         for r in REGIONS.values()
     }
@@ -190,10 +261,7 @@ def health_check() -> dict:
         "algorithm": ROUTING_ALGORITHM,
         "default_region": DEFAULT_REGION,
         "regions": regions,
-        # Back-compat: top-level fields reflect the default region's DSM.
         "dsm_loaded": regions[DEFAULT_REGION]["dsm_loaded"],
-        "dsm_path": regions[DEFAULT_REGION]["dsm_path"],
-        "dsm_remote": regions[DEFAULT_REGION]["dsm_remote"],
     }
 
 
@@ -222,7 +290,7 @@ def _resolve_algorithm(req: RouteRequest) -> str:
     return ROUTING_ALGORITHM
 
 
-@app.post("/api/route")
+@app.post("/api/route", dependencies=[Depends(require_api_key)])
 def compute_route(req: RouteRequest) -> dict:
     """
     Compute a terrain-aware 3D flight path through one or more GPS waypoints.
@@ -243,12 +311,7 @@ def compute_route(req: RouteRequest) -> dict:
     if not _dsm_reachable(dsm_path):
         raise HTTPException(
             status_code=503,
-            detail=(
-                f"DSM file not found at '{dsm_path}' "
-                f"for region '{req.region or DEFAULT_REGION}'. "
-                "Place the region's GeoTIFF in the data/ directory, or point "
-                "its DSM env var at a /vsis3/ or /vsicurl/ bucket URL."
-            ),
+            detail=f"Terrain data unavailable for region '{req.region or DEFAULT_REGION}'",
         )
 
     # Select routing function
@@ -259,6 +322,7 @@ def compute_route(req: RouteRequest) -> dict:
 
     all_waypoints: list[tuple[float, float, float]] = []
 
+    _acquire_slot()
     try:
         for i in range(len(checkpoints) - 1):
             seg_start = checkpoints[i]
@@ -281,7 +345,10 @@ def compute_route(req: RouteRequest) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Routing error: {exc}") from exc
+        log.exception("Routing error")
+        raise HTTPException(status_code=500, detail="Routing error") from exc
+    finally:
+        _ROUTE_SLOTS.release()
 
     # Build GeoJSON LineString (x=lon, y=lat, z=alt)
     coordinates = [[lon, lat, alt] for lat, lon, alt in all_waypoints]
@@ -306,7 +373,7 @@ def compute_route(req: RouteRequest) -> dict:
     return {"type": "FeatureCollection", "features": [feature]}
 
 
-@app.post("/api/route/stream")
+@app.post("/api/route/stream", dependencies=[Depends(require_api_key)])
 async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
     """
     Stream routing progress as Server-Sent Events (SSE).
@@ -327,17 +394,13 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
     if not _dsm_reachable(dsm_path):
         raise HTTPException(
             status_code=503,
-            detail=(
-                f"DSM file not found at '{dsm_path}' "
-                f"for region '{req.region or DEFAULT_REGION}'. "
-                "Place the region's GeoTIFF in the data/ directory, or point "
-                "its DSM env var at a /vsis3/ or /vsicurl/ bucket URL."
-            ),
+            detail=f"Terrain data unavailable for region '{req.region or DEFAULT_REGION}'",
         )
 
     algo = _resolve_algorithm(req)
     stream_fn = plan_route_stream_dstar if algo == "dstar" else plan_route_stream
 
+    _acquire_slot(wait_s=0)
     q: asyncio.Queue = asyncio.Queue()
     loop = asyncio.get_event_loop()
 
@@ -357,11 +420,17 @@ async def stream_route_sse(req: RouteRequest) -> StreamingResponse:
                 relative_altitude=region.relative_altitude,
             ):
                 asyncio.run_coroutine_threadsafe(q.put(event), loop)
-        except Exception as exc:
+        except ValueError as exc:
             asyncio.run_coroutine_threadsafe(
                 q.put({"type": "error", "message": str(exc)}), loop
             )
+        except Exception:
+            log.exception("Streaming routing error")
+            asyncio.run_coroutine_threadsafe(
+                q.put({"type": "error", "message": "Routing error"}), loop
+            )
         finally:
+            _ROUTE_SLOTS.release()
             asyncio.run_coroutine_threadsafe(q.put(None), loop)
 
     threading.Thread(target=worker, daemon=True).start()

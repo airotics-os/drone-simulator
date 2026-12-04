@@ -22,6 +22,9 @@
 # Env:
 #   FRONTEND_URL   deployed frontend origin (default below)
 #   RELAY_TOKEN    must match RELAY_TOKEN set on the Railway frontend
+#   BRIDGE_SECRET  must match BRIDGE_SECRET on the frontend; the public
+#                  WebSocket rejects any client without a token signed by it
+#   PHONE_IP       optional: pin MAVLink to this phone IP (else first sender)
 #   WS_PORT        local WebSocket port (default 3001)
 set -euo pipefail
 
@@ -30,6 +33,20 @@ WS_PORT="${WS_PORT:-3001}"
 MAVLINK_PORT="${MAVLINK_PORT:-14550}"
 FRONTEND_URL="${FRONTEND_URL:-https://frontend-production-4734.up.railway.app}"
 RELAY_TOKEN="${RELAY_TOKEN:-}"
+BRIDGE_SECRET="${BRIDGE_SECRET:-}"
+LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/rd-bridge}"
+mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR"
+
+# The WebSocket below is published to the internet; never run it open.
+if [[ -z "$BRIDGE_SECRET" ]]; then
+  echo "BRIDGE_SECRET is not set — refusing to expose an unauthenticated bridge." >&2
+  echo "Set it to the same value as BRIDGE_SECRET on the frontend." >&2
+  exit 1
+fi
+if [[ -z "$RELAY_TOKEN" ]]; then
+  echo "RELAY_TOKEN is not set — the frontend would reject the tunnel URL." >&2
+  exit 1
+fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$SCRIPT_DIR/backend"
 
@@ -56,7 +73,8 @@ PYBIN="$BACKEND_DIR/venv/bin/python"
 # 1. MAVLink->WS backend in RosettaDrone mode (commands auto-routed to the phone).
 (
   cd "$BACKEND_DIR"
-  MAVLINK_TARGET=rosettadrone \
+  MAVLINK_TARGET=rosettadrone BRIDGE_SECRET="$BRIDGE_SECRET" \
+  MAVLINK_SOURCE_IP="$PHONE_IP" WS_HOST=127.0.0.1 \
   SITL_CMD_HOST="${PHONE_IP:-0.0.0.0}" SITL_CMD_PORT="$MAVLINK_PORT" \
   MAVLINK_PORT="$MAVLINK_PORT" WS_PORT="$WS_PORT" \
     "$PYBIN" main.py
@@ -64,7 +82,7 @@ PYBIN="$BACKEND_DIR/venv/bin/python"
 BACK_PID=$!
 
 # 2. Public WSS tunnel to the local WebSocket (Cloudflare quick tunnel).
-CF_LOG=/tmp/cf-bridge.log
+CF_LOG="$LOG_DIR/cloudflared.log"
 : >"$CF_LOG"
 cloudflared tunnel --url "http://localhost:$WS_PORT" --no-autoupdate >"$CF_LOG" 2>&1 &
 TUNNEL_PID=$!
@@ -87,10 +105,6 @@ fi
 echo
 echo "════════════════════════════════════════════════════════════════"
 echo " Telemetry WebSocket (public):  $WSS_URL"
-if [[ -z "$RELAY_TOKEN" ]]; then
-  echo " WARNING: RELAY_TOKEN is empty — set it to match the Railway frontend"
-  echo "          so the frontend accepts the published URL."
-fi
 echo " Publishing this URL to $FRONTEND_URL/api/relay every 30s."
 echo " The frontend resolves it at runtime — no rebuild, no fixed domain."
 echo "════════════════════════════════════════════════════════════════"

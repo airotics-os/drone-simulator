@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useDroneStore } from "@/context/droneStore";
 import { useMediaStore, type VideoStreamType } from "@/context/mediaStore";
+import { fetchRelay, withBridgeToken } from "@/lib/bridgeRelay";
 
 /**
  * Registers a live camera feed for the active drone so <LiveVideoFeed> can play
@@ -24,6 +25,20 @@ const ENV_TYPE = (process.env.NEXT_PUBLIC_DRONE_VIDEO_TYPE?.trim() ||
   "auto") as VideoStreamType;
 const TELEMETRY_SOURCE = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
 
+/** True when `url` is a WebSocket on the MAVLink bridge's host. */
+function isBridgeUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "ws:" && u.protocol !== "wss:") return false;
+    const bridge = new URL(
+      process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001",
+    );
+    return u.host === bridge.host;
+  } catch {
+    return false;
+  }
+}
+
 /** Turn a relay WS origin (wss://host) into its "/video" sibling path. */
 function deriveVideoUrl(relayUrl: string): string {
   try {
@@ -39,18 +54,20 @@ async function resolveVideoUrl(): Promise<{
   url: string;
   type: VideoStreamType;
 } | null> {
-  if (ENV_URL) return { url: ENV_URL, type: ENV_TYPE };
-  if (TELEMETRY_SOURCE !== "mavlink") return null;
-  try {
-    const res = await fetch("/api/relay", { cache: "no-store" });
-    if (res.ok) {
-      const data = (await res.json()) as { url?: string | null };
-      if (data?.url) return { url: deriveVideoUrl(data.url), type: "ws-mp4" };
+  if (ENV_URL) {
+    // An explicit feed served by the bridge itself (e.g. ws://host:3001/video)
+    // needs the bridge token too. Only attach it for the bridge's own host so
+    // the token is never sent to a third-party video server.
+    if (isBridgeUrl(ENV_URL)) {
+      const { token } = await fetchRelay();
+      return { url: withBridgeToken(ENV_URL, token), type: ENV_TYPE };
     }
-  } catch {
-    /* no relay published — fall through */
+    return { url: ENV_URL, type: ENV_TYPE };
   }
-  return null;
+  if (TELEMETRY_SOURCE !== "mavlink") return null;
+  const { url, token } = await fetchRelay();
+  if (!url) return null;
+  return { url: withBridgeToken(deriveVideoUrl(url), token), type: "ws-mp4" };
 }
 
 export function useDroneMedia() {

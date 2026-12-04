@@ -42,14 +42,35 @@ pnpm install
 
 Copy `.env.example` → `.env` and fill in:
 
-| Var                               | Used for                                       |
-| --------------------------------- | ---------------------------------------------- |
-| `NEXT_PUBLIC_CESIUM_ION_TOKEN`    | Cesium Ion world terrain + imagery             |
-| `NEXT_PUBLIC_MAPBOX_TOKEN`        | Mapbox basemap fallback                        |
-| `NEXT_PUBLIC_OPENWEATHER_API_KEY` | Weather overlay                                |
-| `NEXT_PUBLIC_TELEMETRY_SOURCE`    | `mavlink` or `simulation`                      |
-| `NEXT_PUBLIC_MAVLINK_WS_URL`      | Backend WS URL (default `ws://localhost:3001`) |
-| `ANTHROPIC_API_KEY`               | Chatbot route (`/api/chat`)                    |
+| Var                                                  | Used for                                       |
+| ---------------------------------------------------- | ---------------------------------------------- |
+| `NEXT_PUBLIC_CESIUM_ION_TOKEN`                       | Cesium Ion world terrain + imagery             |
+| `NEXT_PUBLIC_MAPBOX_TOKEN`                           | Mapbox basemap fallback                        |
+| `NEXT_PUBLIC_OPENWEATHER_API_KEY`                    | Weather overlay                                |
+| `NEXT_PUBLIC_TELEMETRY_SOURCE`                       | `mavlink` or `simulation`                      |
+| `NEXT_PUBLIC_MAVLINK_WS_URL`                         | Backend WS URL (default `ws://localhost:3001`) |
+| `ANTHROPIC_API_KEY`                                  | Chatbot route (`/api/chat`)                    |
+| `AUTH_SECRET`, `OPERATOR_EMAIL`, `OPERATOR_PASSWORD` | Operator login (required in production)        |
+| `BRIDGE_SECRET`                                      | Signs WebSocket tokens for the MAVLink bridge  |
+| `RELAY_TOKEN`                                        | Auth for the bridge's `/api/relay` heartbeat   |
+| `ROUTE_API_KEY`                                      | Auth between Next.js and the route planner     |
+
+### Security model
+
+- Every page and API route requires an operator session (`src/proxy.ts`).
+  With no `AUTH_SECRET`/`OPERATOR_PASSWORD`, `pnpm dev` runs with auth
+  **disabled**; a production server fails closed instead.
+- The MAVLink bridge refuses to start without `BRIDGE_SECRET` (or the
+  explicit local-only opt-out `BRIDGE_ALLOW_NO_AUTH=1`, which the SITL
+  compose file uses on a loopback-only port). Browsers get short-lived
+  tokens from `/api/relay`.
+- The bridge rejects missions outside its limits (`MISSION_MAX_*`,
+  `MISSION_GEOFENCE`) and locks MAVLink to one source host
+  (`MAVLINK_SOURCE_IP` to pin it).
+- The AI assistant needs an on-screen confirmation before it starts or
+  resumes a mission on a live drone, and before deletes.
+- The route planner requires `ROUTE_API_KEY` (or `ROUTE_ALLOW_NO_AUTH=1`
+  for local dev) and caps route size and concurrency.
 
 ### 3. Start the MAVLink stack
 

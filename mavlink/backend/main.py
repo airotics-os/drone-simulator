@@ -25,6 +25,7 @@ from typing import Any, Optional
 
 from pymavlink.dialects.v20 import common as mavlink2
 
+import auth
 import commands
 import flight_logger as flog
 from models import DroneTelemetry, MissionOffset
@@ -45,6 +46,11 @@ SITL_CMD_PORT = int(os.environ.get("SITL_CMD_PORT", "14560"))
 MAVLINK_TARGET = os.environ.get("MAVLINK_TARGET", "sitl").lower()
 
 HEARTBEAT_TIMEOUT_S = 5.0
+
+# Pin the MAVLink telemetry/command peer to one IP (the phone or SITL host).
+# Unset: lock to the first sender, re-lockable after SOURCE_RELOCK_S silence.
+MAVLINK_SOURCE_IP = os.environ.get("MAVLINK_SOURCE_IP", "").strip()
+SOURCE_RELOCK_S = float(os.environ.get("MAVLINK_SOURCE_RELOCK_S", "15"))
 GCS_SYSID = 255
 GCS_COMPID = 190
 
@@ -62,6 +68,8 @@ class _MavlinkProtocol(asyncio.DatagramProtocol):
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         if not self.is_command_socket:
+            if not self.bridge.accept_telemetry_source(addr):
+                return
             if self.bridge.sitl_addr is None:
                 self.bridge.sitl_addr = addr
                 log.info("Telemetry source captured: %s:%d", addr[0], addr[1])
@@ -99,10 +107,50 @@ class Bridge:
         self.mav = self.parser
 
         self.sitl_addr: Optional[tuple[str, int]] = None
+        self._source_ip: Optional[str] = None
+        self._source_last_seen = 0.0
+        self._rejected_packets = 0
         self._cmd_addr: tuple[str, int] = (SITL_CMD_HOST, SITL_CMD_PORT)
         self._telemetry_transport: Optional[asyncio.DatagramTransport] = None
         self._command_transport: Optional[asyncio.DatagramTransport] = None
         self.server: Optional[WsServer] = None
+
+    # ── Telemetry source lock ─────────────────────────────────────────
+
+    def accept_telemetry_source(self, addr: tuple[str, int]) -> bool:
+        """Only one host may feed telemetry (and so receive commands).
+
+        With MAVLINK_SOURCE_IP set, only that IP is accepted. Otherwise the
+        first sender is locked in, and another host can take over only after
+        the current source has been silent for SOURCE_RELOCK_S (e.g. the
+        phone reconnected with a new DHCP address) AND the aircraft was not
+        last seen armed. Without this, any host on
+        the network could hijack the command channel or spoof telemetry.
+        """
+        ip = addr[0]
+        now = time.monotonic()
+        if MAVLINK_SOURCE_IP:
+            ok = ip == MAVLINK_SOURCE_IP
+        elif self._source_ip is None or ip == self._source_ip:
+            ok = True
+        else:
+            # Never hand the link to another host while the aircraft was last
+            # seen armed: mid-flight, only the original source may come back.
+            armed = any(d.isArmed for d in self.drones.values())
+            ok = not armed and now - self._source_last_seen > SOURCE_RELOCK_S
+            if ok:
+                log.warning("Telemetry source changed %s → %s after %.0fs of silence",
+                            self._source_ip, ip, now - self._source_last_seen)
+                self.sitl_addr = None
+        if ok:
+            self._source_ip = ip
+            self._source_last_seen = now
+        else:
+            self._rejected_packets += 1
+            if self._rejected_packets in (1, 100) or self._rejected_packets % 1000 == 0:
+                log.warning("Ignoring MAVLink from %s (locked to %s; %d dropped)",
+                            ip, MAVLINK_SOURCE_IP or self._source_ip, self._rejected_packets)
+        return ok
 
     # ── UDP send paths ────────────────────────────────────────────────
 
@@ -251,12 +299,13 @@ async def _watchdog_loop(bridge: Bridge) -> None:
 # ── Entrypoint ────────────────────────────────────────────────────────
 
 async def _run() -> None:
+    auth.check_config()
     bridge = Bridge()
     loop = asyncio.get_running_loop()
 
     telemetry_transport, _ = await loop.create_datagram_endpoint(
         lambda: _MavlinkProtocol(bridge, is_command_socket=False),
-        local_addr=("0.0.0.0", MAVLINK_PORT),
+        local_addr=(os.environ.get("MAVLINK_BIND", "0.0.0.0"), MAVLINK_PORT),
     )
     bridge._telemetry_transport = telemetry_transport
     log.info("Listening for MAVLink on UDP %d", MAVLINK_PORT)

@@ -48,8 +48,6 @@
   "login.authenticating": "인증 중...",
   "login.initiateSession": "세션 시작",
   "login.accessDenied": "접근 거부: 잘못된 인증 정보",
-  "login.demo": "데모:",
-  "login.autoFill": "자동 입력",
 
   "dashboard.commandInterface": "지휘 인터페이스 v2.4",
   "dashboard.systemOverview": "시스템 개요",

@@ -14,14 +14,17 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 from typing import TYPE_CHECKING, Any
 
 import websockets
 from websockets.asyncio.server import ServerConnection, serve
 
+import auth
 import commands
 import flight_logger as flog
+from mission_limits import validate_mission
 from broadcast_filter import BroadcastFilter
 from models import MissionOffset, Waypoint
 
@@ -36,6 +39,10 @@ _DRAIN_CONSTANT = 0.008
 _BROADCAST_HZ = 4
 _BROADCAST_DT = 1.0 / _BROADCAST_HZ
 
+_CMD_BURST = 10
+# Never rate-limited: stopping the aircraft must always get through.
+_SAFETY_COMMANDS = frozenset({"RTL", "ABORT", "LAND", "PAUSE"})
+
 _ACK_NAMES = {
     0: "ACCEPTED", 1: "TEMPORARILY_REJECTED", 2: "DENIED",
     3: "UNSUPPORTED", 4: "FAILED", 5: "IN_PROGRESS",
@@ -49,6 +56,7 @@ class WsServer:
         self._clients: set[ServerConnection] = set()
         self._broadcast_task: asyncio.Task | None = None
         self._filter = BroadcastFilter()
+        self._arming = asyncio.Lock()
         # Optional live-video relay (video.VideoRelay). Clients connecting on the
         # "/video" path are handed to it instead of the command/telemetry
         # pipeline, so live video rides the same port + tunnel as telemetry.
@@ -56,7 +64,13 @@ class WsServer:
 
     async def start(self) -> None:
         self._broadcast_task = asyncio.create_task(self._broadcast_loop())
-        server = await serve(self._on_connection, host="0.0.0.0", port=self.port)
+        server = await serve(
+            self._on_connection,
+            host=os.environ.get("WS_HOST", "0.0.0.0"),
+            port=self.port,
+            process_request=auth.process_request,
+            max_size=2 * 1024 * 1024,
+        )
         log.info("WebSocket server running on port %d", self.port)
         await server.wait_closed()
 
@@ -89,6 +103,9 @@ class WsServer:
 
         self._clients.add(ws)
         log.info("Client connected (%d total)", len(self._clients))
+        # Per-connection flood guard: at most _CMD_BURST commands per second.
+        # Safety commands are never dropped.
+        window_start, window_count, warned = time.monotonic(), 0, False
         try:
             async for raw in ws:
                 if isinstance(raw, (bytes, bytearray)):
@@ -100,6 +117,23 @@ class WsServer:
                     cmd = json.loads(raw)
                 except json.JSONDecodeError:
                     continue
+                if not isinstance(cmd, dict):
+                    continue
+                if cmd.get("type") not in _SAFETY_COMMANDS:
+                    now = time.monotonic()
+                    if now - window_start >= 1.0:
+                        window_start, window_count, warned = now, 0, False
+                    window_count += 1
+                    if window_count > _CMD_BURST:
+                        if not warned:
+                            warned = True
+                            log.warning("Rate limit: dropping commands from a client")
+                            await ws.send(json.dumps({
+                                "type": "command_error",
+                                "command": cmd.get("type"),
+                                "error": "Too many commands; dropped (safety commands still accepted)",
+                            }))
+                        continue
                 asyncio.create_task(self._handle_command(cmd))
         except websockets.ConnectionClosed:
             pass
@@ -181,7 +215,10 @@ class WsServer:
         try:
             rosetta = self.bridge.target == "rosettadrone"
             if cmd_type == "ARM_AND_START":
-                await self._arm_and_start(sys_id, cmd.get("waypoints") or [])
+                if self._arming.locked():
+                    raise RuntimeError("An ARM_AND_START is already in progress")
+                async with self._arming:
+                    await self._arm_and_start(sys_id, cmd.get("waypoints") or [])
             elif cmd_type == "PAUSE":
                 flog.on_command(sys_id, "PAUSE")
                 # RosettaDrone pauses the waypoint mission via DO_PAUSE_CONTINUE;
@@ -232,7 +269,18 @@ class WsServer:
         # route, waits until the operator has lifted off, then re-uploads so
         # RosettaDrone's virtual-stick executor flies the waypoints.
         b = self.bridge
+        if not isinstance(raw_waypoints, list):
+            raise ValueError("waypoints must be a list")
         waypoints = [Waypoint.from_dict(wp) for wp in raw_waypoints]
+        # Reject unsafe missions before anything reaches the aircraft.
+        st0 = b.drones.get(sys_id)
+        known = bool(st0 and st0.has_position)
+        validate_mission(
+            waypoints,
+            (st0.latitude, st0.longitude) if known else None,
+            # GLOBAL_POSITION_INT: alt (MSL) - relative_alt (above home).
+            (st0.altitudeMSL - st0.altitudeAGL) if known else None,
+        )
 
         # Tag telemetry source BEFORE arm so startFlight logs as "mavlink"
         flog.set_telemetry_source(sys_id, "mavlink")
