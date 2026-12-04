@@ -41,7 +41,18 @@ if [[ ! -x "$BACKEND_DIR/venv/bin/python" ]]; then
   "$BACKEND_DIR/venv/bin/pip" install -q -r "$BACKEND_DIR/requirements.txt"
 fi
 
+# XML-escape values written into the plist (secrets may contain & < > " ').
+xml_escape() {
+  local s="$1"
+  s="${s//&/&amp;}"; s="${s//</&lt;}"; s="${s//>/&gt;}"
+  s="${s//\"/&quot;}"; s="${s//\'/&apos;}"
+  printf '%s' "$s"
+}
+
 # 2. Write the LaunchAgent. PATH includes Homebrew so cloudflared resolves.
+# umask 077: the plist holds secrets and must never be readable by others,
+# not even briefly before a chmod.
+umask 077
 BREW_BIN="$(dirname "$(command -v cloudflared)")"
 mkdir -p "$HOME/Library/LaunchAgents"
 cat > "$PLIST" <<EOF
@@ -58,10 +69,10 @@ cat > "$PLIST" <<EOF
   <key>WorkingDirectory</key><string>$SCRIPT_DIR</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>RELAY_TOKEN</key><string>$RELAY_TOKEN</string>
-    <key>BRIDGE_SECRET</key><string>$BRIDGE_SECRET</string>
+    <key>RELAY_TOKEN</key><string>$(xml_escape "$RELAY_TOKEN")</string>
+    <key>BRIDGE_SECRET</key><string>$(xml_escape "$BRIDGE_SECRET")</string>
     <key>LOG_DIR</key><string>$LOG_DIR</string>
-    <key>FRONTEND_URL</key><string>$FRONTEND_URL</string>
+    <key>FRONTEND_URL</key><string>$(xml_escape "$FRONTEND_URL")</string>
     <key>PATH</key><string>$BREW_BIN:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key><true/>

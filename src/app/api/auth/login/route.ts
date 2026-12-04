@@ -12,7 +12,11 @@ import { clientKey, rateLimit, tooManyRequests } from "@/lib/rateLimit";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const retry = rateLimit("login", clientKey(req), 10, 15 * 60_000);
+  // Per-client limit, plus a global one so rotating addresses cannot
+  // brute-force the single operator account.
+  const retry =
+    rateLimit("login", clientKey(req), 10, 15 * 60_000) ??
+    rateLimit("login-global", "all", 100, 15 * 60_000);
   if (retry !== null) return tooManyRequests(retry);
 
   let email = "";

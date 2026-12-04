@@ -40,6 +40,8 @@ _BROADCAST_HZ = 4
 _BROADCAST_DT = 1.0 / _BROADCAST_HZ
 
 _CMD_BURST = 10
+# Never rate-limited: stopping the aircraft must always get through.
+_SAFETY_COMMANDS = frozenset({"RTL", "ABORT", "LAND", "PAUSE"})
 
 _ACK_NAMES = {
     0: "ACCEPTED", 1: "TEMPORARILY_REJECTED", 2: "DENIED",
@@ -102,15 +104,10 @@ class WsServer:
         self._clients.add(ws)
         log.info("Client connected (%d total)", len(self._clients))
         # Per-connection flood guard: at most _CMD_BURST commands per second.
-        window_start, window_count = time.monotonic(), 0
+        # Safety commands are never dropped.
+        window_start, window_count, warned = time.monotonic(), 0, False
         try:
             async for raw in ws:
-                now = time.monotonic()
-                if now - window_start >= 1.0:
-                    window_start, window_count = now, 0
-                window_count += 1
-                if window_count > _CMD_BURST:
-                    continue
                 if isinstance(raw, (bytes, bytearray)):
                     try:
                         raw = raw.decode()
@@ -120,6 +117,23 @@ class WsServer:
                     cmd = json.loads(raw)
                 except json.JSONDecodeError:
                     continue
+                if not isinstance(cmd, dict):
+                    continue
+                if cmd.get("type") not in _SAFETY_COMMANDS:
+                    now = time.monotonic()
+                    if now - window_start >= 1.0:
+                        window_start, window_count, warned = now, 0, False
+                    window_count += 1
+                    if window_count > _CMD_BURST:
+                        if not warned:
+                            warned = True
+                            log.warning("Rate limit: dropping commands from a client")
+                            await ws.send(json.dumps({
+                                "type": "command_error",
+                                "command": cmd.get("type"),
+                                "error": "Too many commands; dropped (safety commands still accepted)",
+                            }))
+                        continue
                 asyncio.create_task(self._handle_command(cmd))
         except websockets.ConnectionClosed:
             pass
@@ -260,9 +274,13 @@ class WsServer:
         waypoints = [Waypoint.from_dict(wp) for wp in raw_waypoints]
         # Reject unsafe missions before anything reaches the aircraft.
         st0 = b.drones.get(sys_id)
-        origin = ((st0.latitude, st0.longitude)
-                  if st0 and st0.has_position else None)
-        validate_mission(waypoints, origin)
+        known = bool(st0 and st0.has_position)
+        validate_mission(
+            waypoints,
+            (st0.latitude, st0.longitude) if known else None,
+            # GLOBAL_POSITION_INT: alt (MSL) - relative_alt (above home).
+            (st0.altitudeMSL - st0.altitudeAGL) if known else None,
+        )
 
         # Tag telemetry source BEFORE arm so startFlight logs as "mavlink"
         flog.set_telemetry_source(sys_id, "mavlink")

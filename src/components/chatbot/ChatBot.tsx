@@ -1346,6 +1346,32 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
   return execute;
 }
 
+// ─── History limits ──────────────────────────────────────────────────────────
+// /api/chat rejects > 80 messages or > 256 KB; stay well under both.
+const MAX_HISTORY_MESSAGES = 60;
+const MAX_HISTORY_CHARS = 180_000;
+const MAX_AGENT_STEPS = 25;
+
+/**
+ * Drop the oldest turns until the history fits. Cuts only at a plain-text
+ * user message so a tool_use is never separated from its tool_result.
+ */
+function trimHistory(history: ApiMessage[]): ApiMessage[] {
+  const isTurnStart = (m: ApiMessage) =>
+    m.role === "user" && typeof m.content === "string";
+  const fits = (h: ApiMessage[]) =>
+    h.length <= MAX_HISTORY_MESSAGES &&
+    JSON.stringify(h).length <= MAX_HISTORY_CHARS;
+  let start = 0;
+  while (!fits(history.slice(start))) {
+    let next = start + 1;
+    while (next < history.length && !isTurnStart(history[next])) next++;
+    if (next >= history.length) break; // one oversized turn: send as is
+    start = next;
+  }
+  return start === 0 ? history : history.slice(start);
+}
+
 // ─── Main ChatBot Component ───────────────────────────────────────────────────
 
 export default function ChatBot() {
@@ -1383,103 +1409,116 @@ export default function ChatBot() {
 
   const runAgentLoop = useCallback(
     async (messages: ApiMessage[]) => {
-      let history = [...messages];
+      const history = [...messages];
 
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history }),
-        });
-
-        if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.error ?? "API error");
-        }
-
-        const data: {
-          content: ApiContentBlock[];
-          stop_reason: string;
-          error?: string;
-        } = await res.json();
-
-        // Guard against missing or malformed content
-        const contentBlocks: ApiContentBlock[] = Array.isArray(data.content)
-          ? data.content
-          : typeof data.content === "string"
-            ? [{ type: "text" as const, text: data.content }]
-            : [];
-
-        if (data.error) {
-          setDisplayMessages((prev) => [
-            ...prev,
-            { role: "assistant", content: `Error: ${data.error}` },
-          ]);
-          break;
-        }
-
-        // Add assistant response to history
-        history.push({ role: "assistant", content: contentBlocks });
-
-        if (data.stop_reason !== "tool_use") {
-          // Extract final text
-          const textBlock = contentBlocks.find((b) => b.type === "text");
-          if (textBlock?.text) {
+      try {
+        for (let step = 0; ; step++) {
+          if (step >= MAX_AGENT_STEPS) {
             setDisplayMessages((prev) => [
               ...prev,
-              { role: "assistant", content: textBlock.text! },
+              {
+                role: "assistant",
+                content: `Stopped after ${MAX_AGENT_STEPS} tool steps. Ask me to continue if needed.`,
+              },
             ]);
-          } else if (contentBlocks.length === 0) {
-            setDisplayMessages((prev) => [
-              ...prev,
-              { role: "assistant", content: t("chatbot.noResponse") },
-            ]);
+            break;
           }
-          break;
-        }
+          const res = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ messages: trimHistory(history) }),
+          });
 
-        // Execute tool calls
-        const toolUseBlocks = contentBlocks.filter(
-          (b) => b.type === "tool_use",
-        );
-        const toolResults: Array<{
-          type: "tool_result";
-          tool_use_id: string;
-          content: string;
-        }> = [];
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.error ?? "API error");
+          }
 
-        for (const block of toolUseBlocks) {
-          if (!block.id || !block.name) continue;
+          const data: {
+            content: ApiContentBlock[];
+            stop_reason: string;
+            error?: string;
+          } = await res.json();
 
-          // Show tool execution in chat
-          setDisplayMessages((prev) => [
-            ...prev,
-            {
-              role: "tool",
-              content: `⚙ Executing: ${block.name?.replace(/_/g, " ")}...`,
-            },
-          ]);
+          // Guard against missing or malformed content
+          const contentBlocks: ApiContentBlock[] = Array.isArray(data.content)
+            ? data.content
+            : typeof data.content === "string"
+              ? [{ type: "text" as const, text: data.content }]
+              : [];
 
-          const result = await executeToolCall(
-            block.name,
-            (block.input as Record<string, unknown>) ?? {},
+          if (data.error) {
+            setDisplayMessages((prev) => [
+              ...prev,
+              { role: "assistant", content: `Error: ${data.error}` },
+            ]);
+            break;
+          }
+
+          // Add assistant response to history
+          history.push({ role: "assistant", content: contentBlocks });
+
+          if (data.stop_reason !== "tool_use") {
+            // Extract final text
+            const textBlock = contentBlocks.find((b) => b.type === "text");
+            if (textBlock?.text) {
+              setDisplayMessages((prev) => [
+                ...prev,
+                { role: "assistant", content: textBlock.text! },
+              ]);
+            } else if (contentBlocks.length === 0) {
+              setDisplayMessages((prev) => [
+                ...prev,
+                { role: "assistant", content: t("chatbot.noResponse") },
+              ]);
+            }
+            break;
+          }
+
+          // Execute tool calls
+          const toolUseBlocks = contentBlocks.filter(
+            (b) => b.type === "tool_use",
           );
-          toolResults.push({
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: result,
+          const toolResults: Array<{
+            type: "tool_result";
+            tool_use_id: string;
+            content: string;
+          }> = [];
+
+          for (const block of toolUseBlocks) {
+            if (!block.id || !block.name) continue;
+
+            // Show tool execution in chat
+            setDisplayMessages((prev) => [
+              ...prev,
+              {
+                role: "tool",
+                content: `⚙ Executing: ${block.name?.replace(/_/g, " ")}...`,
+              },
+            ]);
+
+            const result = await executeToolCall(
+              block.name,
+              (block.input as Record<string, unknown>) ?? {},
+            );
+            toolResults.push({
+              type: "tool_result",
+              tool_use_id: block.id,
+              content: result,
+            });
+          }
+
+          // Add tool results to history
+          history.push({
+            role: "user",
+            content: toolResults as unknown as ApiContentBlock[],
           });
         }
-
-        // Add tool results to history
-        history.push({
-          role: "user",
-          content: toolResults as unknown as ApiContentBlock[],
-        });
+      } finally {
+        // Keep what already happened (incl. executed tools) even if a later
+        // request fails, so the model's context matches the app state.
+        apiMessagesRef.current = trimHistory(history);
       }
-
-      apiMessagesRef.current = history;
     },
     [executeToolCall, t],
   );

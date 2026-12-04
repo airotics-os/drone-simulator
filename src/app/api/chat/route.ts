@@ -725,7 +725,10 @@ const tools = [
 ];
 
 // Abuse limits: this route spends the server's Anthropic key.
+// New user turns are limited per minute; each turn may take many tool-use
+// round trips, which count against a separate, larger allowance.
 const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT_PER_MIN ?? 20);
+const CHAT_STEP_LIMIT = CHAT_RATE_LIMIT * 8;
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGES = 80;
 
@@ -736,9 +739,6 @@ export async function POST(req: NextRequest) {
       { status: 503 },
     );
   }
-
-  const retry = rateLimit("chat", clientKey(req), CHAT_RATE_LIMIT, 60_000);
-  if (retry !== null) return tooManyRequests(retry);
 
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > MAX_BODY_BYTES) {
@@ -765,6 +765,16 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
+
+  // A new turn ends in a plain-text user message; a tool-loop continuation
+  // ends in tool_result blocks.
+  const last = messages[messages.length - 1] as { content?: unknown };
+  const isNewTurn = typeof last?.content === "string";
+  const key = clientKey(req);
+  const retry =
+    rateLimit("chat-steps", key, CHAT_STEP_LIMIT, 60_000) ??
+    (isNewTurn ? rateLimit("chat-turns", key, CHAT_RATE_LIMIT, 60_000) : null);
+  if (retry !== null) return tooManyRequests(retry);
 
   try {
     const response = await fetch(ANTHROPIC_API_URL, {

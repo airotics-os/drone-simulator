@@ -123,7 +123,8 @@ class Bridge:
         With MAVLINK_SOURCE_IP set, only that IP is accepted. Otherwise the
         first sender is locked in, and another host can take over only after
         the current source has been silent for SOURCE_RELOCK_S (e.g. the
-        phone reconnected with a new DHCP address). Without this, any host on
+        phone reconnected with a new DHCP address) AND the aircraft was not
+        last seen armed. Without this, any host on
         the network could hijack the command channel or spoof telemetry.
         """
         ip = addr[0]
@@ -133,7 +134,10 @@ class Bridge:
         elif self._source_ip is None or ip == self._source_ip:
             ok = True
         else:
-            ok = now - self._source_last_seen > SOURCE_RELOCK_S
+            # Never hand the link to another host while the aircraft was last
+            # seen armed: mid-flight, only the original source may come back.
+            armed = any(d.isArmed for d in self.drones.values())
+            ok = not armed and now - self._source_last_seen > SOURCE_RELOCK_S
             if ok:
                 log.warning("Telemetry source changed %s → %s after %.0fs of silence",
                             self._source_ip, ip, now - self._source_last_seen)

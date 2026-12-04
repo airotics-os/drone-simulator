@@ -514,7 +514,8 @@ export default function LoginPage() {
                 <div className="relative group">
                   <Input
                     id="email"
-                    type="email"
+                    type="text"
+                    autoComplete="username"
                     placeholder={t("login.enterID")}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}

@@ -91,7 +91,9 @@ def require_api_key(x_route_api_key: Optional[str] = Header(None)) -> None:
         if ROUTE_ALLOW_NO_AUTH:
             return
         raise HTTPException(status_code=503, detail="Route API key not configured")
-    if not x_route_api_key or not hmac.compare_digest(x_route_api_key, ROUTE_API_KEY):
+    if not x_route_api_key or not hmac.compare_digest(
+        x_route_api_key.encode(), ROUTE_API_KEY.encode()
+    ):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 

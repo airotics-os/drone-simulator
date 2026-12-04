@@ -63,7 +63,7 @@ def verify_token(token: str | None, now: float | None = None) -> bool:
     if exp < now or exp > now + _MAX_TTL_S:
         return False
     expected = hmac.new(BRIDGE_SECRET.encode(), f"bridge:{exp}".encode(), sha256).hexdigest()
-    return hmac.compare_digest(sig, expected)
+    return hmac.compare_digest(sig.encode(), expected.encode())
 
 
 def process_request(connection, request):
