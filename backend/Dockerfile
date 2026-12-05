@@ -24,5 +24,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . ./
 
+# Run as an unprivileged user.
+# The service only reads /app, so root-owned files are fine.
+RUN useradd --system --uid 10001 --no-create-home app
+USER app
+
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-8000}"]

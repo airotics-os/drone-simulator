@@ -1,8 +1,0 @@
----
-description: 
-globs: 
-alwaysApply: true
----
-check all my codebase before starting to code and save it in your memmory 
-if there is any changes made check again what was changed 
-if not use the old memorry

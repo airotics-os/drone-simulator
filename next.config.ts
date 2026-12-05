@@ -31,9 +31,9 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
-  // Emit source maps in prod so runtime errors in the deployed bundle
-  // can be traced back to the original TS source.
-  productionBrowserSourceMaps: true,
+  // Browser source maps are off in production (they would publish the full
+  // TS source). Set SOURCE_MAPS=1 at build time to debug a build.
+  productionBrowserSourceMaps: process.env.SOURCE_MAPS === "1",
   // NEXT_PUBLIC_CESIUM_BASE_URL exposed to the client for Cesium asset path
   env: {
     NEXT_PUBLIC_CESIUM_BASE_URL: "/Cesium",
