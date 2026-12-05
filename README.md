@@ -118,8 +118,9 @@ marker once SITL has a GPS fix.
 
 ## Flying a real drone
 
-A DJI Mini 2 can be flown through
-[RosettaDrone](https://github.com/RosettaDrone/rosettadrone) on an Android
+A DJI Mini 2 can be flown through RosettaDrone (the
+[Mini 2 fork](https://github.com/m4xw/rosettadrone_mini2) of
+[RosettaDrone](https://github.com/RosettaDrone/rosettadrone)) on an Android
 phone connected to the controller. The phone sends MAVLink over UDP to the
 bridge on the same Wi-Fi. A Cloudflare tunnel exposes only the bridge's
 WebSocket to the deployed frontend.
