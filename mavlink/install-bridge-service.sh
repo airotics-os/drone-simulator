@@ -19,7 +19,21 @@ BACKEND_DIR="$SCRIPT_DIR/backend"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 FRONTEND_URL="${FRONTEND_URL:-}"
 
+# Remove agents installed under an older/different label that run this same
+# bridge script, so a relabelled install never leaves two bridges running.
+remove_other_bridge_agents() {
+  local f
+  for f in "$HOME"/Library/LaunchAgents/*rd-bridge*.plist; do
+    [[ -e "$f" && "$f" != "$PLIST" ]] || continue
+    grep -qF "run-railway-bridge.sh" "$f" || continue
+    launchctl unload "$f" 2>/dev/null || true
+    rm -f "$f"
+    echo "Removed previous bridge agent: $(basename "$f")"
+  done
+}
+
 if [[ "${1:-}" == "uninstall" ]]; then
+  remove_other_bridge_agents
   launchctl unload "$PLIST" 2>/dev/null || true
   rm -f "$PLIST"
   echo "Uninstalled $LABEL."
@@ -87,12 +101,13 @@ EOF
 chmod 600 "$PLIST"
 
 # 3. (Re)load it.
+remove_other_bridge_agents
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
 
 echo "Installed + started $LABEL."
 echo "  logs:      tail -f $LOG_DIR/out.log $LOG_DIR/err.log"
-echo "  status:    launchctl list | grep $LABEL"
+echo "  status:    launchctl list | grep -F \"$LABEL\""
 echo "  stop:      ./install-bridge-service.sh uninstall"
 echo
 echo "Note: runs while this Mac is awake. Disable App Nap / enable 'prevent"
