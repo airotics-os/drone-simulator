@@ -196,4 +196,5 @@ railway up --service backend  --detach     # from mavlink/backend/
 
 ## License
 
-Proprietary — see project owners.
+[MIT](LICENSE). To report a security issue, see [SECURITY.md](SECURITY.md);
+please don't open a public issue for it.
