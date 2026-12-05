@@ -179,17 +179,17 @@ If those don't appear within ~10 seconds of opening RosettaDrone, see
 
 ## Cloud frontend (Railway) + local telemetry relay
 
-The simulator is deployed on Railway:
+The simulator can be deployed on Railway as three services:
 
-| Service               | URL                                             | Role                        |
-| --------------------- | ----------------------------------------------- | --------------------------- |
-| `frontend`            | `frontend-production-4734.up.railway.app`       | the simulator UI            |
-| `drone-route-backend` | `drone-route-backend-production.up.railway.app` | DSM terrain routing (A*/D*) |
-| `backend`             | `backend-production-4b7e.up.railway.app`        | MAVLink→WebSocket bridge    |
+| Service               | Role                        |
+| --------------------- | --------------------------- |
+| `frontend`            | the simulator UI            |
+| `drone-route-backend` | DSM terrain routing (A*/D*) |
+| `backend`             | MAVLink→WebSocket bridge    |
 
-The frontend already points at these (`NEXT_PUBLIC_DRONE_ROUTE_URL`,
-`NEXT_PUBLIC_MAVLINK_WS_URL`). The default routing region is **Chichawatni
-Tehsil** (Pakistan); South Korea is still selectable in the region picker.
+The frontend reaches the route planner server-side through `DRONE_ROUTE_URL`
+(+ `ROUTE_API_KEY`) and the bridge through `NEXT_PUBLIC_MAVLINK_WS_URL` or the
+runtime relay below.
 
 **Why the phone can't talk to Railway directly:** RosettaDrone emits MAVLink
 over **UDP** (and video over UDP/RTP) to a GCS IP. Railway's public networking
@@ -217,30 +217,32 @@ rebuild and no owned domain.
 One-time setup — set a shared token on the frontend (any random string):
 
 ```bash
-railway variables --service frontend --set "RELAY_TOKEN=<random>"
+railway variables --service frontend --set "RELAY_TOKEN=<random>" \
+  --set "BRIDGE_SECRET=<random>"
 railway up --service frontend --ci          # deploy once
 ```
 
 Run the bridge (from `mavlink/`, `brew install cloudflared` first):
 
 ```bash
-RELAY_TOKEN=<same> ./run-railway-bridge.sh
+FRONTEND_URL=https://<your-frontend> RELAY_TOKEN=<same> BRIDGE_SECRET=<same> \
+  ./run-railway-bridge.sh
 ```
 
 The phone's command address is **auto-learned** from its telemetry, so no phone
-IP is needed. DSM routing (incl. Chichawatni) needs none of this — it already
-runs entirely on Railway.
+IP is needed. DSM routing needs none of this — it runs entirely server-side.
 
 ### Always-on (launchd)
 
 To keep the bridge running and auto-restart it (starts at login):
 
 ```bash
-RELAY_TOKEN=<same> ./install-bridge-service.sh     # ./install-bridge-service.sh uninstall to remove
+FRONTEND_URL=https://<your-frontend> RELAY_TOKEN=<same> BRIDGE_SECRET=<same> \
+  ./install-bridge-service.sh     # ./install-bridge-service.sh uninstall to remove
 ```
 
 It creates the backend venv, installs a `launchd` agent (`RunAtLoad` +
-`KeepAlive`), and logs to `/tmp/rd-bridge.{out,err}.log`. It's "up" while the
+`KeepAlive`), and logs to `~/Library/Logs/rd-bridge/`. It's "up" while the
 Mac is awake — `caffeinate` or a non-sleeping always-on host gives true 24/7.
 
 ---

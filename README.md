@@ -138,13 +138,14 @@ Supported frontend commands (JSON over WS):
 
 ## Deployment (Railway)
 
-Project: **drone UTM** (workspace: _Jacob's Projects_). Two services
-deployed from this repo:
+The repo can be deployed to [Railway](https://railway.app) (or any host that
+runs Node and Docker) as three services:
 
-| Service    | Builder            | Root               | URL                                                        |
-| ---------- | ------------------ | ------------------ | ---------------------------------------------------------- |
-| `frontend` | RAILPACK (webpack) | repo root          | https://frontend-production-4734.up.railway.app            |
-| `backend`  | Dockerfile         | `mavlink/backend/` | https://backend-production-4b7e.up.railway.app (WebSocket) |
+| Service               | Builder            | Root               | Exposes                        |
+| --------------------- | ------------------ | ------------------ | ------------------------------ |
+| `frontend`            | RAILPACK (webpack) | repo root          | the Next.js app (HTTPS)        |
+| `backend`             | Dockerfile         | `mavlink/backend/` | the MAVLink bridge (WebSocket) |
+| `drone-route-backend` | Dockerfile         | `backend/`         | the DSM route planner (HTTP)   |
 
 Deploy config lives in two files:
 
@@ -157,9 +158,13 @@ Deploy config lives in two files:
 Required service env vars:
 
 - `frontend`: all `NEXT_PUBLIC_*` vars + `ANTHROPIC_API_KEY` +
+  the auth secrets from the Security model section + `DRONE_ROUTE_URL` and
+  `ROUTE_API_KEY` (route planner) +
   `HOSTNAME=0.0.0.0` (so the standalone Next server binds to the
   interface Railway's healthcheck probes).
-- `backend`: `MAVLINK_PORT`, `SITL_CMD_HOST`, `SITL_CMD_PORT`.
+- `backend`: `MAVLINK_PORT`, `SITL_CMD_HOST`, `SITL_CMD_PORT`, `BRIDGE_SECRET`.
+- `drone-route-backend`: `ROUTE_API_KEY` (same value as the frontend) and the
+  `DSM_PATH_*` variables for your regions.
 
 Redeploy from CLI:
 

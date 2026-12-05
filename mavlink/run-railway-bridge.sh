@@ -20,7 +20,7 @@
 #   ./run-railway-bridge.sh <PHONE_IP> # optional hint (rarely needed)
 #
 # Env:
-#   FRONTEND_URL   deployed frontend origin (default below)
+#   FRONTEND_URL   deployed frontend origin, e.g. https://your-app.example (required)
 #   RELAY_TOKEN    must match RELAY_TOKEN set on the Railway frontend
 #   BRIDGE_SECRET  must match BRIDGE_SECRET on the frontend; the public
 #                  WebSocket rejects any client without a token signed by it
@@ -31,13 +31,17 @@ set -euo pipefail
 PHONE_IP="${1:-}"
 WS_PORT="${WS_PORT:-3001}"
 MAVLINK_PORT="${MAVLINK_PORT:-14550}"
-FRONTEND_URL="${FRONTEND_URL:-https://frontend-production-4734.up.railway.app}"
+FRONTEND_URL="${FRONTEND_URL:-}"
 RELAY_TOKEN="${RELAY_TOKEN:-}"
 BRIDGE_SECRET="${BRIDGE_SECRET:-}"
 LOG_DIR="${LOG_DIR:-$HOME/Library/Logs/rd-bridge}"
 mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR"
 
 # The WebSocket below is published to the internet; never run it open.
+if [[ -z "$FRONTEND_URL" ]]; then
+  echo "FRONTEND_URL is not set — point it at your deployed frontend origin." >&2
+  exit 1
+fi
 if [[ -z "$BRIDGE_SECRET" ]]; then
   echo "BRIDGE_SECRET is not set — refusing to expose an unauthenticated bridge." >&2
   echo "Set it to the same value as BRIDGE_SECRET on the frontend." >&2

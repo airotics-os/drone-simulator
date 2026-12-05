@@ -24,5 +24,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . ./
 
+# Run as an unprivileged user.
+# The service only reads /app (verified: DSM reads + reprojection work as
+# this user). HOME=/tmp gives PROJ/GDAL a writable dir if they need one.
+RUN useradd --system --uid 10001 --no-create-home app
+USER app
+ENV HOME=/tmp
+
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn src.api:app --host 0.0.0.0 --port ${PORT:-8000}"]

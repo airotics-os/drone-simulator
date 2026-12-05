@@ -1,0 +1,3 @@
+# Vendored Cesium build (pnpm cesium:sync)
+public/Cesium/
+pnpm-lock.yaml

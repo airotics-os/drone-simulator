@@ -16,9 +16,9 @@ services:
       - "127.0.0.1:14560:14560/udp"  # MAVLink UDP command input (from backend)
     environment:
       - VEHICLE=ArduCopter
-      - LAT=30.528947
-      - LON=72.697333
-      - ALT=183
+      - LAT=37.5284   # Yeouido Hangang Park, Seoul (default region)
+      - LON=126.9327
+      - ALT=15
       - HEADING=0
       - SPEEDUP=1
     networks:

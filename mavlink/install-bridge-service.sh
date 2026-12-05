@@ -3,22 +3,37 @@
 # install-bridge-service.sh — install the RosettaDrone→Railway bridge as an
 # always-on macOS launchd agent (auto-start at login, restart on crash).
 #
-# Prereqs: cloudflared (brew install cloudflared) and RELAY_TOKEN matching the
-# value set on the Railway frontend.
+# Prereqs: cloudflared (brew install cloudflared), plus FRONTEND_URL (your
+# deployed frontend origin) and RELAY_TOKEN / BRIDGE_SECRET matching the values
+# set on that frontend.
 #
 # Usage:
-#   RELAY_TOKEN=xxxx ./install-bridge-service.sh          # install + start
+#   FRONTEND_URL=https://… RELAY_TOKEN=xxxx BRIDGE_SECRET=yyyy ./install-bridge-service.sh
 #   ./install-bridge-service.sh uninstall                 # stop + remove
 set -euo pipefail
 
-LABEL="com.jpgroup.rd-bridge"
+LABEL="${BRIDGE_LAUNCHD_LABEL:-org.drone-simulator.rd-bridge}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BRIDGE="$SCRIPT_DIR/run-railway-bridge.sh"
 BACKEND_DIR="$SCRIPT_DIR/backend"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-FRONTEND_URL="${FRONTEND_URL:-https://frontend-production-4734.up.railway.app}"
+FRONTEND_URL="${FRONTEND_URL:-}"
+
+# Remove agents installed under an older/different label that run this same
+# bridge script, so a relabelled install never leaves two bridges running.
+remove_other_bridge_agents() {
+  local f
+  for f in "$HOME"/Library/LaunchAgents/*rd-bridge*.plist; do
+    [[ -e "$f" && "$f" != "$PLIST" ]] || continue
+    grep -qF "run-railway-bridge.sh" "$f" || continue
+    launchctl unload "$f" 2>/dev/null || true
+    rm -f "$f"
+    echo "Removed previous bridge agent: $(basename "$f")"
+  done
+}
 
 if [[ "${1:-}" == "uninstall" ]]; then
+  remove_other_bridge_agents
   launchctl unload "$PLIST" 2>/dev/null || true
   rm -f "$PLIST"
   echo "Uninstalled $LABEL."
@@ -26,9 +41,9 @@ if [[ "${1:-}" == "uninstall" ]]; then
 fi
 
 command -v cloudflared >/dev/null || { echo "Install cloudflared first: brew install cloudflared" >&2; exit 1; }
-if [[ -z "${RELAY_TOKEN:-}" || -z "${BRIDGE_SECRET:-}" ]]; then
-  echo "Set RELAY_TOKEN and BRIDGE_SECRET (same values as on the frontend):" >&2
-  echo "  RELAY_TOKEN=xxxx BRIDGE_SECRET=yyyy ./install-bridge-service.sh" >&2
+if [[ -z "$FRONTEND_URL" || -z "${RELAY_TOKEN:-}" || -z "${BRIDGE_SECRET:-}" ]]; then
+  echo "Set FRONTEND_URL, RELAY_TOKEN and BRIDGE_SECRET (same values as on the frontend):" >&2
+  echo "  FRONTEND_URL=https://your-frontend.example RELAY_TOKEN=xxxx BRIDGE_SECRET=yyyy ./install-bridge-service.sh" >&2
   exit 1
 fi
 LOG_DIR="$HOME/Library/Logs/rd-bridge"
@@ -86,12 +101,13 @@ EOF
 chmod 600 "$PLIST"
 
 # 3. (Re)load it.
+remove_other_bridge_agents
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
 
 echo "Installed + started $LABEL."
 echo "  logs:      tail -f $LOG_DIR/out.log $LOG_DIR/err.log"
-echo "  status:    launchctl list | grep rd-bridge"
+echo "  status:    launchctl list | grep -F \"$LABEL\""
 echo "  stop:      ./install-bridge-service.sh uninstall"
 echo
 echo "Note: runs while this Mac is awake. Disable App Nap / enable 'prevent"
