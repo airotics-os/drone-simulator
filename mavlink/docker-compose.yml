@@ -8,15 +8,15 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # Published on loopback only: anyone who can reach these ports can
-    # command the simulator. The backend talks to SITL over `mavnet`.
+    # command the simulator. The bridge talks to SITL over `mavnet`.
     ports:
-      - "127.0.0.1:5760:5760/tcp"    # MAVLink TCP (legacy)
-      - "127.0.0.1:14550:14550/udp"  # MAVLink UDP telemetry broadcast
-      - "127.0.0.1:14551:14551/udp"  # MAVLink UDP to host (GCS / test)
-      - "127.0.0.1:14560:14560/udp"  # MAVLink UDP command input (from backend)
+      - "127.0.0.1:5760:5760/tcp" # MAVLink TCP (legacy)
+      - "127.0.0.1:14550:14550/udp" # MAVLink UDP telemetry broadcast
+      - "127.0.0.1:14551:14551/udp" # MAVLink UDP to host (GCS / test)
+      - "127.0.0.1:14560:14560/udp" # MAVLink UDP command input (from the bridge)
     environment:
       - VEHICLE=ArduCopter
-      - LAT=37.5284   # Yeouido Hangang Park, Seoul (default region)
+      - LAT=37.5284 # Yeouido Hangang Park, Seoul (default region)
       - LON=126.9327
       - ALT=15
       - HEADING=0
@@ -24,12 +24,12 @@ services:
     networks:
       - mavnet
 
-  # ── Python MAVLink Backend ─────────────────────────────────────
-  backend:
+  # ── MAVLink ↔ WebSocket bridge (Python) ────────────────────────
+  bridge:
     build:
-      context: ./backend
+      context: ./bridge
       dockerfile: Dockerfile
-    container_name: mavlink-backend
+    container_name: mavlink-bridge
     ports:
       - "127.0.0.1:3001:3001"
     environment:

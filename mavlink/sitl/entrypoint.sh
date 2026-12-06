@@ -20,7 +20,7 @@ cd /ardupilot
 
 # sim_vehicle.py launches SITL + MAVProxy together.
 # MAVProxy needs a terminal; we use 'screen' (installed in Dockerfile).
-# --out forwards MAVLink to the backend container over UDP.
+# --out forwards MAVLink to the bridge container over UDP.
 # SITL_BINARY is set so sim_vehicle.py doesn't try to rebuild.
 export SITL_BINARY=/ardupilot/build/sitl/bin/arducopter
 export PATH="/ardupilot/Tools/autotest:$PATH"
@@ -31,7 +31,7 @@ exec screen -D -m -L bash -c "python3 Tools/autotest/sim_vehicle.py \
     --custom-location='${HOME_STR}' \
     -S '${SPEEDUP}' \
     --no-rebuild \
-    --out='udp:backend:14550' \
+    --out='udp:bridge:14550' \
     --out='udp:host.docker.internal:14551' \
     --out='udpin:0.0.0.0:14560' \
     --no-extra-ports \

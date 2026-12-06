@@ -78,7 +78,7 @@ impl Config {
                 .collect(),
             flight_logs_dir: var("FLIGHT_LOGS_DIR")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("mavlink/backend/flight-logs")),
+                .unwrap_or_else(|| PathBuf::from("mavlink/bridge/flight-logs")),
             flight_logs_max_files: parse_or("FLIGHT_LOGS_MAX_FILES", 2000),
             trusted_proxy_hops: parse_or("TRUSTED_PROXY_HOPS", 1usize),
             static_dir: var("STATIC_DIR")

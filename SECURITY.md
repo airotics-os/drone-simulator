@@ -28,7 +28,7 @@ In scope:
 
 - authentication, session handling and the `/api` routes in the Rust API
   server (`server/`)
-- the MAVLink→WebSocket bridge (`mavlink/backend/`): token checks, mission
+- the MAVLink→WebSocket bridge (`mavlink/bridge/`): token checks, mission
   limits, UDP source locking, command flood guard
 - the terrain route planner (`server/route/`) and its `/api/auto-route` endpoints
 - the bridge install/run scripts in `mavlink/`

@@ -1,104 +1,103 @@
-# MAVLink Integration
+# MAVLink stack
 
-This folder contains the complete MAVLink stack for the drone simulator:
+The MAVLink side of the simulator: a bridge between drones and the browser,
+and an ArduPilot simulator to fly against.
 
 ```
 mavlink/
-├── docker-compose.yml        # Orchestrates both services
-├── README.md                 # You are here
-│
-├── backend/                  # Node.js MAVLink-to-WebSocket bridge
-│   ├── Dockerfile
-│   ├── package.json
-│   └── src/
-│       ├── index.js          # UDP listener + WebSocket server
-│       └── mavlinkParser.js  # MAVLink v1/v2 binary parser
-│
-└── sitl/                     # ArduPilot SITL simulator
-    ├── Dockerfile
-    └── entrypoint.sh         # Configurable startup script
+├── bridge/                   # MAVLink ↔ WebSocket bridge (Python)
+│   ├── main.py, server.py    #   WebSocket server (:3001), token auth, /video
+│   ├── telemetry.py          #   MAVLink/UDP listener (:14550), source lock
+│   ├── commands.py           #   arm/start, pause/resume, RTL, land, abort
+│   ├── mission_limits.py     #   MISSION_MAX_* caps and geofence
+│   ├── video.py, stream.sdp  #   FPV relay (RTP/H.264 on UDP :5600 → WebSocket)
+│   ├── flight_logger.py      #   per-flight logs in bridge/flight-logs/
+│   └── scripts/              #   fpv-test-feed.sh
+├── sitl/                     # ArduPilot SITL (ArduCopter) image
+├── webrtc/                   # Optional MediaMTX WebRTC video relay
+├── docker-compose.yml        # SITL + bridge, ports on 127.0.0.1 only
+├── run-railway-bridge.sh     # Real drone: bridge + tunnel + /api/relay heartbeat
+├── install-bridge-service.sh # The same, as a macOS launchd agent
+├── test_flight.py            # Scripted SITL flight: take off, square, land
+├── ROSETTADRONE_BRIDGE.md    # Flying a real DJI drone via RosettaDrone
+└── MAVLINK_INTEGRATION.md    # Design notes
 ```
 
 ## Architecture
 
 ```
-┌─────────────────┐  MAVLink/UDP  ┌─────────────────┐  JSON/WS   ┌─────────────────┐
-│  ArduPilot SITL │ ────────────► │  Node.js Backend │ ─────────► │  Web app        │
-│  (virtual drone)│               │  (mavlink-backend)│           │  (browser)      │
-│  :14550         │               │  :3001           │            │  localhost:3000  │
-└─────────────────┘               └─────────────────┘            └─────────────────┘
+┌─────────────────┐ MAVLink/UDP ┌──────────────────┐  JSON/WS  ┌─────────────┐
+│ ArduPilot SITL  │ ──────────► │ bridge           │ ────────► │ web app     │
+│ or a real drone │ ◄────────── │ (mavlink-bridge) │ ◄──────── │ (browser)   │
+│ :14550          │  commands   │ :3001            │  commands │             │
+└─────────────────┘             └──────────────────┘           └─────────────┘
 ```
 
-## Quick Start
+The bridge accepts telemetry from one host (`MAVLINK_SOURCE_IP`, or the first
+sender), relays it to browsers as JSON, and sends their commands back as
+MAVLink. Browsers authenticate with a short-lived token signed with
+`BRIDGE_SECRET` (minted by `drone-api`).
+
+## Quick start (SITL in Docker)
 
 ```bash
 # From this directory (mavlink/)
-docker compose up --build
+docker compose up -d --build
 
-# The backend will be available at ws://localhost:3001
-# SITL will be available at tcp://localhost:5760 (for Mission Planner/QGC)
+# Bridge: ws://localhost:3001
+# SITL:   tcp://localhost:5760 (Mission Planner / QGroundControl)
+docker logs mavlink-bridge -f
 ```
 
-## Connect the Frontend
-
-In your `.env` file (project root):
+SITL takes about 20 s to get a GPS fix. Then, in the project root `.env`:
 
 ```env
 VITE_TELEMETRY_SOURCE=mavlink
 VITE_MAVLINK_WS_URL=ws://localhost:3001
 ```
 
-## Customizing the Home Location
-
-Edit `docker-compose.yml` environment variables under the `sitl` service:
-
-```yaml
-environment:
-  - LAT=28.6139 # New Delhi
-  - LON=77.2090
-  - ALT=200
-  - HEADING=0
-```
-
-## Connecting a Real GCS
-
-With the stack running, you can also connect Mission Planner or QGroundControl:
-
-- **TCP**: `localhost:5760`
-- **UDP**: `localhost:14550`
-
-## Multi-Drone Setup
-
-To simulate multiple drones, duplicate the `sitl` service in `docker-compose.yml`
-with different container names, ports, and system IDs. The backend already tracks
-drones by their MAVLink system ID.
-
-## Development (without Docker)
+## Run the bridge without Docker
 
 ```bash
-# Run the backend locally
-cd backend
-npm install
-npm run dev
+cd bridge
+python -m venv venv
+venv/bin/pip install -r requirements.txt
+BRIDGE_ALLOW_NO_AUTH=1 SITL_CMD_HOST=127.0.0.1 venv/bin/python main.py
 
-# Then start SITL separately (requires ArduPilot installed locally)
-sim_vehicle.py -v ArduCopter --out=udp:127.0.0.1:14550
+# SITL separately (needs ArduPilot installed locally)
+sim_vehicle.py -v ArduCopter --out=udp:127.0.0.1:14550 --out=udpin:0.0.0.0:14560
 ```
 
-# Watch docker logs mavlink-backend -f for the command flow
+Use `BRIDGE_SECRET` (same value as `drone-api`) instead of
+`BRIDGE_ALLOW_NO_AUTH` anywhere other than your own machine.
 
-docker logs ardupilot-sitl --tail 20
-docker logs mavlink-backend --tail 20
+## Settings
 
-You can also quick-test the WebSocket from your browser console:
-new WebSocket("ws://localhost:3001").onmessage = e => console.log(JSON.parse(e.data))
+| Variable                                      | Default                               | Meaning                                             |
+| --------------------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| `BRIDGE_SECRET`                               | —                                     | Verifies browser tokens (same value as `drone-api`) |
+| `BRIDGE_ALLOW_NO_AUTH`                        | —                                     | `1` disables token checks (local dev only)          |
+| `BRIDGE_ALLOWED_ORIGINS`                      | —                                     | Extra allowed browser origins                       |
+| `WS_HOST` / `WS_PORT` (or `PORT`)             | `0.0.0.0` / `3001`                    | WebSocket listen address                            |
+| `MAVLINK_BIND` / `MAVLINK_PORT`               | `0.0.0.0` / `14550`                   | MAVLink UDP listen address                          |
+| `MAVLINK_SOURCE_IP`                           | first sender                          | Only accept telemetry from this host                |
+| `MAVLINK_TARGET`                              | `sitl`                                | `sitl` or `rosettadrone` (where commands go)        |
+| `SITL_CMD_HOST` / `SITL_CMD_PORT`             | `sitl` / `14560`                      | SITL command input                                  |
+| `MISSION_MAX_*`, `MISSION_GEOFENCE`           | [README](../README.md#security-model) | Mission safety limits                               |
+| `VIDEO_ENABLED`, `VIDEO_PORT`, `VIDEO_SDP`, … | `1`, `5600`                           | FPV relay (see ROSETTADRONE_BRIDGE.md)              |
 
-If you see telemetry JSON flowing, both are working.
+## Other tools
 
-Open your frontend in the browser, press F12 → Console tab, paste:
+- **GCS:** with the stack running, Mission Planner or QGroundControl can
+  connect on TCP `localhost:5760` or UDP `localhost:14550`.
+- **Multiple drones:** duplicate the `sitl` service with different container
+  names, ports and system IDs; the bridge tracks drones by MAVLink system ID.
+- **Quick check** from a browser console (with `BRIDGE_ALLOW_NO_AUTH=1`):
 
-const ws = new WebSocket('ws://localhost:3001');
-ws.onmessage = (e) => {
-const msg = JSON.parse(e.data);
-if (msg.type === 'telemetry') console.table(msg.drones['1']);
-};
+  ```js
+  const ws = new WebSocket("ws://localhost:3001");
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "telemetry") console.table(msg.drones["1"]);
+  };
+  ```
