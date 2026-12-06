@@ -1,0 +1,775 @@
+[
+  {
+    "name": "geocode",
+    "description": "Convert a place name, address, or landmark to latitude/longitude coordinates. Use this when users mention place names (e.g. 'Gangnam Station', 'Seoul Tower', '123 Main St'). Returns the best matching location with display name and coordinates.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Place name, address, or landmark to geocode (e.g. 'Gangnam Station Seoul', 'Eiffel Tower Paris')"
+        }
+      },
+      "required": ["query"]
+    }
+  },
+  {
+    "name": "get_map_bbox",
+    "description": "Get the current visible map bounding box (south, west, north, east, center). MUST be called before creating any entity without explicit coordinates.",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "list_drones",
+    "description": "List all drones in the fleet with status, battery, health",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "list_routes",
+    "description": "List all flight routes with waypoint count and shape type",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "list_stations",
+    "description": "List all ground stations with location info",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "list_missions",
+    "description": "List missions, optionally filtered by status",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "status_filter": {
+          "type": "string",
+          "enum": [
+            "planned",
+            "queued",
+            "active",
+            "paused",
+            "completed",
+            "aborted",
+            "failed"
+          ],
+          "description": "Filter by mission status"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "list_alerts",
+    "description": "List system alerts",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "unacknowledged_only": {
+          "type": "boolean",
+          "description": "Return only unacknowledged alerts"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "add_drone",
+    "description": "Add a new drone to the fleet",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Drone name"
+        },
+        "model": {
+          "type": "string",
+          "description": "Drone model"
+        },
+        "serial_number": {
+          "type": "string",
+          "description": "Serial number"
+        },
+        "max_altitude": {
+          "type": "number",
+          "description": "Max altitude in meters (default 120)"
+        },
+        "max_speed": {
+          "type": "number",
+          "description": "Max speed in m/s (default 15)"
+        },
+        "has_camera": {
+          "type": "boolean",
+          "description": "Whether drone has a camera"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Home latitude"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Home longitude"
+        }
+      },
+      "required": ["name", "model"]
+    }
+  },
+  {
+    "name": "remove_drone",
+    "description": "Remove a drone by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete/remove this specific drone. Set user_confirmed_delete: true to acknowledge.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "drone_id": {
+          "type": "string"
+        },
+        "drone_name": {
+          "type": "string"
+        },
+        "user_confirmed_delete": {
+          "type": "boolean",
+          "description": "Must be true. Set only if the user's most recent message contains an explicit deletion request for this drone (e.g. 'delete drone X', '드론 X 삭제'). Never set true to clean up after an error or to recreate."
+        }
+      },
+      "required": ["user_confirmed_delete"]
+    }
+  },
+  {
+    "name": "update_drone",
+    "description": "Update drone name, status, or collision radius",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "drone_id": {
+          "type": "string"
+        },
+        "drone_name": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "preflight",
+            "takeoff",
+            "flying",
+            "hovering",
+            "landing",
+            "returning",
+            "charging",
+            "maintenance",
+            "emergency",
+            "offline"
+          ]
+        },
+        "collision_radius": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "add_station",
+    "description": "Add a new ground station",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number",
+          "description": "Height in meters (default 0)"
+        }
+      },
+      "required": ["name", "longitude", "latitude"]
+    }
+  },
+  {
+    "name": "delete_station",
+    "description": "Delete a ground station by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific station. Set user_confirmed_delete: true to acknowledge.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "station_id": {
+          "type": "number"
+        },
+        "station_name": {
+          "type": "string"
+        },
+        "user_confirmed_delete": {
+          "type": "boolean",
+          "description": "Must be true. Set only if the user's most recent message contains an explicit deletion request for this station. Never set true to clean up after an error or to recreate."
+        }
+      },
+      "required": ["user_confirmed_delete"]
+    }
+  },
+  {
+    "name": "update_station",
+    "description": "Update station name or location",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "station_id": {
+          "type": "number"
+        },
+        "station_name": {
+          "type": "string"
+        },
+        "new_name": {
+          "type": "string"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "add_route",
+    "description": "Create a new flight route with waypoints",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color (default #3b82f6)"
+        },
+        "shape_type": {
+          "type": "string",
+          "enum": ["point", "line", "circle", "polygon", "curve"]
+        },
+        "waypoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              },
+              "altitude": {
+                "type": "number"
+              },
+              "speed": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["latitude", "longitude", "altitude"]
+          }
+        }
+      },
+      "required": ["name", "waypoints"]
+    }
+  },
+  {
+    "name": "delete_route",
+    "description": "Delete a flight route by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific route (e.g. 'delete route 3', '경로 3 삭제'). NEVER call to 'fix' a bad route, to recreate it with different waypoints, to recover from an error, or as part of optimization. Use terrain_optimize_route / fix_route_collisions / reroute_around_zones to repair routes instead. Set user_confirmed_delete: true to acknowledge.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        },
+        "user_confirmed_delete": {
+          "type": "boolean",
+          "description": "Must be true. Set only if the user's most recent message contains an explicit deletion request for this route. NEVER set true to recreate a route, fix sharp turns, or recover from a tool error."
+        }
+      },
+      "required": ["user_confirmed_delete"]
+    }
+  },
+  {
+    "name": "optimize_route",
+    "description": "Optimize a flight route by reordering waypoints to minimize total distance. Uses nearest-neighbor + 2-opt algorithm. Avoids restricted zones. Requires at least 4 waypoints. Not applicable to circle or polygon shapes.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "fix_route_collisions",
+    "description": "Fix terrain and building collisions on a route by raising waypoint altitudes to clear obstacles with a 25m safety margin. Requires terrain profile data to be loaded (elevation chart must have been opened for the route at least once).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "set_flight_height",
+    "description": "Set the flight height tier for a route. Controls max altitude used in terrain routing: low=40m, medium=80m, high=120m.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        },
+        "height": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "description": "Flight height tier"
+        }
+      },
+      "required": ["height"]
+    }
+  },
+  {
+    "name": "terrain_route",
+    "description": "Generate a terrain-following route using the A* pathfinding backend. Replaces route waypoints with terrain-aware path that follows elevation data. Uses the route's flightHeight (low/medium/high) for max altitude. Requires at least 2 waypoints.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "terrain_optimize_route",
+    "description": "Optimize waypoint order (TSP) then generate terrain-following route with zone avoidance. Combines optimization + terrain routing + no-fly zone rerouting. Best tool for fully optimizing a route. Requires at least 2 waypoints.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "reroute_around_zones",
+    "description": "Reroute a flight route around all restricted no-fly zones using pure JavaScript (no backend needed). Moves waypoints outside zones and inserts detour waypoints around zone boundaries. Use this when a route intersects zones and terrain_optimize_route is unavailable.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string"
+        },
+        "route_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "list_zones",
+    "description": "List all restricted flight zones",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "add_zone",
+    "description": "Add a restricted flight zone (polygon or circle). For polygon provide at least 3 coordinate pairs. For circle provide a single center coordinate.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Zone name"
+        },
+        "shape_type": {
+          "type": "string",
+          "enum": ["polygon", "circle"],
+          "description": "Shape type (default polygon)"
+        },
+        "coordinates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lng": {
+                "type": "number"
+              }
+            },
+            "required": ["lat", "lng"]
+          },
+          "description": "Array of {lat, lng} coordinates. For polygon: at least 3 vertices. For circle: single center point."
+        }
+      },
+      "required": ["name", "coordinates"]
+    }
+  },
+  {
+    "name": "delete_zone",
+    "description": "Delete a restricted zone by ID or name. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific zone. NEVER call to clear a zone that's blocking a route — use reroute_around_zones instead. Set user_confirmed_delete: true to acknowledge.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "zone_id": {
+          "type": "string"
+        },
+        "zone_name": {
+          "type": "string"
+        },
+        "user_confirmed_delete": {
+          "type": "boolean",
+          "description": "Must be true. Set only if the user's most recent message contains an explicit deletion request for this zone. NEVER set true to work around a route conflict."
+        }
+      },
+      "required": ["user_confirmed_delete"]
+    }
+  },
+  {
+    "name": "assign_route_to_mission",
+    "description": "Create a mission directly from an existing flight route. This reads the route's actual optimized waypoints from the route store and converts them into a mission. PREFERRED over add_mission when you have a route — ensures the optimized waypoints are used.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "route_id": {
+          "type": "string",
+          "description": "ID of the route to assign"
+        },
+        "route_name": {
+          "type": "string",
+          "description": "Name of the route to assign"
+        },
+        "drone_id": {
+          "type": "string",
+          "description": "Drone ID to assign"
+        },
+        "drone_name": {
+          "type": "string",
+          "description": "Drone name to assign"
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "normal", "high", "urgent"]
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "add_mission",
+    "description": "Create a new mission with manual waypoints. Use assign_route_to_mission instead when you have a route.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["delivery", "survey", "inspection", "patrol", "custom"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "normal", "high", "urgent"]
+        },
+        "drone_id": {
+          "type": "string",
+          "description": "Drone ID to assign"
+        },
+        "waypoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              },
+              "altitude": {
+                "type": "number"
+              },
+              "speed": {
+                "type": "number"
+              }
+            },
+            "required": ["latitude", "longitude", "altitude"]
+          }
+        }
+      },
+      "required": ["name", "type", "priority"]
+    }
+  },
+  {
+    "name": "start_mission",
+    "description": "Start a planned mission with a drone. When a live MAVLink drone is connected this also uploads the waypoints and arms the real aircraft (curve routes are flown as densified edge waypoints along the displayed spline).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "mission_id": {
+          "type": "string"
+        },
+        "mission_name": {
+          "type": "string"
+        },
+        "drone_id": {
+          "type": "string"
+        },
+        "drone_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "pause_mission",
+    "description": "Pause an active mission",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "mission_id": {
+          "type": "string"
+        },
+        "mission_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "resume_mission",
+    "description": "Resume a paused mission",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "mission_id": {
+          "type": "string"
+        },
+        "mission_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "stop_drone",
+    "description": "Stop a drone immediately. Sets the drone to idle, aborts its current mission if any, and sends RTL (return to launch) to a live MAVLink drone. Use this when the user says 'stop drone' or 'stop the drone'.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "drone_id": {
+          "type": "string"
+        },
+        "drone_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "abort_mission",
+    "description": "Abort an active or paused mission. A live MAVLink drone is sent RTL (return to launch).",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "mission_id": {
+          "type": "string"
+        },
+        "mission_name": {
+          "type": "string"
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "remove_mission",
+    "description": "Remove/delete a mission from the system. DESTRUCTIVE — only call when the user EXPLICITLY asks to delete this specific mission. Use abort_mission to stop a running mission instead. Set user_confirmed_delete: true to acknowledge.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "mission_id": {
+          "type": "string"
+        },
+        "mission_name": {
+          "type": "string"
+        },
+        "user_confirmed_delete": {
+          "type": "boolean",
+          "description": "Must be true. Set only if the user's most recent message contains an explicit deletion request for this mission. To stop a running mission without deleting, use abort_mission."
+        }
+      },
+      "required": ["user_confirmed_delete"]
+    }
+  },
+  {
+    "name": "schedule_mission",
+    "description": "Schedule a mission to auto-start at a future time. Use this when the user asks to delay, schedule, or run a mission later (e.g. 'in 30 minutes', '오후 3시', 'tomorrow at 9am'). Mission must already exist with an assigned drone (use assign_route_to_mission first). Provide either delay_minutes (relative) or start_at_iso (absolute ISO 8601). Pass delay_minutes: 0 to clear an existing schedule.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "mission_id": {
+          "type": "string"
+        },
+        "mission_name": {
+          "type": "string"
+        },
+        "delay_minutes": {
+          "type": "number",
+          "description": "Minutes from now until auto-start. Use 0 to clear schedule."
+        },
+        "start_at_iso": {
+          "type": "string",
+          "description": "Absolute start time as ISO 8601 (e.g. '2026-05-06T15:30:00+09:00'). Takes precedence over delay_minutes if both given."
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "acknowledge_alert",
+    "description": "Acknowledge a specific alert by ID",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "alert_id": {
+          "type": "string"
+        }
+      },
+      "required": ["alert_id"]
+    }
+  },
+  {
+    "name": "clear_all_alerts",
+    "description": "Clear all system alerts",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "start_simulation",
+    "description": "Start the flight simulation",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "stop_simulation",
+    "description": "Stop the flight simulation",
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "set_simulation_speed",
+    "description": "Set the simulation speed multiplier",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "speed": {
+          "type": "number",
+          "description": "Speed multiplier (1=normal, 2=2x, 0.5=half speed)"
+        }
+      },
+      "required": ["speed"]
+    }
+  },
+  {
+    "name": "navigate_to_page",
+    "description": "Navigate to a specific page in the application",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "string",
+          "enum": [
+            "main",
+            "missions",
+            "fleet",
+            "cctv",
+            "dashboard",
+            "reports",
+            "settings"
+          ]
+        }
+      },
+      "required": ["page"]
+    }
+  }
+]
