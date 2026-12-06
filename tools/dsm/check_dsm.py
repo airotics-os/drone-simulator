@@ -11,16 +11,16 @@ Checks:
 Usage
 -----
     # Full check (default paths)
-    python scripts/check_dsm.py
+    python tools/dsm/check_dsm.py
 
     # Check a specific merged file
-    python scripts/check_dsm.py --tif data/sk_dsm_epsg5179.tif
+    python tools/dsm/check_dsm.py --tif data/sk_dsm_epsg5179.tif
 
     # Also run before/after building comparison (slow, reruns merge)
-    python scripts/check_dsm.py --compare
+    python tools/dsm/check_dsm.py --compare
 
     # Save an elevation PNG image
-    python scripts/check_dsm.py --png
+    python tools/dsm/check_dsm.py --png
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ import numpy as np
 
 # ── Paths ──────────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).parent
-DATA_DIR   = SCRIPT_DIR.parent / "data"
+DATA_DIR   = SCRIPT_DIR.parent.parent / "data"  # <repo>/data
 DSM_DIR    = DATA_DIR / "south_korea_dsm_data"
 TILES_DIR  = DSM_DIR / "dsm_tiles"
 BLDG_DIR   = DSM_DIR / "buildings"

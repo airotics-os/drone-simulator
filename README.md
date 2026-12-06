@@ -27,24 +27,24 @@ RosettaDrone.
 ```
 Browser (React, Cesium, deck.gl)
   │
-  ├─ SPA + /api/*  (session cookie) ──► drone-api (Rust) ──┬─► Route planner (FastAPI)  [API key]
+  ├─ SPA + /api/*  (session cookie) ──► drone-api (Rust) ──┬─► route planner (in-process, GDAL ► DSM)
   │                                                        └─► Anthropic API            [AI assistant]
   │
   └─ WebSocket + signed token ──────────► MAVLink bridge ◄──► ArduPilot SITL, or a real drone
                                           (Python)            via RosettaDrone     [MAVLink/UDP]
 ```
 
-| Part           | Path               | Stack                         | Default port |
-| -------------- | ------------------ | ----------------------------- | ------------ |
-| Frontend       | `src/`             | Vite, React 19, Cesium        | 3000 (dev)   |
-| API server     | `server/`          | Rust, axum                    | 8080         |
-| MAVLink bridge | `mavlink/backend/` | Python, pymavlink, websockets | 3001 (WS)    |
-| Simulator      | `mavlink/sitl/`    | ArduPilot SITL (ArduCopter)   | 14550/UDP    |
-| Route planner  | `backend/`         | Python, FastAPI, rasterio     | 8000         |
+| Part           | Path               | Stack                         | Default port     |
+| -------------- | ------------------ | ----------------------------- | ---------------- |
+| Frontend       | `src/`             | Vite, React 19, Cesium        | 3000 (dev)       |
+| API server     | `server/api/`      | Rust, axum                    | 8080             |
+| Route planner  | `server/route/`    | Rust library, GDAL            | (in `drone-api`) |
+| MAVLink bridge | `mavlink/backend/` | Python, pymavlink, websockets | 3001 (WS)        |
+| Simulator      | `mavlink/sitl/`    | ArduPilot SITL (ArduCopter)   | 14550/UDP        |
 
-The browser never talks to the route planner or the Anthropic API directly.
-Those calls go through `drone-api`, which holds the keys and also serves the
-built frontend in production.
+The browser never talks to the Anthropic API directly: those calls go
+through `drone-api`, which holds the keys, runs the route planner and serves
+the built frontend in production.
 
 ## Quick start (local)
 
@@ -52,9 +52,10 @@ built frontend in production.
 
 - Node.js 20.19+ and [pnpm](https://pnpm.io) (`pnpm-lock.yaml` is the only
   lockfile)
-- [Rust](https://rustup.rs) (stable), for the API server
+- [Rust](https://rustup.rs) (stable) and GDAL 3.x with headers and libclang,
+  for the API server (`brew install gdal llvm`, or
+  `apt install libgdal-dev libclang-dev pkg-config`)
 - Docker, for the SITL + bridge stack
-- Python 3.11+, for the route planner (optional)
 
 ### 1. Install and configure
 
@@ -68,20 +69,19 @@ In development every variable is optional. Without `AUTH_SECRET` and
 variables are compiled into the browser bundle, so they must never hold
 secrets. The main ones:
 
-| Variable                                             | Used for                                                   |
-| ---------------------------------------------------- | ---------------------------------------------------------- |
-| `VITE_CESIUM_ION_TOKEN`                              | Cesium ion terrain, imagery and 3D tiles                   |
-| `VITE_OPENWEATHER_API_KEY`                           | Weather readout                                            |
-| `VITE_TELEMETRY_SOURCE`                              | `mavlink` (live bridge) or `simulation` (in-browser)       |
-| `VITE_MAVLINK_WS_URL`                                | Bridge WebSocket (default `ws://localhost:3001`)           |
-| `VITE_DRONE_VIDEO_URL` / `_TYPE`                     | FPV video source                                           |
-| `ANTHROPIC_API_KEY`                                  | AI assistant (`/api/chat`)                                 |
-| `DRONE_ROUTE_URL` / `DRONE_ROUTE_PORT`               | Where the route planner runs (default `localhost:8000`)    |
-| `AUTH_SECRET`, `OPERATOR_EMAIL`, `OPERATOR_PASSWORD` | Operator login (required in production)                    |
-| `BRIDGE_SECRET`                                      | Signs WebSocket tokens for the bridge (same on both sides) |
-| `RELAY_TOKEN`, `RELAY_ALLOWED_HOSTS`                 | Bridge tunnel heartbeat to `/api/relay`                    |
-| `ROUTE_API_KEY`                                      | Auth to the route planner (same on both sides)             |
-| `TRUSTED_PROXY_HOPS`, `CHAT_RATE_LIMIT_PER_MIN`      | Rate limiting behind a proxy                               |
+| Variable                                             | Used for                                                    |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| `VITE_CESIUM_ION_TOKEN`                              | Cesium ion terrain, imagery and 3D tiles                    |
+| `VITE_OPENWEATHER_API_KEY`                           | Weather readout                                             |
+| `VITE_TELEMETRY_SOURCE`                              | `mavlink` (live bridge) or `simulation` (in-browser)        |
+| `VITE_MAVLINK_WS_URL`                                | Bridge WebSocket (default `ws://localhost:3001`)            |
+| `VITE_DRONE_VIDEO_URL` / `_TYPE`                     | FPV video source                                            |
+| `ANTHROPIC_API_KEY`                                  | AI assistant (`/api/chat`)                                  |
+| `DSM_PATH`, `DSM_PATH_CHICHAWATNI`                   | Route planner terrain (default `data/*.tif`, or `/vsis3/…`) |
+| `AUTH_SECRET`, `OPERATOR_EMAIL`, `OPERATOR_PASSWORD` | Operator login (required in production)                     |
+| `BRIDGE_SECRET`                                      | Signs WebSocket tokens for the bridge (same on both sides)  |
+| `RELAY_TOKEN`, `RELAY_ALLOWED_HOSTS`                 | Bridge tunnel heartbeat to `/api/relay`                     |
+| `TRUSTED_PROXY_HOPS`, `CHAT_RATE_LIMIT_PER_MIN`      | Rate limiting behind a proxy                                |
 
 See [`.env.example`](.env.example) for the full list with comments.
 
@@ -96,21 +96,14 @@ This starts ArduPilot SITL (home: Yeouido Hangang Park, Seoul) and the
 MAVLink bridge on `ws://localhost:3001`. All ports bind to `127.0.0.1`.
 SITL takes about 20 s to get a GPS fix.
 
-### 3. Start the route planner (optional)
+### 3. Add terrain data (optional)
 
-The planner needs a DSM GeoTIFF per region, which is not in the repo. Build
-one with `backend/scripts/build_region_dsm.py` (Copernicus GLO-30), or point
-`DSM_PATH` at your own file. See [`backend/Readme.md`](backend/Readme.md).
-
-```bash
-cd backend
-python -m venv venv
-venv/bin/pip install -r requirements.txt
-ROUTE_ALLOW_NO_AUTH=1 venv/bin/python main.py    # http://localhost:8000/docs
-```
-
-For anything beyond local dev, set `ROUTE_API_KEY` instead of
-`ROUTE_ALLOW_NO_AUTH`.
+Auto-routing needs a DSM (Digital Surface Model) GeoTIFF per region, which is
+not in the repo. Put them in `data/` (gitignored): `data/sk_dsm_cog.tif`
+(South Korea) and `data/pk_chichawatni_dsm_cog.tif` (Chichawatni and Ali
+Town), or point `DSM_PATH` / `DSM_PATH_CHICHAWATNI` elsewhere. Build one with
+the scripts in [`tools/dsm/`](tools/dsm/README.md). Without a DSM, everything
+else works and auto-routing reports the region as unavailable.
 
 ### 4. Start the API server and the frontend
 
@@ -123,7 +116,7 @@ pnpm dev          # Vite on http://localhost:3000, proxies /api to :8080
 
 `drone-api` reads its settings from the environment, not from `.env`; export
 them (`set -a; . ./.env; set +a`) before `pnpm dev:api` if you need login,
-the assistant or the route planner. See [`server/README.md`](server/README.md).
+the assistant or terrain outside `data/`. See [`server/README.md`](server/README.md).
 
 Open http://localhost:3000/main. Telemetry from SITL appears on the drone
 marker once SITL has a GPS fix.
@@ -170,8 +163,8 @@ launchd agent. The full guide is in
   never switches hosts while the drone is armed.
 - **AI assistant:** asks for on-screen confirmation before deletes and before
   starting or resuming a mission on a live drone.
-- **Route planner:** requires `ROUTE_API_KEY` and caps route size and
-  concurrency.
+- **Route planner:** login required; caps route length, via points, no-fly
+  zones and concurrent jobs (`ROUTE_MAX_*`).
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -223,32 +216,31 @@ Commands (JSON over WebSocket): `ARM_AND_START` with `waypoints[]`, `PAUSE`,
 ## Deployment
 
 The repo deploys to [Railway](https://railway.app), or any host that runs
-Docker, as three services:
+Docker, as two services:
 
-| Service               | Builder    | Root               | Exposes                        |
-| --------------------- | ---------- | ------------------ | ------------------------------ |
-| `frontend`            | Dockerfile | repo root          | `drone-api` + the app (HTTPS)  |
-| `backend`             | Dockerfile | `mavlink/backend/` | the MAVLink bridge (WebSocket) |
-| `drone-route-backend` | Dockerfile | `backend/`         | the route planner (HTTP)       |
+| Service    | Builder    | Root               | Exposes                        |
+| ---------- | ---------- | ------------------ | ------------------------------ |
+| `frontend` | Dockerfile | repo root          | `drone-api` + the app (HTTPS)  |
+| `backend`  | Dockerfile | `mavlink/backend/` | the MAVLink bridge (WebSocket) |
 
 Env vars per service:
 
 - **`frontend`:** the `VITE_*` vars (build-time; the Dockerfile declares
   them as build args), `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `OPERATOR_EMAIL`,
-  `OPERATOR_PASSWORD`, `BRIDGE_SECRET`, `RELAY_TOKEN`, `DRONE_ROUTE_URL` and
-  `ROUTE_API_KEY`. The image already listens on `0.0.0.0:$PORT`.
+  `OPERATOR_PASSWORD`, `BRIDGE_SECRET`, `RELAY_TOKEN`, and the `DSM_PATH*`
+  variables (bucket COGs via `/vsis3/…` with the `AWS_*` variables; see
+  [`.env.example`](.env.example)). The image already listens on
+  `0.0.0.0:$PORT`.
 - **`backend`:** `BRIDGE_SECRET`, plus `MAVLINK_PORT`, `SITL_CMD_HOST` and
   `SITL_CMD_PORT` as needed.
-- **`drone-route-backend`:** `ROUTE_API_KEY` and the `DSM_PATH*` variables
-  (local paths or `/vsis3/` with the `AWS_*` variables).
 
 Use long random values for every secret, and the same value wherever a
 secret is shared between two services.
 
 `railway.json` at the root builds the root [`Dockerfile`](Dockerfile): the
 Vite bundle and the Rust server are built in separate stages and shipped in
-a slim Debian image that runs `drone-api` as an unprivileged user. Both
-Python services build from their own Dockerfiles and also run unprivileged.
+a slim Debian image (with GDAL) that runs `drone-api` as an unprivileged
+user. The bridge builds from its own Dockerfile and also runs unprivileged.
 
 Flight logs saved by the app go to `/app/flight-logs` in the container and
 are lost on redeploy unless a volume is mounted there (writable by uid
@@ -265,7 +257,9 @@ rename it to `VITE_*`.
 ```
 .
 ├── src/                  # React app: pages (react-router), stores, hooks, map layers
-├── server/               # Rust drone-api: auth, /api routes, serves dist/
+├── server/
+│   ├── api/              # Rust drone-api: auth, /api routes, serves dist/
+│   └── route/            # Terrain route planner (A* / D* Lite over a DSM, GDAL)
 ├── public/Cesium/        # Vendored Cesium build (pnpm cesium:sync)
 ├── mavlink/
 │   ├── backend/          # Python MAVLink ↔ WebSocket bridge, video, flight logs
@@ -274,7 +268,8 @@ rename it to `VITE_*`.
 │   ├── docker-compose.yml
 │   ├── run-railway-bridge.sh / install-bridge-service.sh
 │   └── ROSETTADRONE_BRIDGE.md
-├── backend/              # FastAPI route planner (A* / D* Lite on DSM)
+├── tools/dsm/            # Offline scripts that build DSM GeoTIFFs
+├── data/                 # DSMs for local dev (gitignored)
 ├── vite.config.ts        # Vite build, /api dev proxy
 ├── Dockerfile            # Frontend + drone-api image
 └── railway.json          # Frontend deploy config

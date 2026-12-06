@@ -47,8 +47,8 @@ fn base_cfg() -> Config {
         chat_rate_limit_per_min: 20,
         geocode_url: "http://127.0.0.1:9/search".into(),
         geocode_user_agent: "drone-api-test".into(),
-        route_url: "http://127.0.0.1:9".into(),
-        route_api_key: Some("route-key".into()),
+        route_limits: drone_route::Limits::default(),
+        dsm_paths: Default::default(),
         flight_logs_dir: tempdir("logs"),
         flight_logs_max_files: 2000,
         trusted_proxy_hops: 1,
@@ -629,107 +629,242 @@ async fn flight_log_size_limit() {
     assert_eq!(send(&r, req).await.status, StatusCode::PAYLOAD_TOO_LARGE);
 }
 
-// ── Route planner proxy ─────────────────────────────────────────────────
+// ── Route planner ───────────────────────────────────────────────────────
+
+/// 200×200 px DSM in EPSG:4326 over 127.00–127.02 E, 37.49–37.51 N: flat
+/// 10 m ground with a 200 m wall down column 100, open only at rows 0–4
+/// (or fully closed with `gap = false`).
+fn test_dsm(name: &str, gap: bool) -> String {
+    let dir = tempdir(name);
+    let path = dir.join("dsm.tif").to_string_lossy().into_owned();
+    let mut data = vec![10f32; 200 * 200];
+    for r in 0..200 {
+        if !(gap && r < 5) {
+            data[r * 200 + 100] = 200.0;
+        }
+    }
+    let gt = [127.0, 0.0001, 0.0, 37.51, 0.0, -0.0001];
+    drone_route::raster::write_geotiff(&path, 200, 200, gt, 4326, &data, None).unwrap();
+    path
+}
+
+fn route_cfg(dsm: &str) -> Config {
+    let mut cfg = base_cfg();
+    cfg.dsm_paths.insert("korea", dsm.to_string());
+    cfg.dsm_paths
+        .insert("chichawatni", "/nonexistent/dsm.tif".into());
+    cfg
+}
+
+const ACROSS: [[f64; 2]; 2] = [[37.5, 127.005], [37.5, 127.015]];
 
 #[tokio::test]
-async fn auto_route_proxy() {
-    let upstream = mock(
-        Router::new()
-            .route(
-                "/api/route",
-                post(|h: HeaderMap, Json(b): Json<Value>| async move {
-                    if h.get("x-route-api-key").and_then(|v| v.to_str().ok()) != Some("route-key") {
-                        return (StatusCode::UNAUTHORIZED, Json(json!({"detail":"bad key"})))
-                            .into_response();
-                    }
-                    if b.get("start").is_none() {
-                        return (
-                            StatusCode::UNPROCESSABLE_ENTITY,
-                            Json(json!({"detail":"start missing"})),
-                        )
-                            .into_response();
-                    }
-                    Json(json!({"type":"FeatureCollection","features":[]})).into_response()
-                }),
-            )
-            .route(
-                "/api/route/stream",
-                post(|| async {
-                    (
-                        [(header::CONTENT_TYPE, "text/event-stream")],
-                        "data: {\"step\":1}\n\ndata: {\"done\":true}\n\n",
-                    )
-                }),
-            )
-            .route("/health", get(|| async { Json(json!({"status":"ok"})) })),
-    )
-    .await;
-    let r = router(Config {
-        route_url: upstream.clone(),
-        ..base_cfg()
-    });
+async fn auto_route_plans_around_terrain() {
+    let r = router(route_cfg(&test_dsm("route-ok", true)));
     let c = session_cookie();
-
-    let ok = send(
+    let res = send(
         &r,
-        post_json("/api/auto-route", json!({"start":[1,2]}), Some(&c)),
+        post_json(
+            "/api/auto-route",
+            json!({"start": ACROSS[0], "end": ACROSS[1]}),
+            Some(&c),
+        ),
     )
     .await;
-    assert_eq!(ok.json(), json!({"type":"FeatureCollection","features":[]}));
-    let unprocessable = send(&r, post_json("/api/auto-route", json!({}), Some(&c))).await;
-    assert_eq!(unprocessable.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(unprocessable.json(), json!({"detail":"start missing"}));
+    assert_eq!(res.status, StatusCode::OK);
+    let v = res.json();
+    let f = &v["features"][0];
+    assert_eq!(v["type"], "FeatureCollection");
+    assert_eq!(f["properties"]["algorithm"], "astar");
+    assert_eq!(f["properties"]["start"], json!(ACROSS[0]));
+    let coords = f["geometry"]["coordinates"].as_array().unwrap();
+    assert_eq!(f["properties"]["waypoint_count"], coords.len());
+    // Starts/ends on the requested points (pixel centres) at 10 m + 5 m.
+    let first = coords.first().unwrap();
+    assert!((first[0].as_f64().unwrap() - 127.00505).abs() < 1e-9);
+    assert!((first[1].as_f64().unwrap() - 37.49995).abs() < 1e-9);
+    assert_eq!(first[2], 15.0);
+    // Detours through the gap at the top (lat > 37.5095), never over the wall.
+    let max_lat = coords
+        .iter()
+        .map(|c| c[1].as_f64().unwrap())
+        .fold(0.0, f64::max);
+    assert!(max_lat > 37.5094, "{max_lat}");
+    assert!(coords.iter().all(|c| c[2].as_f64().unwrap() <= 120.0));
+
+    // D* Lite finds a route of the same shape.
+    let d = send(
+        &r,
+        post_json(
+            "/api/auto-route",
+            json!({"start": ACROSS[0], "end": ACROSS[1], "algorithm": "dstar"}),
+            Some(&c),
+        ),
+    )
+    .await;
+    assert_eq!(d.json()["features"][0]["properties"]["algorithm"], "dstar");
+}
+
+#[tokio::test]
+async fn auto_route_stream_events() {
+    let r = router(route_cfg(&test_dsm("route-stream", true)));
+    let res = send(
+        &r,
+        post_json(
+            "/api/auto-route/stream",
+            json!({"start": ACROSS[0], "end": ACROSS[1], "via_points": [[37.509, 127.01]]}),
+            Some(&session_cookie()),
+        ),
+    )
+    .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.headers[header::CONTENT_TYPE], "text/event-stream");
+    let body = String::from_utf8(res.body).unwrap();
+    let events: Vec<Value> = body
+        .split("\n\n")
+        .filter_map(|e| e.strip_prefix("data: "))
+        .map(|e| serde_json::from_str(e).unwrap())
+        .collect();
+    let types: Vec<&str> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
+    assert_eq!(types.first(), Some(&"start"));
+    assert_eq!(events[0]["segments"], 2);
+    assert_eq!(types.last(), Some(&"done"));
+    assert_eq!(types.iter().filter(|t| **t == "segment_done").count(), 2);
+    assert!(types.contains(&"frontier") && types.contains(&"raw_path"));
+}
+
+#[tokio::test]
+async fn auto_route_errors() {
+    let r = router(route_cfg(&test_dsm("route-err", false)));
+    let c = session_cookie();
+    let post = |path: &'static str, body: Value| post_json(path, body, Some(&c));
+
+    // Wall with no gap: no path (422 for the batch call, an error event when streaming).
+    let blocked = send(
+        &r,
+        post(
+            "/api/auto-route",
+            json!({"start": ACROSS[0], "end": ACROSS[1]}),
+        ),
+    )
+    .await;
+    assert_eq!(blocked.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        blocked.json()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("could not find a path")
+    );
+    let s = send(
+        &r,
+        post(
+            "/api/auto-route/stream",
+            json!({"start": ACROSS[0], "end": ACROSS[1]}),
+        ),
+    )
+    .await;
+    let body = String::from_utf8(s.body).unwrap();
+    assert!(body.ends_with("data: {\"type\":\"error\",\"message\":\"A* could not find a path — area may be blocked.\"}\n\n"), "{body}");
+
+    // Outside the DSM.
+    let out = send(
+        &r,
+        post(
+            "/api/auto-route",
+            json!({"start": [37.6, 127.0], "end": ACROSS[1]}),
+        ),
+    )
+    .await;
+    assert_eq!(out.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        out.json()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("outside raster bounds")
+    );
+
+    // Request validation (plain-string details), unknown region, bad JSON.
+    let missing = send(&r, post("/api/auto-route", json!({}))).await;
+    assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        missing.json()["detail"]
+            .as_str()
+            .unwrap()
+            .contains("missing field `start`")
+    );
+    let alt = send(
+        &r,
+        post(
+            "/api/auto-route",
+            json!({"start": ACROSS[0], "end": ACROSS[1], "safety_altitude": 0.5}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        alt.json(),
+        json!({"detail": "safety_altitude must be between 1 and 50 m"})
+    );
+    let region = send(
+        &r,
+        post(
+            "/api/auto-route",
+            json!({"start": ACROSS[0], "end": ACROSS[1], "region": "mars"}),
+        ),
+    )
+    .await;
+    assert_eq!(region.status, StatusCode::UNPROCESSABLE_ENTITY);
     let invalid = Request::post("/api/auto-route")
         .header(header::COOKIE, &c)
         .body(Body::from("nope"))
         .unwrap();
-    assert_eq!(send(&r, invalid).await.status, StatusCode::BAD_REQUEST);
-
-    let health = send(&r, get_req("/api/auto-route", Some(&c))).await;
-    assert_eq!(health.json(), json!({"status":"ok"}));
-
-    let stream = send(
-        &r,
-        post_json("/api/auto-route/stream", json!({"start":[1,2]}), Some(&c)),
-    )
-    .await;
-    assert_eq!(stream.status, StatusCode::OK);
-    assert_eq!(stream.headers[header::CONTENT_TYPE], "text/event-stream");
     assert_eq!(
-        String::from_utf8(stream.body).unwrap(),
-        "data: {\"step\":1}\n\ndata: {\"done\":true}\n\n"
+        send(&r, invalid).await.json(),
+        json!({"detail": "Invalid JSON body"})
     );
 
-    // No key configured → the planner's 401 is passed through.
-    let r = router(Config {
-        route_url: upstream,
-        route_api_key: None,
-        ..base_cfg()
-    });
-    let unauth = send(
+    // A region whose DSM is missing.
+    let gone = send(
         &r,
-        post_json("/api/auto-route", json!({"start":[1,2]}), Some(&c)),
+        post(
+            "/api/auto-route",
+            json!({"start": ACROSS[0], "end": ACROSS[1], "region": "chichawatni"}),
+        ),
     )
     .await;
-    assert_eq!(unauth.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(gone.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        gone.json(),
+        json!({"detail": "Terrain data unavailable for region 'chichawatni'"})
+    );
+
+    // Health: per-region availability, no paths exposed.
+    let h = send(&r, get_req("/api/auto-route", Some(&c))).await.json();
+    assert_eq!(h["status"], "ok");
+    assert_eq!(h["dsm_loaded"], true);
+    assert_eq!(h["regions"]["chichawatni"]["dsm_loaded"], false);
+    assert!(!h.to_string().contains("dsm.tif"));
 }
 
 #[tokio::test]
-async fn auto_route_backend_down() {
-    let r = router(base_cfg()); // route_url points at a closed port
+async fn auto_route_busy() {
+    let st = app::AppState::new(route_cfg(&test_dsm("route-busy", true)));
+    let r = app::router(st.clone());
+    // Take every routing slot.
+    let _held = st.route_slots.clone().try_acquire_many_owned(2).unwrap();
     let c = session_cookie();
-    let res = send(
-        &r,
-        post_json("/api/auto-route", json!({"start":[1,2]}), Some(&c)),
-    )
-    .await;
-    assert_eq!(res.status, StatusCode::BAD_GATEWAY);
-    assert_eq!(
-        res.json(),
-        json!({"detail":"Terrain routing backend unavailable"})
-    );
-    let h = send(&r, get_req("/api/auto-route", Some(&c))).await;
-    assert_eq!(h.json(), json!({"detail":"Backend unreachable"}));
+    for path in ["/api/auto-route", "/api/auto-route/stream"] {
+        let res = send(
+            &r,
+            post_json(
+                path,
+                json!({"start": ACROSS[0], "end": ACROSS[1]}),
+                Some(&c),
+            ),
+        )
+        .await;
+        assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(res.json(), json!({"detail": "Router busy, retry shortly"}));
+    }
 }
 
 // ── Static SPA ──────────────────────────────────────────────────────────
@@ -831,47 +966,5 @@ async fn global_login_limit_counts_failures_only() {
     assert_eq!(
         send(&r, from("10.2.0.1", "wrong")).await.status,
         StatusCode::TOO_MANY_REQUESTS
-    );
-}
-
-#[tokio::test]
-async fn slow_route_stream_is_not_cut_off() {
-    // The planner sends its first event, pauses, then finishes. The proxy
-    // must pass the whole stream through (no total-time limit on the body).
-    let upstream = mock(Router::new().route(
-        "/api/route/stream",
-        post(|| async {
-            let chunks = futures_util::stream::unfold(0u8, |i| async move {
-                if i == 2 {
-                    return None;
-                }
-                if i == 1 {
-                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-                }
-                Some((Ok::<_, std::io::Error>(format!("data: {i}\n\n")), i + 1))
-            });
-            (
-                [(header::CONTENT_TYPE, "text/event-stream")],
-                Body::from_stream(chunks),
-            )
-        }),
-    ))
-    .await;
-    let r = router(Config {
-        route_url: upstream,
-        ..base_cfg()
-    });
-    let res = send(
-        &r,
-        post_json(
-            "/api/auto-route/stream",
-            json!({"start":[1,2]}),
-            Some(&session_cookie()),
-        ),
-    )
-    .await;
-    assert_eq!(
-        String::from_utf8(res.body).unwrap(),
-        "data: 0\n\ndata: 1\n\n"
     );
 }

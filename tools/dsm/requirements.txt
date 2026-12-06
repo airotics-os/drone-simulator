@@ -1,0 +1,7 @@
+# Offline DSM preparation scripts (not needed to run the app).
+numpy>=2.1
+rasterio>=1.4
+# Optional: check_dsm.py --png
+matplotlib>=3.9
+# Optional: download_dsm.py --method elevation
+# elevation>=1.1

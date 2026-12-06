@@ -179,17 +179,15 @@ If those don't appear within ~10 seconds of opening RosettaDrone, see
 
 ## Cloud frontend (Railway) + local telemetry relay
 
-The simulator can be deployed on Railway as three services:
+The simulator can be deployed on Railway as two services:
 
-| Service               | Role                        |
-| --------------------- | --------------------------- |
-| `frontend`            | the simulator UI            |
-| `drone-route-backend` | DSM terrain routing (A*/D*) |
-| `backend`             | MAVLink→WebSocket bridge    |
+| Service    | Role                                                     |
+| ---------- | -------------------------------------------------------- |
+| `frontend` | the simulator UI and `drone-api` (incl. terrain routing) |
+| `backend`  | MAVLink→WebSocket bridge                                 |
 
-The frontend reaches the route planner server-side through `DRONE_ROUTE_URL`
-(+ `ROUTE_API_KEY`) and the bridge through `VITE_MAVLINK_WS_URL` or the
-runtime relay below.
+The frontend reaches the bridge through `VITE_MAVLINK_WS_URL` or the runtime
+relay below.
 
 **Why the phone can't talk to Railway directly:** RosettaDrone emits MAVLink
 over **UDP** (and video over UDP/RTP) to a GCS IP. Railway's public networking
