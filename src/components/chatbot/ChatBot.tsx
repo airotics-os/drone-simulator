@@ -1,8 +1,6 @@
-"use client";
-
+import { useNavigate } from "react-router";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
-import { useRouter } from "next/navigation";
 import { useTranslation } from "@/context/LocaleContext";
 import { useDroneStore } from "@/context/droneStore";
 import { useMapStore } from "@/context/mapStore";
@@ -184,7 +182,7 @@ function operatorConfirms(message: string): boolean {
 
 // ─── Tool Executor ────────────────────────────────────────────────────────────
 
-function useToolExecutor(router: ReturnType<typeof useRouter>) {
+function useToolExecutor(navigate: ReturnType<typeof useNavigate>) {
   const droneStore = useDroneStore.getState;
   const mapStore = useMapStore.getState;
   const routeStore = useRouteStore.getState;
@@ -1327,7 +1325,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
             const page = input.page as string;
             const path = pageMap[page];
             if (!path) return `Unknown page "${page}".`;
-            router.push(path);
+            navigate(path);
             return `Navigating to ${page} page.`;
           }
 
@@ -1340,7 +1338,7 @@ function useToolExecutor(router: ReturnType<typeof useRouter>) {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router],
+    [navigate],
   );
 
   return execute;
@@ -1375,7 +1373,7 @@ function trimHistory(history: ApiMessage[]): ApiMessage[] {
 // ─── Main ChatBot Component ───────────────────────────────────────────────────
 
 export default function ChatBot() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -1384,7 +1382,7 @@ export default function ChatBot() {
   const apiMessagesRef = useRef<ApiMessage[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const executeToolCall = useToolExecutor(router);
+  const executeToolCall = useToolExecutor(navigate);
   const { t } = useTranslation();
 
   // Set initial greeting based on locale

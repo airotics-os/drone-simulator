@@ -12,7 +12,7 @@
 #        --RTSP :8554-->  mediamtx  --WebRTC/WHEP :8889-->  browser
 #
 # The browser plays from:  http://<this-machine>:8889/drone/whep
-# which is what NEXT_PUBLIC_DRONE_VIDEO_URL should point at (type=webrtc).
+# which is what VITE_DRONE_VIDEO_URL should point at (type=webrtc).
 #
 # Telemetry is unchanged — keep the MAVLink backend (native or SITL) running
 # separately for the WS :3001 telemetry feed.
@@ -43,8 +43,8 @@ echo "  Browser WHEP URL (local)    : http://localhost:8889/drone/whep"
 echo "  Browser WHEP URL (LAN)      : http://${LAN_IP}:8889/drone/whep"
 echo
 echo "Set in drone-simulator/.env:"
-echo "  NEXT_PUBLIC_DRONE_VIDEO_URL=http://localhost:8889/drone/whep"
-echo "  NEXT_PUBLIC_DRONE_VIDEO_TYPE=webrtc"
+echo "  VITE_DRONE_VIDEO_URL=http://localhost:8889/drone/whep"
+echo "  VITE_DRONE_VIDEO_TYPE=webrtc"
 echo
 
 exec mediamtx "$CONFIG"

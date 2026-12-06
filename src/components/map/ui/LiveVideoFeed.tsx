@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef, useState } from "react";
 import type { DroneVideoStream, VideoStreamType } from "@/context/mediaStore";
 

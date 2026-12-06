@@ -1,5 +1,6 @@
 //! Router, shared state, the auth gate and small response helpers.
 
+use axum::handler::Handler;
 use axum::{
     Json, Router,
     extract::{ConnectInfo, FromRequestParts, Request, State},
@@ -11,10 +12,7 @@ use axum::{
 use serde_json::{Value, json};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::Mutex;
-use tower_http::{
-    services::{ServeDir, ServeFile},
-    set_header::SetResponseHeaderLayer,
-};
+use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 
 use crate::{
     auth::{self, SESSION_COOKIE},
@@ -129,14 +127,47 @@ fn is_public(method: &Method, path: &str) -> bool {
     }
     // Static files: anything whose last segment has an extension
     // (/assets/*.js, /Cesium/*, images, fonts).
-    !path.starts_with("/api/")
-        && path
-            .rsplit('/')
-            .next()
-            .and_then(|seg| seg.rsplit_once('.'))
-            .is_some_and(|(_, ext)| {
-                !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric())
-            })
+    !path.starts_with("/api/") && is_file_path(path)
+}
+
+/// Last path segment has a file extension (`/assets/x-1a2b.js`, `/icon.svg`).
+fn is_file_path(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .and_then(|seg| seg.rsplit_once('.'))
+        .is_some_and(|(_, ext)| !ext.is_empty() && ext.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// SPA fallback for paths with no file on disk: client-side routes
+/// (`/missions`) get index.html with 200; a missing file (an old hashed
+/// bundle after a deploy) gets a real 404 instead of HTML.
+async fn spa_index(State(st): State<Shared>, req: Request) -> Response {
+    if is_file_path(req.uri().path()) {
+        return (StatusCode::NOT_FOUND, "Not found").into_response();
+    }
+    match tokio::fs::read(st.cfg.static_dir.join("index.html")).await {
+        Ok(html) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "Frontend not built (no index.html)").into_response(),
+    }
+}
+
+/// Vite's hashed bundles never change, so cache them for a year; everything
+/// else outside /api (index.html, /Cesium, icons) is revalidated.
+async fn cache_headers(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let mut res = next.run(req).await;
+    if path.starts_with("/api/") || !res.status().is_success() {
+        return res;
+    }
+    let value = if path.starts_with("/assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    res.headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static(value));
+    res
 }
 
 /// Gate every page and API route behind an operator session.
@@ -197,14 +228,13 @@ pub fn router(st: Shared) -> Router {
         // Handlers that take a body enforce their own limits.
         .layer(axum::extract::DefaultBodyLimit::disable());
 
-    // Single-page app: unknown paths serve index.html so client-side routes
-    // work on reload.
-    let index = st.cfg.static_dir.join("index.html");
-    let spa = ServeDir::new(&st.cfg.static_dir).not_found_service(ServeFile::new(index));
+    // Single-page app: files from STATIC_DIR, anything else → spa_index.
+    let spa = ServeDir::new(&st.cfg.static_dir).fallback(spa_index.with_state(st.clone()));
 
     Router::new()
         .nest("/api", api)
         .fallback_service(spa)
+        .layer(middleware::from_fn(cache_headers))
         .layer(middleware::from_fn_with_state(st.clone(), gate))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_CONTENT_TYPE_OPTIONS,

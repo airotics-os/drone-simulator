@@ -756,7 +756,17 @@ async fn serves_spa_with_fallback() {
         StatusCode::SEE_OTHER
     );
     let page = send(&r, get_req("/missions", Some(&session_cookie()))).await;
+    assert_eq!(page.status, StatusCode::OK);
     assert!(String::from_utf8_lossy(&page.body).contains("id=root"));
+    assert_eq!(page.headers[header::CACHE_CONTROL], "no-cache");
+    assert_eq!(
+        asset.headers[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+    // A missing bundle is a 404, never index.html served as JavaScript.
+    let stale = send(&r, get_req("/assets/app-old.js", None)).await;
+    assert_eq!(stale.status, StatusCode::NOT_FOUND);
+    assert!(!String::from_utf8_lossy(&stale.body).contains("id=root"));
 }
 
 // ── Review follow-ups ───────────────────────────────────────────────────

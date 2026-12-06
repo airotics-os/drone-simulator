@@ -1,7 +1,4 @@
-"use client";
-
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useState } from "react";
 import {
   LayoutDashboard,
@@ -26,8 +23,8 @@ import { useUser } from "@/context/UserContext";
 import { useTranslation } from "@/context/LocaleContext";
 
 export default function NavigationSidebar() {
-  const pathname = usePathname();
-  const router = useRouter();
+  const pathname = useLocation().pathname;
+  const navigate = useNavigate();
   const { user, logout } = useUser();
   const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(true);
@@ -188,7 +185,7 @@ export default function NavigationSidebar() {
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                to={item.href}
                 title={`${item.name} — ${item.description}`}
                 onClick={() => setIsMobileOpen(false)}
                 className={`relative flex items-center gap-3 px-3 py-3 rounded-sm transition-all group overflow-hidden ${
@@ -285,7 +282,7 @@ export default function NavigationSidebar() {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Link
-                        href="/settings"
+                        to="/settings"
                         onClick={() => setShowUserMenu(false)}
                         className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors"
                       >
@@ -293,7 +290,7 @@ export default function NavigationSidebar() {
                         {t("nav.settings")}
                       </Link>
                       <Link
-                        href="/profile"
+                        to="/profile"
                         onClick={() => setShowUserMenu(false)}
                         className="flex items-center gap-3 px-3 py-2 text-sm text-foreground hover:bg-white/5 rounded-sm transition-colors"
                       >

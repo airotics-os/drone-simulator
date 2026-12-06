@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef } from "react";
 import { fetchRelay, withBridgeToken } from "@/lib/bridgeRelay";
 import { useDroneStore, type DroneTelemetry } from "@/context/droneStore";
@@ -112,11 +111,11 @@ export function useMavLinkTelemetry() {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const source = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
+    const source = import.meta.env.VITE_TELEMETRY_SOURCE;
     if (source !== "mavlink") return;
 
     const fallbackUrl =
-      process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
+      import.meta.env.VITE_MAVLINK_WS_URL || "ws://localhost:3001";
 
     // Resolve the WS URL at connect time. An always-on local bridge can
     // publish a changing Cloudflare-tunnel URL to /api/relay; prefer that,

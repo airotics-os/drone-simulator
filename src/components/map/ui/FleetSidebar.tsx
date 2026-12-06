@@ -1,4 +1,3 @@
-"use client";
 import { useState } from "react";
 import { useDroneStore, Drone, DroneStatus } from "@/context/droneStore";
 import { useRouteStore } from "@/context/routeStore";

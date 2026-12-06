@@ -149,7 +149,7 @@ import { useEffect, useRef } from "react";
 import { useDroneStore } from "@/context/droneStore";
 
 const MAVLINK_WS_URL =
-  process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001";
+  import.meta.env.VITE_MAVLINK_WS_URL || "ws://localhost:3001";
 
 export function useMavLink(droneId: string) {
   const updateTelemetry = useDroneStore((s) => s.updateDroneTelemetry);
@@ -283,14 +283,14 @@ Toggle between simulated and real MAVLink telemetry:
 Add to `.env.local`:
 
 ```env
-NEXT_PUBLIC_TELEMETRY_SOURCE=simulated   # or "mavlink"
-NEXT_PUBLIC_MAVLINK_WS_URL=ws://localhost:3001
+VITE_TELEMETRY_SOURCE=simulated   # or "mavlink"
+VITE_MAVLINK_WS_URL=ws://localhost:3001
 ```
 
 In your app initialization (e.g., layout or main page):
 
 ```typescript
-const telemetrySource = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
+const telemetrySource = import.meta.env.VITE_TELEMETRY_SOURCE;
 
 if (telemetrySource === "mavlink") {
   // Use useMavLink(droneId) hook

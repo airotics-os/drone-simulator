@@ -1,5 +1,3 @@
-"use client";
-
 type MapEngine = "cesium" | "maplibre";
 
 interface MapEngineSwitcherProps {

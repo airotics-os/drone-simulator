@@ -36,7 +36,7 @@ function getHiddenViewer(): Promise<Viewer | null> {
       // Ensure Cesium base URL and token are set
       (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
         "/Cesium";
-      Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? "";
 
       // Create a hidden container
       const container = document.createElement("div");

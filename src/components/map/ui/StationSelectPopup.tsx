@@ -1,4 +1,3 @@
-"use client";
 import { useState, useMemo } from "react";
 import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { useDroneStore } from "@/context/droneStore";

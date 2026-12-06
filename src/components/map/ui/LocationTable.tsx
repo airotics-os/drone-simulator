@@ -1,4 +1,3 @@
-"use client";
 import { useMapStore } from "@/context/mapStore";
 import { useUIContext } from "@/context/UIContext";
 import { useSelectionStore } from "@/context/mapStore";

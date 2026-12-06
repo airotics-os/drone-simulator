@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef, useMemo, useCallback, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { useMapLibreContext } from "@/context/MapLibreContext";

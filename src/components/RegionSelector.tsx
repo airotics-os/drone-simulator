@@ -1,5 +1,3 @@
-"use client";
-
 import { regionList } from "@/config/regions";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 import { useRegionStore } from "@/context/regionStore";

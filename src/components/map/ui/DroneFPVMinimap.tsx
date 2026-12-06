@@ -1,4 +1,3 @@
-"use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Minimize2, Maximize2, Video, X, Camera, Gauge } from "lucide-react";
 import maplibregl from "maplibre-gl";

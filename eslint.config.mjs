@@ -1,33 +1,46 @@
-import nextConfig from "eslint-config-next";
+import js from "@eslint/js";
+import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
+import reactRefresh from "eslint-plugin-react-refresh";
+import tseslint from "typescript-eslint";
 
-const eslintConfig = [
-  ...nextConfig.map((config) => {
-    if (config.name === "next/typescript") {
-      return {
-        ...config,
-        rules: {
-          ...config.rules,
-          "@typescript-eslint/no-unused-vars": "warn",
-          "@typescript-eslint/no-explicit-any": "off",
-        },
-      };
-    }
-    if (config.name === "next") {
-      return {
-        ...config,
-        rules: {
-          ...config.rules,
-          "react-hooks/refs": "warn",
-          "react-hooks/purity": "warn",
-          "react-hooks/set-state-in-effect": "warn",
-        },
-      };
-    }
-    return config;
-  }),
+export default tseslint.config(
   {
-    ignores: ["public/Cesium/**"],
+    ignores: [
+      "dist/**",
+      ".next/**",
+      "public/Cesium/**",
+      "server/target/**",
+      "mavlink/**",
+      "backend/**",
+    ],
   },
-];
-
-export default eslintConfig;
+  {
+    files: ["**/*.{ts,tsx}"],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    languageOptions: { ecmaVersion: 2022, globals: globals.browser },
+    plugins: {
+      "react-hooks": reactHooks,
+      "react-refresh": reactRefresh,
+    },
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      "react-refresh/only-export-components": "off",
+      "@typescript-eslint/no-unused-vars": "warn",
+      "@typescript-eslint/no-explicit-any": "off",
+      "react-hooks/refs": "warn",
+      "react-hooks/purity": "warn",
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/immutability": "warn",
+      "react-hooks/static-components": "warn",
+      // Not enabled by the previous eslint-config-next setup; existing code
+      // relies on intentional empty catch blocks etc. Warn, don't fail.
+      "no-empty": "warn",
+      "no-empty-pattern": "warn",
+      "no-useless-assignment": "warn",
+      "no-irregular-whitespace": "warn",
+      "prefer-const": "warn",
+      "@typescript-eslint/no-unused-expressions": "warn",
+    },
+  },
+);

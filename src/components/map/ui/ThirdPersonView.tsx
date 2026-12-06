@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef, useState } from "react";
 import {
   Ion,
@@ -104,7 +103,7 @@ export function ThirdPersonView({
     async function setup() {
       (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
         "/Cesium";
-      Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? "";
 
       if (!containerRef.current || destroyed) return;
 

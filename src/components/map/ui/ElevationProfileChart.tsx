@@ -1,5 +1,3 @@
-"use client";
-
 import { useRef, useEffect, useMemo, useState, useCallback } from "react";
 import * as d3 from "d3";
 import { X, GripHorizontal, AlertTriangle } from "lucide-react";
