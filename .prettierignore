@@ -1,3 +1,5 @@
 # Vendored Cesium build (pnpm cesium:sync)
 public/Cesium/
 pnpm-lock.yaml
+# Cargo build output
+server/target/
