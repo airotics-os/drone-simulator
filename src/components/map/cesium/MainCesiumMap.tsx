@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Ion,
@@ -111,7 +110,7 @@ export default function MainCesiumMap() {
     async function setupMainMap() {
       (window as Window & { CESIUM_BASE_URL?: string }).CESIUM_BASE_URL =
         "/Cesium";
-      Ion.defaultAccessToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN ?? "";
+      Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? "";
       if (!cesiumContainerRef.current) return;
       // Prevent double-initialization
       if (mainViewerRef.current) return;

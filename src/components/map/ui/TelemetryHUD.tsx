@@ -1,4 +1,3 @@
-"use client";
 import { useDroneStore, useSelectedDrone } from "@/context/droneStore";
 import { useFormattedTelemetry } from "@/context/telemetrySimulation";
 import {

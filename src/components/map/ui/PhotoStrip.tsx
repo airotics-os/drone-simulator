@@ -1,4 +1,3 @@
-"use client";
 import { useMediaStore } from "@/context/mediaStore";
 
 interface PhotoStripProps {

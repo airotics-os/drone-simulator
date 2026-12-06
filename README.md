@@ -27,8 +27,8 @@ RosettaDrone.
 ```
 Browser (React, Cesium, deck.gl)
   │
-  ├─ pages + /api/*  (session cookie) ──► Next.js server ──┬─► Route planner (FastAPI)  [API key]
-  │                                                         └─► Anthropic API            [AI assistant]
+  ├─ SPA + /api/*  (session cookie) ──► drone-api (Rust) ──┬─► Route planner (FastAPI)  [API key]
+  │                                                        └─► Anthropic API            [AI assistant]
   │
   └─ WebSocket + signed token ──────────► MAVLink bridge ◄──► ArduPilot SITL, or a real drone
                                           (Python)            via RosettaDrone     [MAVLink/UDP]
@@ -36,20 +36,23 @@ Browser (React, Cesium, deck.gl)
 
 | Part           | Path               | Stack                         | Default port |
 | -------------- | ------------------ | ----------------------------- | ------------ |
-| Frontend + API | `src/`             | Next.js 16, React 19, Cesium  | 3000         |
+| Frontend       | `src/`             | Vite, React 19, Cesium        | 3000 (dev)   |
+| API server     | `server/`          | Rust, axum                    | 8080         |
 | MAVLink bridge | `mavlink/backend/` | Python, pymavlink, websockets | 3001 (WS)    |
 | Simulator      | `mavlink/sitl/`    | ArduPilot SITL (ArduCopter)   | 14550/UDP    |
 | Route planner  | `backend/`         | Python, FastAPI, rasterio     | 8000         |
 
 The browser never talks to the route planner or the Anthropic API directly.
-Those calls go through the Next.js API routes, which hold the keys.
+Those calls go through `drone-api`, which holds the keys and also serves the
+built frontend in production.
 
 ## Quick start (local)
 
 ### Prerequisites
 
-- Node.js 20.9+ and [pnpm](https://pnpm.io) (`pnpm-lock.yaml` is the only
+- Node.js 20.19+ and [pnpm](https://pnpm.io) (`pnpm-lock.yaml` is the only
   lockfile)
+- [Rust](https://rustup.rs) (stable), for the API server
 - Docker, for the SITL + bridge stack
 - Python 3.11+, for the route planner (optional)
 
@@ -61,15 +64,17 @@ cp .env.example .env
 ```
 
 In development every variable is optional. Without `AUTH_SECRET` and
-`OPERATOR_PASSWORD`, `pnpm dev` runs with **login disabled**. The main ones:
+`OPERATOR_PASSWORD`, `pnpm dev:api` runs with **login disabled**. `VITE_*`
+variables are compiled into the browser bundle, so they must never hold
+secrets. The main ones:
 
 | Variable                                             | Used for                                                   |
 | ---------------------------------------------------- | ---------------------------------------------------------- |
-| `NEXT_PUBLIC_CESIUM_ION_TOKEN`                       | Cesium ion terrain, imagery and 3D tiles                   |
-| `NEXT_PUBLIC_OPENWEATHER_API_KEY`                    | Weather readout                                            |
-| `NEXT_PUBLIC_TELEMETRY_SOURCE`                       | `mavlink` (live bridge) or `simulation` (in-browser)       |
-| `NEXT_PUBLIC_MAVLINK_WS_URL`                         | Bridge WebSocket (default `ws://localhost:3001`)           |
-| `NEXT_PUBLIC_DRONE_VIDEO_URL` / `_TYPE`              | FPV video source                                           |
+| `VITE_CESIUM_ION_TOKEN`                              | Cesium ion terrain, imagery and 3D tiles                   |
+| `VITE_OPENWEATHER_API_KEY`                           | Weather readout                                            |
+| `VITE_TELEMETRY_SOURCE`                              | `mavlink` (live bridge) or `simulation` (in-browser)       |
+| `VITE_MAVLINK_WS_URL`                                | Bridge WebSocket (default `ws://localhost:3001`)           |
+| `VITE_DRONE_VIDEO_URL` / `_TYPE`                     | FPV video source                                           |
 | `ANTHROPIC_API_KEY`                                  | AI assistant (`/api/chat`)                                 |
 | `DRONE_ROUTE_URL` / `DRONE_ROUTE_PORT`               | Where the route planner runs (default `localhost:8000`)    |
 | `AUTH_SECRET`, `OPERATOR_EMAIL`, `OPERATOR_PASSWORD` | Operator login (required in production)                    |
@@ -107,11 +112,18 @@ ROUTE_ALLOW_NO_AUTH=1 venv/bin/python main.py    # http://localhost:8000/docs
 For anything beyond local dev, set `ROUTE_API_KEY` instead of
 `ROUTE_ALLOW_NO_AUTH`.
 
-### 4. Start the frontend
+### 4. Start the API server and the frontend
+
+In two terminals, from the repo root:
 
 ```bash
-pnpm dev          # http://localhost:3000
+pnpm dev:api      # drone-api on http://127.0.0.1:8080 (APP_ENV=development)
+pnpm dev          # Vite on http://localhost:3000, proxies /api to :8080
 ```
+
+`drone-api` reads its settings from the environment, not from `.env`; export
+them (`set -a; . ./.env; set +a`) before `pnpm dev:api` if you need login,
+the assistant or the route planner. See [`server/README.md`](server/README.md).
 
 Open http://localhost:3000/main. Telemetry from SITL appears on the drone
 marker once SITL has a GPS fix.
@@ -142,7 +154,7 @@ launchd agent. The full guide is in
 ## Security model
 
 - **Login:** every page and API route requires an operator session
-  (`src/proxy.ts`, HMAC-signed httpOnly cookie). Without `AUTH_SECRET` and
+  (enforced in `drone-api`, HMAC-signed httpOnly cookie). Without `AUTH_SECRET` and
   `OPERATOR_PASSWORD`, dev runs open and production fails closed. Login is
   rate-limited.
 - **Bridge:** refuses to start without `BRIDGE_SECRET` unless
@@ -167,21 +179,21 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 | Command            | What it does                                         |
 | ------------------ | ---------------------------------------------------- |
-| `pnpm dev`         | Dev server (Turbopack)                               |
-| `pnpm build`       | Production build (webpack, see note below)           |
-| `pnpm start`       | Run the production build                             |
+| `pnpm dev`         | Vite dev server (proxies `/api` to `drone-api`)      |
+| `pnpm dev:api`     | `drone-api` in development mode                      |
+| `pnpm build`       | Typecheck + production build into `dist/`            |
+| `pnpm preview`     | Serve `dist/` locally (still needs `drone-api`)      |
 | `pnpm lint`        | ESLint                                               |
 | `pnpm format`      | Prettier write (`format:check` to verify)            |
 | `pnpm cesium:sync` | Copy the installed Cesium build into `public/Cesium` |
 
-A pre-commit hook runs `lint`, `format:check` and `build`.
+A pre-commit hook runs `lint`, `format:check` and `build`. The Rust server
+has its own checks (`cargo fmt`, `clippy`, `test`; see `server/README.md`).
 
-> **Why webpack for the build, and why `public/Cesium`?** Turbopack inlines
-> Cesium's embedded WASM as a template literal with invalid octal escapes,
-> which fails at runtime. So Cesium is not bundled: it is served from
-> `public/Cesium/` as a `<script>` and mapped to `window.Cesium` through
-> webpack externals (see [`next.config.ts`](next.config.ts)). After
-> upgrading the `cesium` package, run `pnpm cesium:sync`.
+> **Why `public/Cesium`?** Vite bundles Cesium's JavaScript, but Cesium
+> loads its web workers, widgets CSS and assets at runtime from
+> `CESIUM_BASE_URL` (`/Cesium`, set in `index.html`). After upgrading the
+> `cesium` package, run `pnpm cesium:sync`.
 
 > **Basemaps:** the CARTO styles (Blue, Positron, Dark Matter, Voyager) may
 > show "API key required" tiles. The OpenFreeMap (OFM) styles and the
@@ -211,20 +223,20 @@ Commands (JSON over WebSocket): `ARM_AND_START` with `waypoints[]`, `PAUSE`,
 ## Deployment
 
 The repo deploys to [Railway](https://railway.app), or any host that runs
-Node and Docker, as three services:
+Docker, as three services:
 
-| Service               | Builder            | Root               | Exposes                        |
-| --------------------- | ------------------ | ------------------ | ------------------------------ |
-| `frontend`            | Railpack (webpack) | repo root          | the Next.js app (HTTPS)        |
-| `backend`             | Dockerfile         | `mavlink/backend/` | the MAVLink bridge (WebSocket) |
-| `drone-route-backend` | Dockerfile         | `backend/`         | the route planner (HTTP)       |
+| Service               | Builder    | Root               | Exposes                        |
+| --------------------- | ---------- | ------------------ | ------------------------------ |
+| `frontend`            | Dockerfile | repo root          | `drone-api` + the app (HTTPS)  |
+| `backend`             | Dockerfile | `mavlink/backend/` | the MAVLink bridge (WebSocket) |
+| `drone-route-backend` | Dockerfile | `backend/`         | the route planner (HTTP)       |
 
 Env vars per service:
 
-- **`frontend`:** the `NEXT_PUBLIC_*` vars, `ANTHROPIC_API_KEY`,
-  `AUTH_SECRET`, `OPERATOR_EMAIL`, `OPERATOR_PASSWORD`, `BRIDGE_SECRET`,
-  `RELAY_TOKEN`, `DRONE_ROUTE_URL`, `ROUTE_API_KEY`, and `HOSTNAME=0.0.0.0`
-  so the standalone server binds where the health check probes.
+- **`frontend`:** the `VITE_*` vars (build-time; the Dockerfile declares
+  them as build args), `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `OPERATOR_EMAIL`,
+  `OPERATOR_PASSWORD`, `BRIDGE_SECRET`, `RELAY_TOKEN`, `DRONE_ROUTE_URL` and
+  `ROUTE_API_KEY`. The image already listens on `0.0.0.0:$PORT`.
 - **`backend`:** `BRIDGE_SECRET`, plus `MAVLINK_PORT`, `SITL_CMD_HOST` and
   `SITL_CMD_PORT` as needed.
 - **`drone-route-backend`:** `ROUTE_API_KEY` and the `DSM_PATH*` variables
@@ -233,9 +245,15 @@ Env vars per service:
 Use long random values for every secret, and the same value wherever a
 secret is shared between two services.
 
-`railway.json` at the root builds the Next.js standalone output and starts
-`node .next/standalone/server.js`. Both Python services build from their
-Dockerfiles and run as an unprivileged user.
+`railway.json` at the root builds the root [`Dockerfile`](Dockerfile): the
+Vite bundle and the Rust server are built in separate stages and shipped in
+a slim Debian image that runs `drone-api` as an unprivileged user. Both
+Python services build from their own Dockerfiles and also run unprivileged.
+
+Flight logs saved by the app go to `/app/flight-logs` in the container and
+are lost on redeploy unless a volume is mounted there (writable by uid
+10001). The build fails if any `NEXT_PUBLIC_*` variable is still set:
+rename it to `VITE_*`.
 
 > **UDP does not reach Railway.** Railway accepts only HTTPS/TCP ingress, so
 > SITL or a real drone cannot send MAVLink to a cloud-hosted bridge. Run the
@@ -246,7 +264,8 @@ Dockerfiles and run as an unprivileged user.
 
 ```
 .
-├── src/                  # Next.js app: pages, API routes, stores, hooks, map layers
+├── src/                  # React app: pages (react-router), stores, hooks, map layers
+├── server/               # Rust drone-api: auth, /api routes, serves dist/
 ├── public/Cesium/        # Vendored Cesium build (pnpm cesium:sync)
 ├── mavlink/
 │   ├── backend/          # Python MAVLink ↔ WebSocket bridge, video, flight logs
@@ -256,7 +275,8 @@ Dockerfiles and run as an unprivileged user.
 │   ├── run-railway-bridge.sh / install-bridge-service.sh
 │   └── ROSETTADRONE_BRIDGE.md
 ├── backend/              # FastAPI route planner (A* / D* Lite on DSM)
-├── next.config.ts        # Cesium externals, webpack build
+├── vite.config.ts        # Vite build, /api dev proxy
+├── Dockerfile            # Frontend + drone-api image
 └── railway.json          # Frontend deploy config
 ```
 

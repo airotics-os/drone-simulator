@@ -8,7 +8,8 @@ Cargo workspace for the simulator's backend services.
 
 ## `drone-api`
 
-Replaces the Next.js API routes and `src/proxy.ts` with the same behaviour:
+Serves the API, gates every page and route behind the operator session, and
+serves the built frontend (`dist/`) with a single-page-app fallback:
 
 | Route                                                     | Purpose                                                     |
 | --------------------------------------------------------- | ----------------------------------------------------------- |
@@ -51,7 +52,7 @@ It reads the same variables as the rest of the project (see
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com`   | API endpoint                                             |
 | `GEOCODE_URL`        | Nominatim search              | Geocoder endpoint                                        |
 
-Unlike the Next.js server, an unset `APP_ENV` counts as production, so a
+An unset `APP_ENV` counts as production, so a
 deployment without `AUTH_SECRET` and `OPERATOR_PASSWORD` fails closed.
 
 ### Test

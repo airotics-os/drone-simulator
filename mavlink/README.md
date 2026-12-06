@@ -23,7 +23,7 @@ mavlink/
 
 ```
 ┌─────────────────┐  MAVLink/UDP  ┌─────────────────┐  JSON/WS   ┌─────────────────┐
-│  ArduPilot SITL │ ────────────► │  Node.js Backend │ ─────────► │  Next.js App    │
+│  ArduPilot SITL │ ────────────► │  Node.js Backend │ ─────────► │  Web app        │
 │  (virtual drone)│               │  (mavlink-backend)│           │  (browser)      │
 │  :14550         │               │  :3001           │            │  localhost:3000  │
 └─────────────────┘               └─────────────────┘            └─────────────────┘
@@ -44,8 +44,8 @@ docker compose up --build
 In your `.env` file (project root):
 
 ```env
-NEXT_PUBLIC_TELEMETRY_SOURCE=mavlink
-NEXT_PUBLIC_MAVLINK_WS_URL=ws://localhost:3001
+VITE_TELEMETRY_SOURCE=mavlink
+VITE_MAVLINK_WS_URL=ws://localhost:3001
 ```
 
 ## Customizing the Home Location

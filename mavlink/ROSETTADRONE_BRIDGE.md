@@ -161,7 +161,7 @@ If those don't appear within ~10 seconds of opening RosettaDrone, see
 1. Start the frontend (from repo root):
 
    ```bash
-   NEXT_PUBLIC_TELEMETRY_SOURCE=mavlink pnpm dev
+   VITE_TELEMETRY_SOURCE=mavlink pnpm dev
    ```
 
 2. Open http://localhost:3000/main.
@@ -188,7 +188,7 @@ The simulator can be deployed on Railway as three services:
 | `backend`             | MAVLink→WebSocket bridge    |
 
 The frontend reaches the route planner server-side through `DRONE_ROUTE_URL`
-(+ `ROUTE_API_KEY`) and the bridge through `NEXT_PUBLIC_MAVLINK_WS_URL` or the
+(+ `ROUTE_API_KEY`) and the bridge through `VITE_MAVLINK_WS_URL` or the
 runtime relay below.
 
 **Why the phone can't talk to Railway directly:** RosettaDrone emits MAVLink
@@ -202,7 +202,7 @@ Railway frontend consumes that tunnel URL.
 
 ```
 phone (RosettaDrone) --UDP :14550--> local mavlink/backend --WS :3001-->
-   cloudflared --wss://--> Railway frontend (NEXT_PUBLIC_MAVLINK_WS_URL)
+   cloudflared --wss://--> Railway frontend (VITE_MAVLINK_WS_URL)
 ```
 
 ### Runtime relay — no rebuild, no fixed domain
@@ -211,7 +211,7 @@ The quick-tunnel hostname changes every run, so instead of baking it into the
 frontend at build time we **publish it at runtime**: the bridge POSTs its
 current `wss://` URL to the frontend's `/api/relay` endpoint on a 30 s
 heartbeat, and the telemetry client resolves it there at connect time (falling
-back to `NEXT_PUBLIC_MAVLINK_WS_URL`). So the tunnel can change freely with no
+back to `VITE_MAVLINK_WS_URL`). So the tunnel can change freely with no
 rebuild and no owned domain.
 
 One-time setup — set a shared token on the frontend (any random string):
@@ -290,7 +290,7 @@ browser-playable, so the backend now re-muxes it (option 1 below):
 - The browser consumes it via MediaSource Extensions in
   `src/components/map/ui/LiveVideoFeed.tsx`. The frontend
   (`src/hooks/useDroneMedia.ts`) auto-derives the feed URL by swapping the relay
-  URL's path to `/video`; override with `NEXT_PUBLIC_DRONE_VIDEO_URL`.
+  URL's path to `/video`; override with `VITE_DRONE_VIDEO_URL`.
 
 ffmpeg must be installed on the bridge machine (`brew install ffmpeg`). The
 relay is on by default; `VIDEO_ENABLED=0` disables it. For a non-RTP source
@@ -355,7 +355,7 @@ cd backend && VIDEO_ENABLED=1 python main.py
 ```
 
 A test pattern should appear in the FPV minimap / CCTV tile once the frontend
-connects (relay published, or `NEXT_PUBLIC_DRONE_VIDEO_URL=ws://localhost:3001/video`).
+connects (relay published, or `VITE_DRONE_VIDEO_URL=ws://localhost:3001/video`).
 
 ### Captured images (photos)
 

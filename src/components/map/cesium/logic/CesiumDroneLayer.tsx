@@ -1,4 +1,3 @@
-"use client";
 import { MutableRefObject, useEffect, useRef } from "react";
 import {
   Viewer,

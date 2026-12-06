@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef } from "react";
 import { useDroneStore } from "@/context/droneStore";
 import { useMediaStore, type VideoStreamType } from "@/context/mediaStore";
@@ -9,21 +8,21 @@ import { fetchRelay, withBridgeToken } from "@/lib/bridgeRelay";
  * it in the FPV minimap and CCTV tiles.
  *
  * Stream URL resolution, in priority order:
- *   1. NEXT_PUBLIC_DRONE_VIDEO_URL — an explicit feed (ws/wss fMP4, mp4, hls,
- *      mjpeg). Type from NEXT_PUBLIC_DRONE_VIDEO_TYPE (default "auto").
+ *   1. VITE_DRONE_VIDEO_URL — an explicit feed (ws/wss fMP4, mp4, hls,
+ *      mjpeg). Type from VITE_DRONE_VIDEO_TYPE (default "auto").
  *   2. The RosettaDrone bridge: derive a "/video" WebSocket from the same relay
  *      URL the telemetry client uses (/api/relay), so live video rides the same
- *      Cloudflare tunnel. Only used when NEXT_PUBLIC_TELEMETRY_SOURCE=mavlink.
+ *      Cloudflare tunnel. Only used when VITE_TELEMETRY_SOURCE=mavlink.
  *
  * The feed is attached to the live MAVLink-owned drone if there is one, else to
  * the currently selected drone (lets an explicit env URL be demoed on any
  * drone). With no URL resolvable, the FPV view falls back to the simulated map.
  */
 
-const ENV_URL = process.env.NEXT_PUBLIC_DRONE_VIDEO_URL?.trim() || "";
-const ENV_TYPE = (process.env.NEXT_PUBLIC_DRONE_VIDEO_TYPE?.trim() ||
+const ENV_URL = import.meta.env.VITE_DRONE_VIDEO_URL?.trim() || "";
+const ENV_TYPE = (import.meta.env.VITE_DRONE_VIDEO_TYPE?.trim() ||
   "auto") as VideoStreamType;
-const TELEMETRY_SOURCE = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE;
+const TELEMETRY_SOURCE = import.meta.env.VITE_TELEMETRY_SOURCE;
 
 /** True when `url` is a WebSocket on the MAVLink bridge's host. */
 function isBridgeUrl(url: string): boolean {
@@ -31,7 +30,7 @@ function isBridgeUrl(url: string): boolean {
     const u = new URL(url);
     if (u.protocol !== "ws:" && u.protocol !== "wss:") return false;
     const bridge = new URL(
-      process.env.NEXT_PUBLIC_MAVLINK_WS_URL || "ws://localhost:3001",
+      import.meta.env.VITE_MAVLINK_WS_URL || "ws://localhost:3001",
     );
     return u.host === bridge.host;
   } catch {

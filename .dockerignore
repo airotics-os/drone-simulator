@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+dist
+.next
+server/target
+backend
+mavlink
+*.log

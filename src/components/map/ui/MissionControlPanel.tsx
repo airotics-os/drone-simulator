@@ -1,4 +1,3 @@
-"use client";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { createPortal } from "react-dom";

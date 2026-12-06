@@ -26,8 +26,8 @@ Only the latest `main` is supported. There are no maintained release branches.
 
 In scope:
 
-- authentication and session handling in the Next.js app (`src/proxy.ts`,
-  `src/lib/auth.ts`, `src/app/api/**`)
+- authentication, session handling and the `/api` routes in the Rust API
+  server (`server/`)
 - the MAVLink→WebSocket bridge (`mavlink/backend/`): token checks, mission
   limits, UDP source locking, command flood guard
 - the route-planner API (`backend/`)

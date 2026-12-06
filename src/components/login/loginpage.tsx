@@ -1,9 +1,7 @@
-"use client";
-
+import { useNavigate } from "react-router";
 import { useState, useEffect, useRef } from "react";
 import { useUser } from "@/context/UserContext";
 import { useTranslation } from "@/context/LocaleContext";
-import { useRouter } from "next/navigation";
 import {
   Card,
   CardContent,
@@ -15,11 +13,12 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Eye, EyeOff, Loader2, Lock, Cpu, Terminal } from "lucide-react";
 import gsap from "gsap";
-import dynamic from "next/dynamic";
+import { lazyComponent } from "@/lib/lazyComponent";
 
-const AnimatedMapBackground = dynamic(() => import("./AnimatedMapBackground"), {
-  ssr: false,
-});
+const AnimatedMapBackground = lazyComponent(
+  () => import("./AnimatedMapBackground"),
+  {},
+);
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -28,7 +27,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useUser();
-  const router = useRouter();
+  const navigate = useNavigate();
   const { t } = useTranslation();
 
   // Refs for GSAP animations
@@ -233,7 +232,7 @@ export default function LoginPage() {
         boxShadow: "0 0 60px rgba(6, 182, 212, 0.4)",
         duration: 0.3,
         onComplete: () => {
-          router.push("/dashboard");
+          navigate("/dashboard");
         },
       });
     } else {

@@ -1,4 +1,3 @@
-"use client";
 import { useMapStore, useSelectionStore } from "@/context/mapStore";
 import { useTranslation } from "@/context/LocaleContext";
 

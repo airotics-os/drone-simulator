@@ -1,10 +1,8 @@
-"use client";
-
 import { sendMavLinkCommand } from "@/lib/mavlinkWs";
 import type { Waypoint } from "@/context/droneStore";
 
 export const isMavLinkEnabled =
-  process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+  import.meta.env.VITE_TELEMETRY_SOURCE === "mavlink";
 
 /**
  * Flight commands for the live MAVLink drone, sent as JSON over WebSocket →

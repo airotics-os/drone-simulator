@@ -1,11 +1,10 @@
-"use client";
 import { useEffect } from "react";
 import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { useDroneStore } from "@/context/droneStore";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
 import { clearAllPathCaches } from "@/context/telemetrySimulation";
 
-const isMavLink = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+const isMavLink = import.meta.env.VITE_TELEMETRY_SOURCE === "mavlink";
 
 /**
  * Checks every 10 seconds for missions with a scheduledAt time that has passed,

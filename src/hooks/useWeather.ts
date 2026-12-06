@@ -1,4 +1,3 @@
-"use client";
 import { useState, useEffect, useRef } from "react";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 
@@ -31,7 +30,7 @@ export function useWeather(): UseWeatherReturn {
   }, [lat, lng]);
 
   useEffect(() => {
-    const apiKey = process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
+    const apiKey = import.meta.env.VITE_OPENWEATHER_API_KEY;
     if (!apiKey) {
       setError("OpenWeather API key not configured");
       setLoading(false);

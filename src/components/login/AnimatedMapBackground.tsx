@@ -1,5 +1,3 @@
-"use client";
-
 import { useState, useEffect } from "react";
 import { Map } from "react-map-gl/maplibre";
 import { AmbientLight, PointLight, LightingEffect } from "@deck.gl/core";

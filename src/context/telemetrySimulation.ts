@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useRef } from "react";
 import { useDroneStore, Drone, DroneStatus, Mission } from "./droneStore";
 import { useRouteStore } from "./routeStore";
@@ -8,12 +7,11 @@ import { checkDroneCollisions, type CollisionPair } from "@/lib/droneCollision";
 import { getMavLinkConvergenceSpeed } from "@/hooks/useMavLinkTelemetry";
 
 // When MAVLink is the telemetry source, SITL controls the drone — skip simulation overrides.
-// Next.js inlines NEXT_PUBLIC_* env vars in client bundles at build time. The previous
-// `typeof process !== "undefined"` guard short-circuited to false in the browser (the
-// client bundle has no `process` global), which silently disabled every isMavLink-gated
-// branch, including the pre-handoff hold that prevents the drone from "dribbling" while
-// SITL is still arming.
-const isMavLink = process.env.NEXT_PUBLIC_TELEMETRY_SOURCE === "mavlink";
+// Vite inlines VITE_* env vars at build time. Don't guard this behind
+// `typeof process`: there is no `process` global in the browser, and such a
+// guard once silently disabled every isMavLink-gated branch, including the
+// pre-handoff hold that keeps the drone from "dribbling" while SITL arms.
+const isMavLink = import.meta.env.VITE_TELEMETRY_SOURCE === "mavlink";
 
 // Simulation parameters
 const SIMULATION_INTERVAL = 100; // ms

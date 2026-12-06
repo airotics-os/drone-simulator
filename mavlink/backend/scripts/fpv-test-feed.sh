@@ -16,8 +16,8 @@
 # Prereqs:
 #   • ffmpeg on PATH            (macOS: `brew install ffmpeg`)
 #   • the bridge running        (cd mavlink/backend && python main.py)
-#   • the frontend pointed at it: NEXT_PUBLIC_DRONE_VIDEO_URL=ws://localhost:3001/video
-#     (or a published relay with NEXT_PUBLIC_TELEMETRY_SOURCE=mavlink)
+#   • the frontend pointed at it: VITE_DRONE_VIDEO_URL=ws://localhost:3001/video
+#     (or a published relay with VITE_TELEMETRY_SOURCE=mavlink)
 #
 # Then open http://localhost:3000/main → "Drone Monitor", select a drone, and a
 # moving colour-bar test pattern should appear under the HUD with a LIVE badge.

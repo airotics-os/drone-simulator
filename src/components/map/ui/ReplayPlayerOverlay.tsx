@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo } from "react";
 import { Play, Pause, SkipBack, FastForward, Trash2 } from "lucide-react";
 import { useReplayStore } from "@/context/replayStore";
