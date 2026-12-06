@@ -23,7 +23,8 @@ import { useUser } from "@/context/UserContext";
 import { useTranslation } from "@/context/LocaleContext";
 
 export default function NavigationSidebar() {
-  const pathname = useLocation().pathname;
+  // "/missions/" and "/missions" are the same page.
+  const pathname = useLocation().pathname.replace(/(.)\/+$/, "$1");
   const navigate = useNavigate();
   const { user, logout } = useUser();
   const { t } = useTranslation();
@@ -304,14 +305,15 @@ export default function NavigationSidebar() {
                           e.preventDefault();
                           e.stopPropagation();
                           setShowUserMenu(false);
-                          // Direct logout action
+                          // Clear local app data, then end the server
+                          // session (clears the HttpOnly cookie) and
+                          // return to the login screen.
                           try {
-                            localStorage.removeItem("drone_user");
                             localStorage.clear();
-                            window.location.href = "/";
-                          } catch (err) {
-                            window.location.replace("/");
+                          } catch {
+                            // storage unavailable: nothing to clear
                           }
+                          logout();
                         }}
                         className="w-full flex items-center gap-3 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm transition-colors cursor-pointer"
                       >
@@ -357,14 +359,15 @@ export default function NavigationSidebar() {
                           e.preventDefault();
                           e.stopPropagation();
                           setShowUserMenu(false);
-                          // Direct logout action
+                          // Clear local app data, then end the server
+                          // session (clears the HttpOnly cookie) and
+                          // return to the login screen.
                           try {
-                            localStorage.removeItem("drone_user");
                             localStorage.clear();
-                            window.location.href = "/";
-                          } catch (err) {
-                            window.location.replace("/");
+                          } catch {
+                            // storage unavailable: nothing to clear
                           }
+                          logout();
                         }}
                         className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-sm cursor-pointer"
                       >

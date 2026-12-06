@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import NavigationSidebar from "@/components/navigation/NavigationSidebar";
-import { UserProvider } from "@/context/UserContext";
+import { UserProvider, useUser } from "@/context/UserContext";
 import { LocaleProvider, useTranslation } from "@/context/LocaleContext";
 import { initRouteStoreSync } from "@/lib/routeStoreSync";
 import { initSimulationFlightLogger } from "@/lib/simulationFlightLogger";
@@ -40,8 +40,10 @@ export default function App() {
             <Route path="settings" element={<SettingsPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="cctv" element={<CctvPage />} />
+            {/* Unknown path: signed-in operators land on the dashboard;
+                anyone else is sent to login by AppShell. */}
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <DocumentMeta />
       </UserProvider>
@@ -49,8 +51,22 @@ export default function App() {
   );
 }
 
-/** Sidebar + assistant around every page except the login screen. */
+/**
+ * Sidebar + assistant around every page except the login screen. Also the
+ * client-side half of the auth gate: drone-api checks the session on full
+ * page loads, and this re-checks it on every in-app navigation (and on any
+ * 401, see UserContext), sending a signed-out operator back to login.
+ */
 function AppShell() {
+  const { user, sessionChecked, authDisabled, refreshSession } = useUser();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    refreshSession();
+  }, [pathname, refreshSession]);
+
+  if (sessionChecked && !user && !authDisabled) {
+    return <Navigate to="/" replace />;
+  }
   return (
     <>
       <NavigationSidebar />

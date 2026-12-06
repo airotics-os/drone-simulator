@@ -283,7 +283,7 @@ Toggle between simulated and real MAVLink telemetry:
 Add to `.env.local`:
 
 ```env
-VITE_TELEMETRY_SOURCE=simulated   # or "mavlink"
+VITE_TELEMETRY_SOURCE=simulation  # or "mavlink"
 VITE_MAVLINK_WS_URL=ws://localhost:3001
 ```
 

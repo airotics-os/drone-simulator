@@ -18,6 +18,14 @@ ARG VITE_TELEMETRY_SOURCE
 ARG VITE_MAVLINK_WS_URL
 ARG VITE_DRONE_VIDEO_URL
 ARG VITE_DRONE_VIDEO_TYPE
+# Old Next.js names, declared only so vite.config.ts can reject them with a
+# "rename to VITE_*" error instead of building without them.
+ARG NEXT_PUBLIC_CESIUM_ION_TOKEN
+ARG NEXT_PUBLIC_OPENWEATHER_API_KEY
+ARG NEXT_PUBLIC_TELEMETRY_SOURCE
+ARG NEXT_PUBLIC_MAVLINK_WS_URL
+ARG NEXT_PUBLIC_DRONE_VIDEO_URL
+ARG NEXT_PUBLIC_DRONE_VIDEO_TYPE
 RUN pnpm exec vite build
 
 # ── 2. API server (Rust) ────────────────────────────────────────────────
@@ -35,6 +43,8 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=api /src/server/target/release/drone-api /usr/local/bin/drone-api
 COPY --from=web /src/dist ./dist
+# Flight logs saved through /api/flight-logs. Without a volume they are lost
+# on redeploy; a volume mounted here must be writable by uid 10001.
 RUN mkdir -p /app/flight-logs && chown app /app/flight-logs
 USER app
 ENV HOST=0.0.0.0 \

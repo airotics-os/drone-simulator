@@ -250,6 +250,11 @@ Vite bundle and the Rust server are built in separate stages and shipped in
 a slim Debian image that runs `drone-api` as an unprivileged user. Both
 Python services build from their own Dockerfiles and also run unprivileged.
 
+Flight logs saved by the app go to `/app/flight-logs` in the container and
+are lost on redeploy unless a volume is mounted there (writable by uid
+10001). The build fails if any `NEXT_PUBLIC_*` variable is still set:
+rename it to `VITE_*`.
+
 > **UDP does not reach Railway.** Railway accepts only HTTPS/TCP ingress, so
 > SITL or a real drone cannot send MAVLink to a cloud-hosted bridge. Run the
 > bridge next to the drone and tunnel its WebSocket instead (see
