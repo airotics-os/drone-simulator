@@ -8,12 +8,13 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 use crate::{
-    app::{ClientKey, Shared, cookie, error},
+    app::{ClientKey, Shared, cookie, error, too_many_requests},
     auth::{self, SESSION_COOKIE, SESSION_TTL_S},
 };
 
 const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 const MAX_LOGIN_BODY: usize = 16 * 1024;
+const GLOBAL_FAILURES: u32 = 100;
 
 fn set_cookie(res: &mut Response, value: &str) {
     if let Ok(v) = HeaderValue::from_str(value) {
@@ -26,13 +27,14 @@ pub async fn login(
     ClientKey(key): ClientKey,
     body: axum::body::Body,
 ) -> Response {
-    // Per-client limit, plus a global one so rotating addresses cannot
-    // brute-force the single operator account.
-    if let Err(r) = st
-        .limit("login", &key, 10, LOGIN_WINDOW)
-        .and_then(|_| st.limit("login-global", "all", 100, LOGIN_WINDOW))
-    {
+    // Per-client limit on every attempt, plus a global limit on failed
+    // attempts so rotating addresses cannot brute-force the single operator
+    // account. Successful logins never use up the global allowance.
+    if let Err(r) = st.limit("login", &key, 10, LOGIN_WINDOW) {
         return r;
+    }
+    if let Some(retry) = st.limiter.exceeded("login-global", "all", GLOBAL_FAILURES) {
+        return too_many_requests(retry);
     }
 
     let raw = match super::read_body(body, MAX_LOGIN_BODY, "Request too large").await {
@@ -71,6 +73,9 @@ pub async fn login(
         );
     };
     if !auth::check_operator_credentials(&st.cfg, &email, &password) {
+        let _ = st
+            .limiter
+            .check("login-global", "all", GLOBAL_FAILURES, LOGIN_WINDOW);
         return error(StatusCode::UNAUTHORIZED, "Invalid email or password");
     }
 

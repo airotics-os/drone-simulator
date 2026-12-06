@@ -3,20 +3,14 @@
 
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{RawQuery, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::time::Duration;
 
 use crate::app::{ClientKey, Shared, error};
-
-#[derive(Deserialize)]
-pub struct Params {
-    q: Option<String>,
-}
 
 fn coord(v: &Value) -> Option<f64> {
     match v {
@@ -29,14 +23,14 @@ fn coord(v: &Value) -> Option<f64> {
 pub async fn get(
     State(st): State<Shared>,
     ClientKey(key): ClientKey,
-    Query(p): Query<Params>,
+    RawQuery(raw): RawQuery,
 ) -> Response {
     if let Err(r) = st.limit("geocode", &key, 30, Duration::from_secs(60)) {
         return r;
     }
-    let Some(query) =
-        p.q.filter(|q| !q.is_empty())
-            .map(|q| q.chars().take(200).collect::<String>())
+    let Some(query) = super::query_param(raw.as_deref(), "q")
+        .filter(|q| !q.is_empty())
+        .map(|q| q.chars().take(200).collect::<String>())
     else {
         return error(StatusCode::BAD_REQUEST, "Missing query parameter 'q'");
     };

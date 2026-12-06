@@ -7,11 +7,10 @@
 
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{RawQuery, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 
@@ -19,11 +18,6 @@ use crate::app::{Shared, error};
 
 /// Abuse limit for POST (logs are written to local disk).
 const MAX_LOG_BYTES: usize = 20 * 1024 * 1024;
-
-#[derive(Deserialize)]
-pub struct Params {
-    id: Option<String>,
-}
 
 /// Only alphanumerics, dash and underscore survive, so ids cannot escape the
 /// logs directory.
@@ -61,17 +55,21 @@ fn summarize(file: &str, raw: &[u8]) -> Value {
             log.insert("telemetrySamples".into(), json!(samples));
             Value::Object(log)
         }
-        Ok(other) => other,
-        Err(_) => json!({ "flightId": file.trim_end_matches(".json"), "error": "parse_error" }),
+        // Anything but an object (null, arrays, broken JSON) is reported as
+        // unreadable, so every entry has a flightId.
+        _ => json!({ "flightId": file.trim_end_matches(".json"), "error": "parse_error" }),
     }
 }
 
-pub async fn get(State(st): State<Shared>, Query(p): Query<Params>) -> Response {
-    if !st.cfg.flight_logs_dir.is_dir() {
+pub async fn get(State(st): State<Shared>, RawQuery(raw): RawQuery) -> Response {
+    let is_dir = tokio::fs::metadata(&st.cfg.flight_logs_dir)
+        .await
+        .is_ok_and(|m| m.is_dir());
+    if !is_dir {
         return Json(json!({ "logs": [] })).into_response();
     }
 
-    if let Some(id) = p.id {
+    if let Some(id) = super::query_param(raw.as_deref(), "id").filter(|i| !i.is_empty()) {
         let path = log_path(&st, &sanitize(&id));
         let raw = match tokio::fs::read(&path).await {
             Ok(r) => r,
@@ -100,8 +98,8 @@ pub async fn get(State(st): State<Shared>, Query(p): Query<Params>) -> Response 
     Json(json!({ "logs": logs })).into_response()
 }
 
-pub async fn delete(State(st): State<Shared>, Query(p): Query<Params>) -> Response {
-    let Some(id) = p.id.filter(|i| !i.is_empty()) else {
+pub async fn delete(State(st): State<Shared>, RawQuery(raw): RawQuery) -> Response {
+    let Some(id) = super::query_param(raw.as_deref(), "id").filter(|i| !i.is_empty()) else {
         return error(StatusCode::BAD_REQUEST, "Missing id parameter");
     };
     let safe = sanitize(&id);
@@ -145,7 +143,7 @@ pub async fn post(State(st): State<Shared>, body: axum::body::Body) -> Response 
         return error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to write log");
     }
     let path = log_path(&st, &safe);
-    if !path.exists() {
+    if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
         let count = json_files(&st).await.map(|f| f.len()).unwrap_or(0);
         if count >= st.cfg.flight_logs_max_files {
             return error(

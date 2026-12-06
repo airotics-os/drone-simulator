@@ -12,8 +12,10 @@ use std::time::Duration;
 
 use crate::app::{ClientKey, Shared, json_status};
 
-const MAX_BODY: usize = 1024 * 1024;
-const ROUTE_TIMEOUT: Duration = Duration::from_secs(300);
+const MAX_BODY: usize = 20 * 1024 * 1024;
+/// Time allowed for the planner to start answering. The body itself (an SSE
+/// stream for long searches) is not time-limited, matching the old route.
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn detail(status: StatusCode, msg: &str) -> Response {
     json_status(status, json!({ "detail": msg }))
@@ -43,12 +45,19 @@ async fn upstream(
         .http
         .post(format!("{}{path}", st.cfg.route_url))
         .header(header::CONTENT_TYPE, "application/json")
-        .timeout(ROUTE_TIMEOUT)
         .body(raw);
     if let Some(key) = &st.cfg.route_api_key {
         req = req.header("X-Route-Api-Key", key);
     }
     Ok(req)
+}
+
+async fn send(req: reqwest::RequestBuilder) -> Result<reqwest::Response, Response> {
+    match tokio::time::timeout(RESPONSE_TIMEOUT, req.send()).await {
+        Ok(Ok(r)) => Ok(r),
+        Ok(Err(e)) => Err(unavailable(e)),
+        Err(_) => Err(unavailable("timed out waiting for the planner")),
+    }
 }
 
 fn status_of(r: &reqwest::Response) -> StatusCode {
@@ -64,9 +73,9 @@ pub async fn route(State(st): State<Shared>, ClientKey(key): ClientKey, body: Bo
         Err(r) => return r,
     };
     // Dropping this future (client went away) cancels the upstream request.
-    let res = match req.send().await {
+    let res = match send(req).await {
         Ok(r) => r,
-        Err(e) => return unavailable(e),
+        Err(r) => return r,
     };
     let status = status_of(&res);
     match res.json::<Value>().await {
@@ -101,9 +110,9 @@ pub async fn stream(State(st): State<Shared>, ClientKey(key): ClientKey, body: B
         Ok(r) => r,
         Err(r) => return r,
     };
-    let res = match req.send().await {
+    let res = match send(req).await {
         Ok(r) => r,
-        Err(e) => return unavailable(e),
+        Err(r) => return r,
     };
     if !res.status().is_success() {
         let status = status_of(&res);

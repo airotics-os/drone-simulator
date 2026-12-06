@@ -40,6 +40,16 @@ impl Default for RateLimiter {
 }
 
 impl RateLimiter {
+    /// Like [`RateLimiter::check`] but does not count this call: `Some(retry)`
+    /// when the window is already at its limit.
+    pub fn exceeded(&self, scope: &str, key: &str, limit: u32) -> Option<u64> {
+        let now = Instant::now();
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let w = g.buckets.get(&format!("{scope}:{key}"))?;
+        (w.reset_at > now && w.count >= limit)
+            .then(|| w.reset_at.duration_since(now).as_secs_f64().ceil() as u64)
+    }
+
     /// `None` when allowed, or the seconds until the window resets when over
     /// the limit.
     pub fn check(&self, scope: &str, key: &str, limit: u32, window: Duration) -> Option<u64> {
@@ -88,10 +98,19 @@ impl RateLimiter {
 
 /// Client identity for rate limiting.
 ///
-/// The left-most `X-Forwarded-For` entries are whatever the client sent, so
-/// they cannot be trusted. Each proxy appends the address it saw, so the entry
-/// `hops` from the right (default 1: one edge proxy) is the real client.
+/// With `hops == 0` (no proxy in front) the TCP peer address is used and
+/// forwarding headers are ignored, since any client could set them. Behind
+/// proxies, the left-most `X-Forwarded-For` entries are whatever the client
+/// sent; each proxy appends the address it saw, so the entry `hops` from the
+/// right (default 1: one edge proxy such as Railway's) is the real client.
 pub fn client_key(headers: &HeaderMap, peer: Option<SocketAddr>, hops: usize) -> String {
+    let peer_ip = || {
+        peer.map(|p| p.ip().to_string())
+            .unwrap_or_else(|| "unknown".into())
+    };
+    if hops == 0 {
+        return peer_ip();
+    }
     if let Some(fwd) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
         let parts: Vec<&str> = fwd
             .split(',')
@@ -99,15 +118,13 @@ pub fn client_key(headers: &HeaderMap, peer: Option<SocketAddr>, hops: usize) ->
             .filter(|p| !p.is_empty())
             .collect();
         if !parts.is_empty() {
-            let idx = parts.len().saturating_sub(hops.max(1));
-            return parts[idx].to_string();
+            return parts[parts.len().saturating_sub(hops)].to_string();
         }
     }
     if let Some(ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
         return ip.to_string();
     }
-    peer.map(|p| p.ip().to_string())
-        .unwrap_or_else(|| "unknown".into())
+    peer_ip()
 }
 
 #[cfg(test)]
@@ -146,5 +163,7 @@ mod tests {
         assert_eq!(client_key(&h, None, 9), "6.6.6.6");
         let peer: SocketAddr = "9.9.9.9:1".parse().unwrap();
         assert_eq!(client_key(&HeaderMap::new(), Some(peer), 1), "9.9.9.9");
+        // No proxy: spoofed headers are ignored.
+        assert_eq!(client_key(&h, Some(peer), 0), "9.9.9.9");
     }
 }

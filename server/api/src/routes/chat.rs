@@ -75,7 +75,12 @@ pub async fn post(State(st): State<Shared>, ClientKey(key): ClientKey, body: Bod
         .is_some_and(Value::is_string);
     let turns = st.cfg.chat_rate_limit_per_min;
     let minute = Duration::from_secs(60);
-    if let Err(r) = st.limit("chat-steps", &key, turns * STEPS_PER_TURN, minute) {
+    if let Err(r) = st.limit(
+        "chat-steps",
+        &key,
+        turns.saturating_mul(STEPS_PER_TURN),
+        minute,
+    ) {
         return r;
     }
     if is_new_turn && let Err(r) = st.limit("chat-turns", &key, turns, minute) {

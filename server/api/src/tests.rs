@@ -758,3 +758,110 @@ async fn serves_spa_with_fallback() {
     let page = send(&r, get_req("/missions", Some(&session_cookie()))).await;
     assert!(String::from_utf8_lossy(&page.body).contains("id=root"));
 }
+
+// ── Review follow-ups ───────────────────────────────────────────────────
+
+#[tokio::test]
+async fn query_params_behave_like_url_search_params() {
+    let cfg = base_cfg();
+    let dir = cfg.flight_logs_dir.clone();
+    std::fs::write(dir.join("nulled.json"), "null").unwrap();
+    std::fs::write(dir.join("ok.json"), r#"{"flightId":"ok"}"#).unwrap();
+    let r = router(cfg);
+    let c = session_cookie();
+
+    // Empty id → the list, not a 404.
+    let list = send(&r, get_req("/api/flight-logs?id=", Some(&c)))
+        .await
+        .json();
+    assert_eq!(
+        list,
+        json!({"logs":[
+            {"flightId":"ok","telemetrySamples":0},
+            {"flightId":"nulled","error":"parse_error"}
+        ]})
+    );
+    // Duplicate parameters: first value wins, JSON errors stay JSON.
+    let dup = send(&r, get_req("/api/flight-logs?id=ok&id=other", Some(&c))).await;
+    assert_eq!(dup.json(), json!({"flightId":"ok"}));
+    let geo = send(&r, get_req("/api/geocode?x=1&x=2", Some(&c))).await;
+    assert_eq!(geo.status, StatusCode::BAD_REQUEST);
+    assert_eq!(geo.json(), json!({"error":"Missing query parameter 'q'"}));
+}
+
+#[tokio::test]
+async fn global_login_limit_counts_failures_only() {
+    let r = router(base_cfg());
+    let from = |ip: &str, password: &str| {
+        Request::post("/api/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", ip)
+            .body(Body::from(
+                json!({"email":"operator","password":password}).to_string(),
+            ))
+            .unwrap()
+    };
+    // Successful logins from many clients don't use up the global allowance.
+    for i in 0..120 {
+        assert_eq!(
+            send(&r, from(&format!("10.0.0.{i}"), PASSWORD))
+                .await
+                .status,
+            StatusCode::OK
+        );
+    }
+    // 100 failures from rotating addresses trip it.
+    for i in 0..100 {
+        let ip = format!("10.1.{}.{}", i / 5, i % 5);
+        assert_eq!(
+            send(&r, from(&ip, "wrong")).await.status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        send(&r, from("10.2.0.1", "wrong")).await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test]
+async fn slow_route_stream_is_not_cut_off() {
+    // The planner sends its first event, pauses, then finishes. The proxy
+    // must pass the whole stream through (no total-time limit on the body).
+    let upstream = mock(Router::new().route(
+        "/api/route/stream",
+        post(|| async {
+            let chunks = futures_util::stream::unfold(0u8, |i| async move {
+                if i == 2 {
+                    return None;
+                }
+                if i == 1 {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                }
+                Some((Ok::<_, std::io::Error>(format!("data: {i}\n\n")), i + 1))
+            });
+            (
+                [(header::CONTENT_TYPE, "text/event-stream")],
+                Body::from_stream(chunks),
+            )
+        }),
+    ))
+    .await;
+    let r = router(Config {
+        route_url: upstream,
+        ..base_cfg()
+    });
+    let res = send(
+        &r,
+        post_json(
+            "/api/auto-route/stream",
+            json!({"start":[1,2]}),
+            Some(&session_cookie()),
+        ),
+    )
+    .await;
+    assert_eq!(
+        String::from_utf8(res.body).unwrap(),
+        "data: 0\n\ndata: 1\n\n"
+    );
+}

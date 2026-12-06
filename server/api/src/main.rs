@@ -38,6 +38,11 @@ async fn main() {
     if cfg.anthropic_api_key.is_none() {
         tracing::warn!("ANTHROPIC_API_KEY is not set: the AI assistant is disabled");
     }
+    tracing::info!(
+        "static dir {}, flight logs {}",
+        cfg.static_dir.display(),
+        cfg.flight_logs_dir.display()
+    );
     if !cfg.static_dir.join("index.html").exists() {
         tracing::warn!(
             "no index.html in {}: only /api is served",

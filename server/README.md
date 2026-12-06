@@ -30,9 +30,12 @@ The chat system prompt and tool definitions are in
 
 ### Run
 
+Run it from the **repository root**: the default `STATIC_DIR` (`dist`) and
+`FLIGHT_LOGS_DIR` (`mavlink/backend/flight-logs`) are relative to the working
+directory.
+
 ```bash
-cd server
-APP_ENV=development cargo run -p drone-api     # http://127.0.0.1:8080
+APP_ENV=development cargo run --manifest-path server/Cargo.toml -p drone-api   # http://127.0.0.1:8080
 ```
 
 It reads the same variables as the rest of the project (see
