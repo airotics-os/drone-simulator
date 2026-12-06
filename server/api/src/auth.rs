@@ -2,7 +2,7 @@
 //!
 //! Session cookie: `<b64url(json{sub,exp})>.<b64url(hmac(AUTH_SECRET, "session.<body>"))>`.
 //! Bridge token:   `<exp>.<hex(hmac(BRIDGE_SECRET, "bridge:<exp>"))>`, verified by
-//! `mavlink/backend/auth.py`.
+//! `mavlink/bridge/auth.py`.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};

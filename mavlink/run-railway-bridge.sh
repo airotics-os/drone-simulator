@@ -4,7 +4,7 @@
 # Railway-deployed simulator frontend, designed to run always-on.
 #
 # Railway's public networking is HTTPS/TCP only and will not accept the
-# phone's MAVLink UDP. So we run the MAVLink->WebSocket backend LOCALLY
+# phone's MAVLink UDP. So we run the MAVLink->WebSocket bridge LOCALLY
 # (on the same Wi-Fi as the phone, which CAN send it UDP) and expose only
 # its WebSocket publicly through a Cloudflare quick tunnel. The tunnel URL
 # changes each run, so instead of rebuilding the frontend we PUBLISH the
@@ -12,7 +12,7 @@
 # frontend resolves it at runtime (see src/app/api/relay/route.ts).
 #
 #   DJI Mini 2 -> RC-N1 -> phone (RosettaDrone)
-#        --UDP :14550-->  this machine (mavlink/backend, same Wi-Fi)
+#        --UDP :14550-->  this machine (mavlink/bridge, same Wi-Fi)
 #        --WebSocket :3001-->  cloudflared  --wss://-->  Railway frontend
 #
 # Usage:
@@ -52,7 +52,7 @@ if [[ -z "$RELAY_TOKEN" ]]; then
   exit 1
 fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$SCRIPT_DIR/backend"
+BRIDGE_DIR="$SCRIPT_DIR/bridge"
 
 command -v cloudflared >/dev/null || { echo "cloudflared not found — install with: brew install cloudflared" >&2; exit 1; }
 
@@ -70,13 +70,13 @@ echo "────────────────────────�
 cleanup() { kill "${BACK_PID:-}" "${TUNNEL_PID:-}" "${HB_PID:-}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-# Prefer the backend's venv (pymavlink/websockets); fall back to $PYTHON/python3.
-PYBIN="$BACKEND_DIR/venv/bin/python"
+# Prefer the bridge's venv (pymavlink/websockets); fall back to $PYTHON/python3.
+PYBIN="$BRIDGE_DIR/venv/bin/python"
 [[ -x "$PYBIN" ]] || PYBIN="${PYTHON:-python3}"
 
-# 1. MAVLink->WS backend in RosettaDrone mode (commands auto-routed to the phone).
+# 1. MAVLink->WS bridge in RosettaDrone mode (commands auto-routed to the phone).
 (
-  cd "$BACKEND_DIR"
+  cd "$BRIDGE_DIR"
   MAVLINK_TARGET=rosettadrone BRIDGE_SECRET="$BRIDGE_SECRET" \
   MAVLINK_SOURCE_IP="$PHONE_IP" WS_HOST=127.0.0.1 \
   SITL_CMD_HOST="${PHONE_IP:-0.0.0.0}" SITL_CMD_PORT="$MAVLINK_PORT" \

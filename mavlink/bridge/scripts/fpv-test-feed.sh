@@ -9,13 +9,13 @@
 # real aircraft.
 #
 # Pipeline this feeds:
-#   this ffmpeg ──RTP/H.264 UDP:5600──▶ backend/video.py (VideoRelay)
+#   this ffmpeg ──RTP/H.264 UDP:5600──▶ bridge/video.py (VideoRelay)
 #               ──fragmented MP4──▶ /video WebSocket :3001
 #               ──MediaSource──▶ <video> in LiveVideoFeed (FPV minimap / CCTV)
 #
 # Prereqs:
 #   • ffmpeg on PATH            (macOS: `brew install ffmpeg`)
-#   • the bridge running        (cd mavlink/backend && python main.py)
+#   • the bridge running        (cd mavlink/bridge && python main.py)
 #   • the frontend pointed at it: VITE_DRONE_VIDEO_URL=ws://localhost:3001/video
 #     (or a published relay with VITE_TELEMETRY_SOURCE=mavlink)
 #
@@ -53,7 +53,7 @@ if ! ffmpeg -hide_banner -f lavfi -i "$SRC" -t 0.01 -f null - >/dev/null 2>&1; t
 fi
 
 echo "FPV test feed → rtp://${HOST}:${PORT}  (${SIZE} @ ${RATE}fps, GOP ${GOP})"
-echo "Matches mavlink/backend/stream.sdp (payload type 96, H264). Ctrl-C to stop."
+echo "Matches mavlink/bridge/stream.sdp (payload type 96, H264). Ctrl-C to stop."
 
 # -re paces output at real time; libx264 ultrafast/zerolatency keeps CPU + latency
 # low; payload_type 96 + pkt_size 1200 match the SDP and avoid UDP fragmentation.

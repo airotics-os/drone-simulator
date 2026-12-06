@@ -1,4 +1,4 @@
-"""Shared dataclasses for the MAVLink backend."""
+"""Shared dataclasses for the MAVLink bridge."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ class DroneTelemetry:
     has_position: bool = False
 
     def to_wire(self) -> dict[str, Any]:
-        """Public fields only, matching the Node backend's WS contract."""
+        """Public fields only, matching the original Node bridge's WS contract."""
         d = asdict(self)
         for key in ("last_update", "last_heartbeat", "has_position"):
             d.pop(key, None)

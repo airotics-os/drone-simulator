@@ -15,7 +15,7 @@ set -euo pipefail
 LABEL="${BRIDGE_LAUNCHD_LABEL:-org.drone-simulator.rd-bridge}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BRIDGE="$SCRIPT_DIR/run-railway-bridge.sh"
-BACKEND_DIR="$SCRIPT_DIR/backend"
+BRIDGE_DIR="$SCRIPT_DIR/bridge"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 FRONTEND_URL="${FRONTEND_URL:-}"
 
@@ -49,11 +49,11 @@ fi
 LOG_DIR="$HOME/Library/Logs/rd-bridge"
 mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR"
 
-# 1. Ensure the MAVLink backend has its deps in a venv.
-if [[ ! -x "$BACKEND_DIR/venv/bin/python" ]]; then
-  echo "Creating backend venv + installing deps..."
-  python3 -m venv "$BACKEND_DIR/venv"
-  "$BACKEND_DIR/venv/bin/pip" install -q -r "$BACKEND_DIR/requirements.txt"
+# 1. Ensure the MAVLink bridge has its deps in a venv.
+if [[ ! -x "$BRIDGE_DIR/venv/bin/python" ]]; then
+  echo "Creating bridge venv + installing deps..."
+  python3 -m venv "$BRIDGE_DIR/venv"
+  "$BRIDGE_DIR/venv/bin/pip" install -q -r "$BRIDGE_DIR/requirements.txt"
 fi
 
 # XML-escape values written into the plist (secrets may contain & < > " ').

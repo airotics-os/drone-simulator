@@ -14,7 +14,7 @@
 # The browser plays from:  http://<this-machine>:8889/drone/whep
 # which is what VITE_DRONE_VIDEO_URL should point at (type=webrtc).
 #
-# Telemetry is unchanged — keep the MAVLink backend (native or SITL) running
+# Telemetry is unchanged — keep the MAVLink bridge (native or SITL) running
 # separately for the WS :3001 telemetry feed.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ CONFIG="$SCRIPT_DIR/mediamtx-drone.yml"
 # Absolute path to the RTP SDP, derived from this script's location so the repo
 # is portable across machines/checkouts. mediamtx expands ${DRONE_SDP} in the
 # config's runOnDemand ffmpeg command.
-export DRONE_SDP="$(cd "$SCRIPT_DIR/../backend" && pwd)/stream.sdp"
+export DRONE_SDP="$(cd "$SCRIPT_DIR/../bridge" && pwd)/stream.sdp"
 
 command -v mediamtx >/dev/null || {
   echo "mediamtx not found — install with: brew install mediamtx" >&2

@@ -34,13 +34,13 @@ Browser (React, Cesium, deck.gl)
                                           (Python)            via RosettaDrone     [MAVLink/UDP]
 ```
 
-| Part           | Path               | Stack                         | Default port     |
-| -------------- | ------------------ | ----------------------------- | ---------------- |
-| Frontend       | `src/`             | Vite, React 19, Cesium        | 3000 (dev)       |
-| API server     | `server/api/`      | Rust, axum                    | 8080             |
-| Route planner  | `server/route/`    | Rust library, GDAL            | (in `drone-api`) |
-| MAVLink bridge | `mavlink/backend/` | Python, pymavlink, websockets | 3001 (WS)        |
-| Simulator      | `mavlink/sitl/`    | ArduPilot SITL (ArduCopter)   | 14550/UDP        |
+| Part           | Path              | Stack                         | Default port     |
+| -------------- | ----------------- | ----------------------------- | ---------------- |
+| Frontend       | `src/`            | Vite, React 19, Cesium        | 3000 (dev)       |
+| API server     | `server/api/`     | Rust, axum                    | 8080             |
+| Route planner  | `server/route/`   | Rust library, GDAL            | (in `drone-api`) |
+| MAVLink bridge | `mavlink/bridge/` | Python, pymavlink, websockets | 3001 (WS)        |
+| Simulator      | `mavlink/sitl/`   | ArduPilot SITL (ArduCopter)   | 14550/UDP        |
 
 The browser never talks to the Anthropic API directly: those calls go
 through `drone-api`, which holds the keys, runs the route planner and serves
@@ -218,10 +218,10 @@ Commands (JSON over WebSocket): `ARM_AND_START` with `waypoints[]`, `PAUSE`,
 The repo deploys to [Railway](https://railway.app), or any host that runs
 Docker, as two services:
 
-| Service    | Builder    | Root               | Exposes                        |
-| ---------- | ---------- | ------------------ | ------------------------------ |
-| `frontend` | Dockerfile | repo root          | `drone-api` + the app (HTTPS)  |
-| `backend`  | Dockerfile | `mavlink/backend/` | the MAVLink bridge (WebSocket) |
+| Service    | Builder    | Root              | Exposes                        |
+| ---------- | ---------- | ----------------- | ------------------------------ |
+| `frontend` | Dockerfile | repo root         | `drone-api` + the app (HTTPS)  |
+| `backend`  | Dockerfile | `mavlink/bridge/` | the MAVLink bridge (WebSocket) |
 
 Env vars per service:
 
@@ -262,7 +262,7 @@ rename it to `VITE_*`.
 │   └── route/            # Terrain route planner (A* / D* Lite over a DSM, GDAL)
 ├── public/Cesium/        # Vendored Cesium build (pnpm cesium:sync)
 ├── mavlink/
-│   ├── backend/          # Python MAVLink ↔ WebSocket bridge, video, flight logs
+│   ├── bridge/           # Python MAVLink ↔ WebSocket bridge, video, flight logs
 │   ├── sitl/             # ArduPilot SITL Dockerfile + entrypoint
 │   ├── webrtc/           # Optional MediaMTX WebRTC video relay
 │   ├── docker-compose.yml

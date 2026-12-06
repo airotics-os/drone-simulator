@@ -10,12 +10,12 @@ DJI Mini 2 ──OcuSync──> DJI RC-N1 ──USB──> Android phone
                                               │
                                        MAVLink UDP :14550 + H.264 video UDP :5600
                                               │
-                                       mavlink/backend/main.py
+                                       mavlink/bridge/main.py
                                               │
                                        WebSocket → simulator frontend
 ```
 
-The backend already speaks MAVLink/UDP on port 14550 — that's why the wire-up
+The bridge already speaks MAVLink/UDP on port 14550 — that's why the wire-up
 is mostly configuration, not code.
 
 ---
@@ -31,7 +31,7 @@ is mostly configuration, not code.
 - **DJI Developer account** (free) — https://developer.dji.com/mobile-sdk/
 - **Android Studio 3.6+** to build the APK (one-time).
 - All devices on the **same Wi-Fi LAN** — the phone needs to reach the
-  machine running `mavlink/backend`.
+  machine running `mavlink/bridge`.
 
 ---
 
@@ -104,9 +104,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
-## Step 4 — Point RosettaDrone at the backend
+## Step 4 — Point RosettaDrone at the bridge
 
-Find the LAN IP of the machine running the backend:
+Find the LAN IP of the machine running the bridge:
 
 ```bash
 # macOS / Linux
@@ -124,17 +124,17 @@ In RosettaDrone → **Settings**:
 | Enable telemetry output | ✔                                            |
 | Enable video output     | ✔ (skip if you only want telemetry first)    |
 
-Back out of Settings — RosettaDrone should now stream MAVLink to your backend.
+Back out of Settings — RosettaDrone should now stream MAVLink to your bridge.
 
 ---
 
-## Step 5 — Run the backend in RosettaDrone mode
+## Step 5 — Run the bridge in RosettaDrone mode
 
-The backend currently defaults to SITL — set these env vars to make commands
+The bridge currently defaults to SITL — set these env vars to make commands
 route to the phone instead of the SITL container:
 
 ```bash
-cd mavlink/backend
+cd mavlink/bridge
 
 # Phone's LAN IP — find it in RosettaDrone's Settings → "Local IP" or via
 # the phone's Wi-Fi info screen.
@@ -170,7 +170,7 @@ If those don't appear within ~10 seconds of opening RosettaDrone, see
 
 > **Arming / takeoff from software** for the Mini 2 is _virtual-stick_ —
 > not a real ArduPilot ARM. The existing `ARM_AND_START` flow in
-> `mavlink/backend/commands.py` is built for ArduCopter (GUIDED → arm →
+> `mavlink/bridge/commands.py` is built for ArduCopter (GUIDED → arm →
 > AUTO). For RosettaDrone, that needs adapting — see **Code changes
 > required for full control** below. **Telemetry-only works today with the
 > guide above.**
@@ -199,7 +199,7 @@ receive the UDP) and expose only its WebSocket publicly through a tunnel; the
 Railway frontend consumes that tunnel URL.
 
 ```
-phone (RosettaDrone) --UDP :14550--> local mavlink/backend --WS :3001-->
+phone (RosettaDrone) --UDP :14550--> local mavlink/bridge --WS :3001-->
    cloudflared --wss://--> Railway frontend (VITE_MAVLINK_WS_URL)
 ```
 
@@ -239,7 +239,7 @@ FRONTEND_URL=https://<your-frontend> RELAY_TOKEN=<same> BRIDGE_SECRET=<same> \
   ./install-bridge-service.sh     # ./install-bridge-service.sh uninstall to remove
 ```
 
-It creates the backend venv, installs a `launchd` agent (`RunAtLoad` +
+It creates the bridge venv, installs a `launchd` agent (`RunAtLoad` +
 `KeepAlive`), and logs to `~/Library/Logs/rd-bridge/`. It's "up" while the
 Mac is awake — `caffeinate` or a non-sleeping always-on host gives true 24/7.
 
@@ -274,14 +274,14 @@ with a short 2–3 waypoint route, and be ready to take manual control.
 ## Video into the FPV panel ✅ implemented
 
 The phone sends H.264 over UDP/RTP on port 5600. A raw RTP stream isn't
-browser-playable, so the backend now re-muxes it (option 1 below):
+browser-playable, so the bridge now re-muxes it (option 1 below):
 
-- **`backend/video.py`** (`VideoRelay`) lazily starts an `ffmpeg` subprocess
-  that reads RTP/H.264 from UDP:5600 (described by `backend/stream.sdp`) and
+- **`bridge/video.py`** (`VideoRelay`) lazily starts an `ffmpeg` subprocess
+  that reads RTP/H.264 from UDP:5600 (described by `bridge/stream.sdp`) and
   re-muxes — **stream-copy, no transcode** — to _fragmented MP4_ on stdout. It
   caches the init segment (`ftyp`+`moov`) and fans each fragment out as binary
   WebSocket frames.
-- **`backend/server.py`** routes the **`/video`** WS path to the relay; the
+- **`bridge/server.py`** routes the **`/video`** WS path to the relay; the
   normal `/` path still carries telemetry + commands. So **live video rides the
   same port (3001) and the same Cloudflare tunnel** as telemetry — no second
   public endpoint, no WebRTC/ICE (which the quick tunnel can't carry).
@@ -338,18 +338,18 @@ in RosettaDrone — smaller, more frequent keyframes are more robust to any loss
 ### Test the video path WITHOUT the drone
 
 Pipe an ffmpeg test pattern to UDP:5600, then open the FPV view. The helper
-`backend/scripts/fpv-test-feed.sh` does the ffmpeg part (test pattern matched to
+`bridge/scripts/fpv-test-feed.sh` does the ffmpeg part (test pattern matched to
 `stream.sdp` — payload type 96, H264 — with sensible defaults and a `testsrc`
 fallback):
 
 ```bash
 # Terminal A — fake a RosettaDrone H.264/RTP stream on :5600
-./backend/scripts/fpv-test-feed.sh
-#   overrides: HOST=192.168.1.50 SIZE=1920x1080 RATE=25 PORT=5600 ./backend/scripts/fpv-test-feed.sh
+./bridge/scripts/fpv-test-feed.sh
+#   overrides: HOST=192.168.1.50 SIZE=1920x1080 RATE=25 PORT=5600 ./bridge/scripts/fpv-test-feed.sh
 #   stop:      Ctrl-C  (or  pkill -f 'rtp://.*:5600')
 
-# Terminal B — backend (serves /video on :3001)
-cd backend && VIDEO_ENABLED=1 python main.py
+# Terminal B — bridge (serves /video on :3001)
+cd bridge && VIDEO_ENABLED=1 python main.py
 ```
 
 A test pattern should appear in the FPV minimap / CCTV tile once the frontend
@@ -362,7 +362,7 @@ and as clickable pins on the map. Two ways to populate them:
 
 1. **In-app snapshot** — the camera button on the FPV/CCTV header grabs the
    current frame (live video or simulated map) and pins it at the drone's
-   position. Works today, no backend changes.
+   position. Works today, no bridge changes.
 2. **Pushed by the bridge** — broadcast a JSON message on the telemetry WS and
    the frontend ingests it (see `useMavLinkTelemetry.ts`):
 
@@ -398,14 +398,14 @@ provide. Revisit if sub-second latency becomes a hard requirement.
 
 ## Troubleshooting
 
-| Symptom                                                   | Likely cause                                                                                                           |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Backend prints "Listening" but never "New drone detected" | RosettaDrone GCS IP wrong, or phone/backend not on same subnet. Ping each direction from each device.                  |
-| RosettaDrone crashes on launch                            | DJI app key wrong / missing / package name mismatch. Confirm `keys.xml` content and package = `sq.rogue.rosettadrone`. |
-| RC-N1 connects but Mini 2 not detected by RosettaDrone    | DJI Fly is holding the USB. Force-stop DJI Fly in Android Settings → Apps.                                             |
-| Telemetry arrives but lat/lon = (0, 0)                    | Mini 2 has no GPS fix yet. Take it outdoors with sky view, wait 30–60 s.                                               |
-| `MODE_8` etc. shown in UI instead of mode name            | Expected — DJI mode IDs differ from ArduCopter's. Cosmetic.                                                            |
-| Phone IP keeps changing                                   | DHCP lease — assign the phone a static reservation in your router.                                                     |
+| Symptom                                                  | Likely cause                                                                                                           |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Bridge prints "Listening" but never "New drone detected" | RosettaDrone GCS IP wrong, or phone/bridge not on same subnet. Ping each direction from each device.                   |
+| RosettaDrone crashes on launch                           | DJI app key wrong / missing / package name mismatch. Confirm `keys.xml` content and package = `sq.rogue.rosettadrone`. |
+| RC-N1 connects but Mini 2 not detected by RosettaDrone   | DJI Fly is holding the USB. Force-stop DJI Fly in Android Settings → Apps.                                             |
+| Telemetry arrives but lat/lon = (0, 0)                   | Mini 2 has no GPS fix yet. Take it outdoors with sky view, wait 30–60 s.                                               |
+| `MODE_8` etc. shown in UI instead of mode name           | Expected — DJI mode IDs differ from ArduCopter's. Cosmetic.                                                            |
+| Phone IP keeps changing                                  | DHCP lease — assign the phone a static reservation in your router.                                                     |
 
 ---
 
