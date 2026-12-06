@@ -123,9 +123,9 @@ pub fn block_no_fly_zones(
                 }
             }
             xs.sort_by(f64::total_cmp);
-            for pair in xs.chunks_exact(2) {
-                let c_start = 0.max(pair[0].ceil() as i64);
-                let c_end = (w - 1).min(pair[1].floor() as i64);
+            for &[x_in, x_out] in xs.as_chunks::<2>().0 {
+                let c_start = 0.max(x_in.ceil() as i64);
+                let c_end = (w - 1).min(x_out.floor() as i64);
                 if c_start <= c_end {
                     for c in c_start..=c_end {
                         weights.set(row as usize, c as usize, 0);

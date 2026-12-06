@@ -329,10 +329,8 @@ impl DStarLite {
                 frontier.batch.clear();
             }
         }
-        if !frontier.batch.is_empty() && !on_event(SearchEvent::Frontier(&frontier.batch)) {
-            return false;
-        }
-        true
+        // Flush the last partial frontier batch.
+        frontier.batch.is_empty() || on_event(SearchEvent::Frontier(&frontier.batch))
     }
 
     /// Greedy start → goal walk over g-values; `None` if unreachable.
