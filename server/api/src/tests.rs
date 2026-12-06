@@ -846,6 +846,42 @@ async fn auto_route_errors() {
 }
 
 #[tokio::test]
+async fn auto_route_cancel_and_dstar_cache() {
+    use std::sync::atomic::AtomicBool;
+    let st = app::AppState::new(route_cfg(&test_dsm("route-cancel", true)));
+    let body = |algo: &str| {
+        serde_json::to_vec(&json!({"start": ACROSS[0], "end": ACROSS[1], "algorithm": algo}))
+            .unwrap()
+    };
+    for algo in ["astar", "dstar"] {
+        let job = st.planner.prepare(&body(algo)).unwrap();
+        let err = st.planner.route(&job, &AtomicBool::new(true)).unwrap_err();
+        assert_eq!(err, drone_route::RouteError::cancelled(), "{algo}");
+    }
+    // A repeated D* route is served from the session cache, unchanged.
+    let job = st.planner.prepare(&body("dstar")).unwrap();
+    let first = st.planner.route(&job, &AtomicBool::new(false)).unwrap();
+    let again = st.planner.route(&job, &AtomicBool::new(false)).unwrap();
+    assert_eq!(first, again);
+}
+
+#[test]
+fn stalled_stream_client_is_dropped() {
+    use crate::routes::auto_route::send_event;
+    use std::time::{Duration, Instant};
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let ev = json!({"type": "progress"});
+    let stall = Duration::from_millis(50);
+    assert!(send_event(&tx, &ev, stall));
+    let t = Instant::now();
+    assert!(!send_event(&tx, &ev, stall)); // full, nobody reading
+    assert!(t.elapsed() >= stall);
+    assert!(rx.try_recv().is_ok());
+    drop(rx);
+    assert!(!send_event(&tx, &ev, stall)); // closed: immediately
+}
+
+#[tokio::test]
 async fn auto_route_busy() {
     let st = app::AppState::new(route_cfg(&test_dsm("route-busy", true)));
     let r = app::router(st.clone());

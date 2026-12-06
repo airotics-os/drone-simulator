@@ -22,11 +22,12 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::env;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use plan::{Segment, Waypoint};
 use raster::{Raster, py_float};
-use search::{Cell, DStarLite};
+use search::{Cell, DStarLite, SearchEvent};
 
 /// An HTTP-shaped error: `status` and a `detail` message for the client.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +47,13 @@ impl RouteError {
         Self {
             status: 503,
             detail: detail.into(),
+        }
+    }
+    /// The caller cancelled the job (client gone); never sent to anyone.
+    pub fn cancelled() -> Self {
+        Self {
+            status: 499,
+            detail: "cancelled".into(),
         }
     }
     /// Internal failure; `detail` is logged, clients see "Routing error".
@@ -362,8 +370,10 @@ struct Session {
 }
 
 const SESSION_TTL: Duration = Duration::from_secs(600);
-/// Each session holds dense per-cell state (tens of MB for a large window).
+/// Each session holds dense per-cell state: ~21 B per cell plus its open list,
+/// so ~100 MB for a 30 km segment. Bounded by count and by total memory.
 const MAX_SESSIONS: usize = 4;
+const MAX_SESSION_BYTES: usize = 512 * 1024 * 1024;
 
 pub struct Planner {
     pub limits: Limits,
@@ -429,7 +439,10 @@ impl Planner {
         if !raster::reachable(&dsm_path) {
             return Err(RouteError::unavailable(format!(
                 "Terrain data unavailable for region '{}'",
-                req.region.as_deref().unwrap_or(DEFAULT_REGION)
+                req.region
+                    .as_deref()
+                    .filter(|r| !r.is_empty())
+                    .unwrap_or(DEFAULT_REGION)
             )));
         }
         let algorithm = match req.algorithm.as_deref().map(str::to_lowercase) {
@@ -445,23 +458,28 @@ impl Planner {
     }
 
     /// Whole route as a GeoJSON FeatureCollection with one 3-D LineString.
-    pub fn route(&self, job: &Job) -> Result<Value, RouteError> {
+    /// Setting `cancel` (e.g. when the client disconnects) stops the search
+    /// with [`RouteError::cancelled`].
+    pub fn route(&self, job: &Job, cancel: &AtomicBool) -> Result<Value, RouteError> {
+        let keep_going = |_: SearchEvent<'_>| !cancel.load(Ordering::Relaxed);
         let raster = Raster::open(&job.dsm_path)?;
         let p = job.params();
         let mut all: Vec<Waypoint> = Vec::new();
         for w in job.req.checkpoints().windows(2) {
             let seg = Segment::prepare(&raster, w[0], w[1], &p)?;
             let path = if job.dstar() {
-                self.dstar_path(&job.dsm_path, w[0], w[1], &seg)?
+                self.dstar_path(&job.dsm_path, w[0], w[1], &seg, cancel)?
             } else {
-                search::astar(&seg.weights, seg.start, seg.end, u64::MAX, |_| true).ok_or_else(
-                    || {
-                        RouteError::unprocessable(
-                            "A* could not find a path between the given coordinates. \
+                let path = search::astar(&seg.weights, seg.start, seg.end, plan::EMIT, keep_going);
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(RouteError::cancelled());
+                }
+                path.ok_or_else(|| {
+                    RouteError::unprocessable(
+                        "A* could not find a path between the given coordinates. \
                          The area may be entirely blocked by terrain above the maximum altitude.",
-                        )
-                    },
-                )?
+                    )
+                })?
             };
             let mut wps = seg.waypoints(&raster, &path, &p)?;
             if !all.is_empty() && !wps.is_empty() {
@@ -500,43 +518,72 @@ impl Planner {
         from: (f64, f64),
         to: (f64, f64),
         seg: &Segment,
+        cancel: &AtomicBool,
     ) -> Result<Vec<Cell>, RouteError> {
+        let keep_going = |_: SearchEvent<'_>| !cancel.load(Ordering::Relaxed);
         let key = session_key(from, to, dsm_path);
-        let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
-        sessions.retain(|_, s| s.at.elapsed() < SESSION_TTL);
+        // Take the session out so the (possibly long) replan runs unlocked.
+        let cached = {
+            let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            sessions.retain(|_, s| s.at.elapsed() < SESSION_TTL);
+            sessions.remove(&key)
+        };
 
-        if let Some(s) = sessions.get_mut(&key) {
+        if let Some(mut s) = cached {
             let old = s.planner.weights();
             if old.rows == seg.weights.rows && old.cols == seg.weights.cols {
                 let changes: Vec<(usize, usize, i32)> = (0..old.data.len())
                     .filter(|&i| old.data[i] != seg.weights.data[i])
                     .map(|i| (i / old.cols, i % old.cols, seg.weights.data[i]))
                     .collect();
-                if let Some(path) = s.planner.replan(seg.start, &changes) {
-                    s.at = Instant::now();
+                let path = s.planner.replan(seg.start, &changes, keep_going);
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(RouteError::cancelled());
+                }
+                if let Some(path) = path {
+                    self.cache_session(key, s.planner);
                     return Ok(path);
                 }
             }
         }
-        // Don't hold the cache lock during a full search.
-        drop(sessions);
 
         let mut planner = DStarLite::new(seg.weights.clone(), seg.start, seg.end);
-        planner.compute_shortest_path(u64::MAX, |_| true);
+        if !planner.compute_shortest_path(plan::EMIT, keep_going) {
+            return Err(RouteError::cancelled());
+        }
         let path = planner.extract_path().ok_or_else(|| {
             RouteError::unprocessable(
                 "D* Lite could not find a path between the given coordinates. \
                  The area may be entirely blocked by terrain above the maximum altitude.",
             )
         })?;
+        self.cache_session(key, planner);
+        Ok(path)
+    }
+
+    /// Keeps a finished search for replanning, evicting the least recently
+    /// used sessions to stay within the count and memory budgets.
+    fn cache_session(&self, key: String, planner: DStarLite) {
+        if planner.memory_bytes() > MAX_SESSION_BYTES {
+            return;
+        }
         let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
-        if sessions.len() >= MAX_SESSIONS
-            && !sessions.contains_key(&key)
-            && let Some(oldest) = sessions
+        sessions.remove(&key);
+        let budget = MAX_SESSION_BYTES - planner.memory_bytes();
+        while sessions.len() >= MAX_SESSIONS
+            || sessions
+                .values()
+                .map(|s| s.planner.memory_bytes())
+                .sum::<usize>()
+                > budget
+        {
+            let Some(oldest) = sessions
                 .iter()
                 .min_by_key(|(_, s)| s.at)
                 .map(|(k, _)| k.clone())
-        {
+            else {
+                break;
+            };
             sessions.remove(&oldest);
         }
         sessions.insert(
@@ -546,7 +593,6 @@ impl Planner {
                 at: Instant::now(),
             },
         );
-        Ok(path)
     }
 
     /// Streams routing progress as JSON events (see README). `emit` returns
@@ -567,10 +613,7 @@ impl Planner {
         emit: &mut impl FnMut(Value) -> bool,
     ) -> Result<(), RouteError> {
         // Client gone: stop quietly (an internal marker, never emitted).
-        let gone = || RouteError {
-            status: 499,
-            detail: String::new(),
-        };
+        let gone = RouteError::cancelled;
         let checkpoints = job.req.checkpoints();
         if !emit(json!({ "type": "start", "segments": checkpoints.len() - 1 })) {
             return Ok(());

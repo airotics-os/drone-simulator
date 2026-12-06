@@ -10,8 +10,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
-use std::time::Duration;
-use tokio::sync::{OwnedSemaphorePermit, mpsc};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tokio::sync::{OwnedSemaphorePermit, mpsc, mpsc::error::TrySendError};
 
 use crate::app::{ClientKey, Shared, json_status};
 use drone_route::{Job, RouteError};
@@ -19,6 +22,39 @@ use drone_route::{Job, RouteError};
 const MAX_BODY: usize = 20 * 1024 * 1024;
 /// How long a non-streaming request waits for a free routing slot.
 const SLOT_WAIT: Duration = Duration::from_millis(500);
+/// A stream client that reads nothing for this long is dropped, so a stalled
+/// connection can't hold a routing slot.
+const STREAM_STALL: Duration = Duration::from_secs(30);
+
+/// Sets the flag when dropped: the request future is dropped when the client
+/// disconnects, which cancels the blocking search.
+struct CancelOnDrop(Arc<AtomicBool>);
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Queues one SSE frame, waiting at most `stall` for room. `false` when the
+/// client is gone or not reading.
+pub(crate) fn send_event(tx: &mpsc::Sender<Bytes>, event: &Value, stall: Duration) -> bool {
+    let mut frame = Bytes::from(format!("data: {event}\n\n"));
+    let deadline = Instant::now() + stall;
+    loop {
+        match tx.try_send(frame) {
+            Ok(()) => return true,
+            Err(TrySendError::Closed(_)) => return false,
+            Err(TrySendError::Full(f)) => {
+                if Instant::now() >= deadline {
+                    tracing::warn!("route stream client stalled; stopping the search");
+                    return false;
+                }
+                frame = f;
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+}
 
 fn detail(status: StatusCode, msg: &str) -> Response {
     json_status(status, json!({ "detail": msg }))
@@ -62,9 +98,11 @@ pub async fn route(State(st): State<Shared>, ClientKey(key): ClientKey, body: Bo
         _ => return busy(),
     };
     let planner = st.planner.clone();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let _cancel_on_drop = CancelOnDrop(cancel.clone());
     let res = tokio::task::spawn_blocking(move || {
         let _permit: OwnedSemaphorePermit = permit;
-        planner.route(&job)
+        planner.route(&job, &cancel)
     })
     .await;
     match res {
@@ -101,10 +139,22 @@ pub async fn stream(State(st): State<Shared>, ClientKey(key): ClientKey, body: B
     let planner = st.planner.clone();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        planner.stream(&job, |event| {
-            tx.blocking_send(Bytes::from(format!("data: {event}\n\n")))
-                .is_ok()
-        });
+        let run = catch_unwind(AssertUnwindSafe(|| {
+            planner.stream(&job, |event| send_event(&tx, &event, STREAM_STALL));
+        }));
+        if let Err(panic) = run {
+            let msg = panic
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            tracing::error!("route stream panicked: {msg}");
+            send_event(
+                &tx,
+                &json!({ "type": "error", "message": "Routing error" }),
+                STREAM_STALL,
+            );
+        }
     });
 
     let events = futures_util::stream::unfold(rx, |mut rx| async move {

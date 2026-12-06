@@ -138,7 +138,8 @@ pub fn smooth_path(path: &[Cell], window_length: usize, polyorder: usize) -> Vec
 }
 
 /// Bilinear DSM value at a sub-pixel position (edges clamped). The result is
-/// rounded to f32 like scipy's output array, and nodata reads as 0.
+/// rounded to f32 like scipy's output array. Nodata reads as 0, including NaN
+/// (a NaN neighbour makes the interpolation NaN).
 pub fn dsm_at(dsm: &Grid<f32>, row: f64, col: f64, nodata: f64) -> f64 {
     let clamp = |i: i64, n: usize| i.clamp(0, n as i64 - 1) as usize;
     let (r0, c0) = (row.floor(), col.floor());
@@ -152,7 +153,11 @@ pub fn dsm_at(dsm: &Grid<f32>, row: f64, col: f64, nodata: f64) -> f64 {
         }
     }
     let val = acc as f32 as f64;
-    if val <= nodata + 1.0 { 0.0 } else { val }
+    if !val.is_finite() || val <= nodata + 1.0 {
+        0.0
+    } else {
+        val
+    }
 }
 
 #[cfg(test)]
@@ -195,6 +200,8 @@ mod tests {
         let dsm = Grid::new(2, 2, vec![0.0, 10.0, 20.0, 30.0]);
         assert_eq!(dsm_at(&dsm, 0.5, 0.5, f64::NAN), 15.0);
         assert_eq!(dsm_at(&dsm, 1.0, 1.0, f64::NAN), 30.0);
+        let nan = Grid::new(1, 2, vec![10.0, f32::NAN]);
+        assert_eq!(dsm_at(&nan, 0.0, 0.5, f64::NAN), 0.0);
         let nd = Grid::new(1, 1, vec![-9999.0]);
         assert_eq!(dsm_at(&nd, 0.0, 0.0, -9999.0), 0.0);
     }

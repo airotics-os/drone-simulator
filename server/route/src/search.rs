@@ -377,23 +377,32 @@ impl DStarLite {
     }
 
     /// Incremental replan after the start moved and/or cells changed weight.
+    /// Applies cost changes and a moved start, then repairs the search.
+    /// `None` when there is no path or `on_event` cancelled the search (the
+    /// planner is then incomplete and should be discarded).
     pub fn replan(
         &mut self,
         new_start: Cell,
         changes: &[(usize, usize, i32)],
+        on_event: impl FnMut(SearchEvent) -> bool,
     ) -> Option<Vec<Cell>> {
         self.km += octile(self.start.0, self.start.1, new_start.0, new_start.1);
         self.start = new_start;
         for &(r, c, w) in changes {
             self.update_cost(r, c, w);
         }
-        self.compute_shortest_path(u64::MAX, |_| true);
+        if !self.compute_shortest_path(u64::MAX, on_event) {
+            return None;
+        }
         self.extract_path()
     }
 
-    /// Approximate memory held, for bounding the session cache.
-    pub fn heap_bytes(&self) -> usize {
-        self.g.len() * (8 + 8 + 1 + 4)
+    /// Approximate memory held (per-cell state plus the open list), for
+    /// bounding the session cache.
+    pub fn memory_bytes(&self) -> usize {
+        let per_cell = 8 + 8 + 1 + 4; // g, rhs, in_queue, weight
+        self.g.len() * per_cell
+            + self.heap.capacity() * std::mem::size_of::<Reverse<(Key, u64, usize)>>()
     }
 }
 
@@ -459,7 +468,7 @@ mod tests {
         d.compute_shortest_path(2000, |_| true);
         let before = d.extract_path().unwrap();
         assert_eq!(before.len(), 5);
-        let after = d.replan((1, 0), &[(1, 2, 0)]).unwrap();
+        let after = d.replan((1, 0), &[(1, 2, 0)], |_| true).unwrap();
         assert!(!after.contains(&(1, 2)));
         assert_eq!(after.last(), Some(&(1, 4)));
     }

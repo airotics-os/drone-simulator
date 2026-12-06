@@ -24,7 +24,7 @@ fn main() {
                     events.push(e);
                     true
                 });
-                let batch = match planner.route(&job) {
+                let batch = match planner.route(&job, &Default::default()) {
                     Ok(v) => v,
                     Err(e) => {
                         json!({ "error": { "status": e.status, "detail": e.public_detail() } })
