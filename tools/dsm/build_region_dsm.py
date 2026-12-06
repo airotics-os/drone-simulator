@@ -4,8 +4,8 @@ Copernicus GLO-30 (30 m) tiles served on AWS Open Data.
 
 This is the region-agnostic companion to download_dsm.py (which is hardwired
 to South Korea / EPSG:5179). Give it a bounding box and a target projected CRS
-and it produces a COG ready to drop into backend/data/ and reference from the
-regions registry (src/regions.py).
+and it produces a COG ready to drop into data/ and reference from the
+regions registry (server/route/src/lib.rs, REGIONS).
 
 Pipeline:
     1. Enumerate the Copernicus GLO-30 1°×1° tiles covering the bbox.
@@ -19,10 +19,10 @@ such as Chichawatni the DSM and DEM are effectively identical at 30 m.
 
 Usage:
     # Preset region
-    python scripts/build_region_dsm.py --region chichawatni
+    python tools/dsm/build_region_dsm.py --region chichawatni
 
     # Custom bbox + CRS
-    python scripts/build_region_dsm.py \
+    python tools/dsm/build_region_dsm.py \
         --bbox 72.35 30.20 73.10 30.90 --epsg 32643 \
         --out data/pk_chichawatni_dsm_cog.tif
 
@@ -39,7 +39,7 @@ import sys
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent
-DATA_DIR = SCRIPT_DIR.parent / "data"
+DATA_DIR = SCRIPT_DIR.parent.parent / "data"  # <repo>/data
 
 # ── Region presets ──────────────────────────────────────────────────────────────
 # Format: bbox = (min_lon, min_lat, max_lon, max_lat); epsg = target projected CRS.
@@ -56,7 +56,7 @@ REGION_PRESETS: dict[str, dict] = {
 
 COP30_BUCKET = "https://copernicus-dem-30m.s3.amazonaws.com"
 
-# GDAL tuning for remote COG reads (mirrors src/api.py defaults).
+# GDAL tuning for remote COG reads (mirrors the route planner's defaults).
 os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
 os.environ.setdefault("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif,.tiff")
 os.environ.setdefault("VSI_CACHE", "TRUE")

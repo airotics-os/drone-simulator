@@ -30,14 +30,13 @@ In scope:
   server (`server/`)
 - the MAVLink→WebSocket bridge (`mavlink/backend/`): token checks, mission
   limits, UDP source locking, command flood guard
-- the route-planner API (`backend/`)
+- the terrain route planner (`server/route/`) and its `/api/auto-route` endpoints
 - the bridge install/run scripts in `mavlink/`
 
 Out of scope:
 
 - deployments that ignore the documented security settings (for example
-  running with `BRIDGE_ALLOW_NO_AUTH=1` or `ROUTE_ALLOW_NO_AUTH=1` on a public
-  network, or without `AUTH_SECRET` / `OPERATOR_PASSWORD`)
+  running with `BRIDGE_ALLOW_NO_AUTH=1` on a public network, or without `AUTH_SECRET` / `OPERATOR_PASSWORD`)
 - the local SITL docker stack, which binds to `127.0.0.1` and is meant for
   development only
 - vulnerabilities in third-party services (map tile providers, Cloudflare
@@ -47,8 +46,8 @@ Out of scope:
 
 See the **Security model** section of the [README](README.md). In short:
 
-- set `AUTH_SECRET`, `OPERATOR_PASSWORD`, `BRIDGE_SECRET`, `RELAY_TOKEN` and
-  `ROUTE_API_KEY` to long random values in every deployment
+- set `AUTH_SECRET`, `OPERATOR_PASSWORD`, `BRIDGE_SECRET` and `RELAY_TOKEN`
+  to long random values in every deployment
 - never expose the bridge WebSocket without `BRIDGE_SECRET`
 - pin the drone's address with `MAVLINK_SOURCE_IP` when you can
 - keep mission limits (`MISSION_MAX_*`, `MISSION_GEOFENCE`) appropriate to

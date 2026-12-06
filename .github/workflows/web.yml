@@ -3,9 +3,9 @@ name: web
 on:
   push:
     branches: [main]
-    paths-ignore: ["server/**", "backend/**", "mavlink/**"]
+    paths-ignore: ["server/**", "tools/**", "data/**", "mavlink/**"]
   pull_request:
-    paths-ignore: ["server/**", "backend/**", "mavlink/**"]
+    paths-ignore: ["server/**", "tools/**", "data/**", "mavlink/**"]
 
 permissions:
   contents: read

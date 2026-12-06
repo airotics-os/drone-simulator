@@ -1,4 +1,5 @@
-# One service: drone-api (Rust) serving the built React app and /api.
+# One service: drone-api (Rust) serving the built React app, /api and the
+# terrain route planner (GDAL).
 #   docker build -t drone-simulator .
 #   docker run -p 8080:8080 -e AUTH_SECRET=… -e OPERATOR_PASSWORD=… drone-simulator
 
@@ -30,6 +31,10 @@ RUN pnpm exec vite build
 
 # ── 2. API server (Rust) ────────────────────────────────────────────────
 FROM rust:1-slim-bookworm AS api
+# GDAL headers + libclang: gdal-sys generates its bindings at build time.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgdal-dev libclang-dev clang pkg-config \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY server ./server
 RUN cargo build --release --locked --manifest-path server/Cargo.toml -p drone-api
@@ -37,12 +42,14 @@ RUN cargo build --release --locked --manifest-path server/Cargo.toml -p drone-ap
 # ── 3. Runtime ──────────────────────────────────────────────────────────
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates libgdal32 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --home /app app
 WORKDIR /app
 COPY --from=api /src/server/target/release/drone-api /usr/local/bin/drone-api
 COPY --from=web /src/dist ./dist
+# DSMs are not baked in: point DSM_PATH / DSM_PATH_<REGION> at bucket COGs
+# (/vsis3/… with AWS_*), or mount files under /app/data.
 # Flight logs saved through /api/flight-logs. Without a volume they are lost
 # on redeploy; a volume mounted here must be writable by uid 10001.
 RUN mkdir -p /app/flight-logs && chown app /app/flight-logs

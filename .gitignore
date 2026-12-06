@@ -49,6 +49,7 @@ yarn.lock
 .claude/*
 
 venv
+.venv
 
 # Python
 __pycache__/

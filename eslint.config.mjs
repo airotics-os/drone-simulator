@@ -12,7 +12,7 @@ export default tseslint.config(
       "public/Cesium/**",
       "server/target/**",
       "mavlink/**",
-      "backend/**",
+      "tools/**",
     ],
   },
   {

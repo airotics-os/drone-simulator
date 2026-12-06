@@ -32,6 +32,9 @@ pub struct AppState {
     pub limiter: RateLimiter,
     pub relay: Mutex<Relay>,
     pub chat: routes::chat::ChatAssets,
+    pub planner: Arc<drone_route::Planner>,
+    /// Routing is CPU/memory heavy: at most `ROUTE_MAX_CONCURRENT` jobs.
+    pub route_slots: Arc<tokio::sync::Semaphore>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -43,7 +46,6 @@ impl AppState {
             .build()
             .expect("reqwest client");
         Arc::new(Self {
-            cfg,
             http,
             limiter: RateLimiter::default(),
             relay: Mutex::new(Relay {
@@ -51,6 +53,12 @@ impl AppState {
                 updated_at: None,
             }),
             chat: routes::chat::ChatAssets::load(),
+            route_slots: Arc::new(tokio::sync::Semaphore::new(cfg.route_limits.max_concurrent)),
+            planner: Arc::new(drone_route::Planner::new(
+                cfg.route_limits.clone(),
+                cfg.dsm_paths.clone(),
+            )),
+            cfg,
         })
     }
 

@@ -20,22 +20,22 @@ Steps
 2. Merge all 20 Copernicus GLO-30 tiles into a single WGS84 raster.
 3. Rasterize building footprints onto the merged grid, adding estimated
    building heights (class-based, since the GeoJSON has no height field).
-4. Reproject to EPSG:5179 (Korean TM) -- required by the routing backend.
+4. Reproject to EPSG:5179 (Korean TM) -- required by the route planner.
 5. Write to data/sk_dsm_epsg5179.tif
 
 Usage
 -----
     # Default (reads from local south_korea_dsm_data/ folder)
-    python scripts/merge_dsm.py
+    python tools/dsm/merge_dsm.py
 
     # Read directly from zip
-    python scripts/merge_dsm.py --zip data/south_korea_dsm_data.zip
+    python tools/dsm/merge_dsm.py --zip data/south_korea_dsm_data.zip
 
     # Skip building burn-in
-    python scripts/merge_dsm.py --no-buildings
+    python tools/dsm/merge_dsm.py --no-buildings
 
     # Override default building height (metres, used when class is unknown)
-    python scripts/merge_dsm.py --default-height 12
+    python tools/dsm/merge_dsm.py --default-height 12
 
 Requirements (already in venv):
     rasterio >= 1.3, numpy, pyproj
@@ -56,7 +56,7 @@ import numpy as np
 
 # ── Paths ──────────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).parent
-DATA_DIR = SCRIPT_DIR.parent / "data"
+DATA_DIR = SCRIPT_DIR.parent.parent / "data"  # <repo>/data
 DSM_DATA_DIR = DATA_DIR / "south_korea_dsm_data"
 ZIP_PATH = DATA_DIR / "south_korea_dsm_data.zip"
 OUTPUT_TIF = DATA_DIR / "sk_dsm_epsg5179.tif"
@@ -437,9 +437,7 @@ def main() -> None:
     # ── Step 5: Write ─────────────────────────────────────────────────────────
     write_output(data, transform, crs, args.output)
 
-    print("\nNext step: restart the backend server")
-    print("  venv/Scripts/python main.py   (Windows)")
-    print("  venv/bin/python main.py       (Linux/macOS)")
+    print("\nNext step: convert to a COG (see tools/dsm/README.md), then restart drone-api")
 
 
 if __name__ == "__main__":

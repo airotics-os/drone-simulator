@@ -1,13 +1,11 @@
 /**
- * Routable DSM regions — keep in sync with backend/src/regions.py.
+ * Routable DSM regions — keep in sync with REGIONS in server/route/src/lib.rs.
  *
  * Each region maps to a terrain model the routing backend can plan over.
  * `center` is [lng, lat] for the map's default view; `key` is sent as the
- * `region` field in /api/route requests (omit / "korea" preserves the
- * original single-region behaviour).
- *
- * The backend also exposes these at GET /api/regions, so the UI can fetch them
- * at runtime instead of hardcoding — this file is the static fallback / default.
+ * `region` field in /api/auto-route requests (omit / "korea" preserves the
+ * original single-region behaviour). `GET /api/auto-route` reports which
+ * regions currently have terrain data.
  */
 export interface RegionConfig {
   key: string;

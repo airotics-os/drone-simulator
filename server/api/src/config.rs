@@ -1,6 +1,6 @@
 //! Runtime configuration, read once from the environment at startup.
 
-use std::{env, path::PathBuf};
+use std::{collections::HashMap, env, path::PathBuf};
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -24,8 +24,9 @@ pub struct Config {
     pub geocode_url: String,
     pub geocode_user_agent: String,
 
-    pub route_url: String,
-    pub route_api_key: Option<String>,
+    /// Terrain route planner limits and per-region DSM paths.
+    pub route_limits: drone_route::Limits,
+    pub dsm_paths: HashMap<&'static str, String>,
 
     pub flight_logs_dir: PathBuf,
     pub flight_logs_max_files: usize,
@@ -44,12 +45,6 @@ fn parse_or<T: std::str::FromStr>(name: &str, default: T) -> T {
 
 impl Config {
     pub fn from_env() -> Self {
-        let route_url = var("DRONE_ROUTE_URL").unwrap_or_else(|| {
-            format!(
-                "http://localhost:{}",
-                var("DRONE_ROUTE_PORT").unwrap_or_else(|| "8000".into())
-            )
-        });
         Self {
             production: var("APP_ENV").as_deref() != Some("development"),
             auth_secret: var("AUTH_SECRET"),
@@ -76,8 +71,11 @@ impl Config {
             geocode_user_agent: var("GEOCODE_USER_AGENT").unwrap_or_else(|| {
                 "drone-simulator (https://github.com/airotics-os/drone-simulator)".into()
             }),
-            route_url: route_url.trim_end_matches('/').to_string(),
-            route_api_key: var("ROUTE_API_KEY"),
+            route_limits: drone_route::Limits::from_env(),
+            dsm_paths: drone_route::REGIONS
+                .iter()
+                .map(|r| (r.key, r.dsm_path_from_env()))
+                .collect(),
             flight_logs_dir: var("FLIGHT_LOGS_DIR")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("mavlink/backend/flight-logs")),

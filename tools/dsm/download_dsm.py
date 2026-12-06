@@ -2,13 +2,13 @@
 Download and prepare DSM (Digital Surface Model) data for South Korea.
 
 Uses Copernicus GLO-30 (30m resolution) via the `elevation` library,
-then reprojects to EPSG:5179 (Korean TM) for use with the drone routing backend.
+then reprojects to EPSG:5179 (Korean TM) for use with the drone route planner.
 
 Usage:
-    python scripts/download_dsm.py
-    python scripts/download_dsm.py --bbox 126 33 130 38.5   # custom bounding box
-    python scripts/download_dsm.py --city seoul              # preset city AOI
-    python scripts/download_dsm.py --city busan
+    python tools/dsm/download_dsm.py
+    python tools/dsm/download_dsm.py --bbox 126 33 130 38.5   # custom bounding box
+    python tools/dsm/download_dsm.py --city seoul              # preset city AOI
+    python tools/dsm/download_dsm.py --city busan
 
 Requirements (install before running):
     pip install elevation
@@ -37,7 +37,7 @@ CITY_PRESETS: dict[str, tuple[float, float, float, float]] = {
 }
 
 SCRIPT_DIR = Path(__file__).parent
-DATA_DIR = SCRIPT_DIR.parent / "data"
+DATA_DIR = SCRIPT_DIR.parent.parent / "data"  # <repo>/data
 TEMP_WGS84 = DATA_DIR / "_tmp_sk_wgs84.tif"
 OUTPUT_TIF = DATA_DIR / "sk_dsm_epsg5179.tif"
 
@@ -282,7 +282,7 @@ def main() -> None:
         print("Skipping reprojection (output is same as temp file).")
 
     print_summary(args.output)
-    print("\nNext step: start the backend with:  python main.py")
+    print("\nNext step: convert to a COG and start drone-api (see tools/dsm/README.md)")
 
 
 if __name__ == "__main__":
