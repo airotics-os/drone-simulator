@@ -83,7 +83,7 @@ impl Config {
             trusted_proxy_hops: parse_or("TRUSTED_PROXY_HOPS", 1usize),
             static_dir: var("STATIC_DIR")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("dist")),
+                .unwrap_or_else(|| PathBuf::from("web/dist")),
         }
     }
 

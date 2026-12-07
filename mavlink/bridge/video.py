@@ -9,7 +9,7 @@ on the ``/video`` path of the existing server — so live video rides the SAME
 Cloudflare tunnel as telemetry, with no second public endpoint.
 
 The browser consumes the frames via MediaSource Extensions (see
-``src/components/map/ui/LiveVideoFeed.tsx``).
+``web/src/components/map/ui/LiveVideoFeed.tsx``).
 
 Fragmented-MP4 layout produced by ffmpeg here::
 

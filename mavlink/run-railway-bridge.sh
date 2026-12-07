@@ -9,7 +9,7 @@
 # its WebSocket publicly through a Cloudflare quick tunnel. The tunnel URL
 # changes each run, so instead of rebuilding the frontend we PUBLISH the
 # current URL to the frontend's /api/relay endpoint on a heartbeat; the
-# frontend resolves it at runtime (see src/app/api/relay/route.ts).
+# frontend resolves it at runtime (see server/api/src/routes/relay.rs).
 #
 #   DJI Mini 2 -> RC-N1 -> phone (RosettaDrone)
 #        --UDP :14550-->  this machine (mavlink/bridge, same Wi-Fi)

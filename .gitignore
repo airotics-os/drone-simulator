@@ -3,7 +3,6 @@
 # dependencies
 /node_modules
 **/node_modules
-/mavlink/bridge/flight-logs/
 /.pnp
 .pnp.*
 .yarn/*
@@ -14,10 +13,6 @@
 
 # testing
 /coverage
-
-# next.js
-/.next/
-/out/
 
 # production
 /build
@@ -41,7 +36,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 # yarn lock
 yarn.lock

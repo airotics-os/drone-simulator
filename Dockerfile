@@ -3,15 +3,17 @@
 #   docker build -t drone-simulator .
 #   docker run -p 8080:8080 -e AUTH_SECRET=… -e OPERATOR_PASSWORD=… drone-simulator
 
-# ── 1. Frontend (Vite) ──────────────────────────────────────────────────
+# ── 1. Frontend (web/, Vite) ──────────────────────────────────────────────────
 FROM node:22-slim AS web
-WORKDIR /src
+# Same layout as the repo, so vite.config.ts's envDir (..) is /src, which has
+# no .env: settings come from the build args below.
+WORKDIR /src/web
 RUN corepack enable
-COPY package.json pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
-COPY index.html vite.config.ts tsconfig.json ./
-COPY public ./public
-COPY src ./src
+COPY web/index.html web/vite.config.ts web/tsconfig.json ./
+COPY web/public ./public
+COPY web/src ./src
 # VITE_* values are baked into the bundle at build time (they are public).
 ARG VITE_CESIUM_ION_TOKEN
 ARG VITE_OPENWEATHER_API_KEY
@@ -29,7 +31,7 @@ ARG NEXT_PUBLIC_DRONE_VIDEO_URL
 ARG NEXT_PUBLIC_DRONE_VIDEO_TYPE
 RUN pnpm exec vite build
 
-# ── 2. API server (Rust) ────────────────────────────────────────────────
+# ── 2. API server (server/, Rust) ────────────────────────────────────────────────
 FROM rust:1-slim-bookworm AS api
 # GDAL headers + libclang: gdal-sys generates its bindings at build time.
 RUN apt-get update \
@@ -47,7 +49,7 @@ RUN apt-get update \
  && useradd --system --uid 10001 --home /app app
 WORKDIR /app
 COPY --from=api /src/server/target/release/drone-api /usr/local/bin/drone-api
-COPY --from=web /src/dist ./dist
+COPY --from=web /src/web/dist ./dist
 # DSMs are not baked in: point DSM_PATH / DSM_PATH_<REGION> at bucket COGs
 # (/vsis3/… with AWS_*), or mount files under /app/data.
 # Flight logs saved through /api/flight-logs. Without a volume they are lost

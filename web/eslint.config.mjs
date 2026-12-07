@@ -6,14 +6,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: [
-      "dist/**",
-      ".next/**",
-      "public/Cesium/**",
-      "server/target/**",
-      "mavlink/**",
-      "tools/**",
-    ],
+    ignores: ["dist/**", "public/Cesium/**"],
   },
   {
     files: ["**/*.{ts,tsx}"],

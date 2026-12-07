@@ -2,7 +2,7 @@
 # Service responsibilities:
 #   1. Speak MAVLink over UDP to ArduPilot SITL (pymavlink)
 #   2. Parse telemetry into per-drone state
-#   3. Serve a WebSocket on :3001 for the Next.js frontend
+#   3. Serve a WebSocket on :3001 for the web frontend
 #   4. Relay frontend commands back to SITL (arm, mode, mission upload)
 
 FROM python:3.12-slim

@@ -161,7 +161,7 @@ If those don't appear within ~10 seconds of opening RosettaDrone, see
 1. Start the frontend (from repo root):
 
    ```bash
-   VITE_TELEMETRY_SOURCE=mavlink pnpm dev
+   cd web && VITE_TELEMETRY_SOURCE=mavlink pnpm dev
    ```
 
 2. Open http://localhost:3000/main.
@@ -286,8 +286,8 @@ browser-playable, so the bridge now re-muxes it (option 1 below):
   same port (3001) and the same Cloudflare tunnel** as telemetry — no second
   public endpoint, no WebRTC/ICE (which the quick tunnel can't carry).
 - The browser consumes it via MediaSource Extensions in
-  `src/components/map/ui/LiveVideoFeed.tsx`. The frontend
-  (`src/hooks/useDroneMedia.ts`) auto-derives the feed URL by swapping the relay
+  `web/src/components/map/ui/LiveVideoFeed.tsx`. The frontend
+  (`web/src/hooks/useDroneMedia.ts`) auto-derives the feed URL by swapping the relay
   URL's path to `/video`; override with `VITE_DRONE_VIDEO_URL`.
 
 ffmpeg must be installed on the bridge machine (`brew install ffmpeg`). The
@@ -414,8 +414,8 @@ provide. Revisit if sub-second latency becomes a hard requirement.
 The session that built this guide also built a **post-flight replay**:
 upload an AirData CSV (+ optional MP4) on the `/flight-logs` page and the
 flight plays back inside the simulator. Useful when RosettaDrone is acting
-up or for reviewing flights after the fact. See `src/lib/dji/airdataAdapter.ts`
-and `src/components/map/ui/ReplayPlayerOverlay.tsx`.
+up or for reviewing flights after the fact. See `web/src/lib/dji/airdataAdapter.ts`
+and `web/src/components/map/ui/ReplayPlayerOverlay.tsx`.
 
 ---
 
