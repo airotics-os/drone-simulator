@@ -8,10 +8,6 @@
 
 let _ws: WebSocket | null = null;
 
-export function getMavLinkWs(): WebSocket | null {
-  return _ws;
-}
-
 export function setMavLinkWs(ws: WebSocket | null): void {
   _ws = ws;
 }

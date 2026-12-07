@@ -96,7 +96,7 @@ export function hasRouteCollision(routeId: string): boolean {
  * Find the matching FlightRoute for a mission by comparing waypoint coordinates.
  * Returns the route ID if found, or undefined.
  */
-export function findRouteIdForMission(
+function findRouteIdForMission(
   missionWaypoints: { latitude: number; longitude: number }[],
 ): string | undefined {
   const flightRoutes = useRouteStore.getState().routes;

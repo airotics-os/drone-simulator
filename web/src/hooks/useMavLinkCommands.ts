@@ -47,7 +47,7 @@ export function abort() {
   sendMavLinkCommand({ type: "ABORT", systemId: 1 });
 }
 
-export function land() {
+function land() {
   if (!isMavLinkEnabled) return;
   sendMavLinkCommand({ type: "LAND", systemId: 1 });
 }

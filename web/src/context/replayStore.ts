@@ -186,7 +186,3 @@ export const useReplayStore = create<ReplayStore>((set, get) => ({
     get().setCurrentMs(droneId, state.currentMs + deltaMs);
   },
 }));
-
-export function getReplayDroneIds(): string[] {
-  return Object.keys(useReplayStore.getState().tracks);
-}

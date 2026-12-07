@@ -118,16 +118,3 @@ export function enableWaypointDrag(viewerRef: MutableRefObject<Viewer | null>) {
     }
   }, ScreenSpaceEventType.LEFT_UP);
 }
-
-// Optional: clean up handler
-export function disableWaypointDrag(
-  viewerRef: MutableRefObject<Viewer | null>,
-) {
-  if (!viewerRef.current || viewerRef.current.isDestroyed()) return;
-  if (!viewerRef.current.scene) return;
-  const canvas = viewerRef.current.scene.canvas as CanvasWithHandlers;
-  if (canvas?._waypointDragHandler) {
-    canvas._waypointDragHandler.destroy();
-    canvas._waypointDragHandler = undefined;
-  }
-}

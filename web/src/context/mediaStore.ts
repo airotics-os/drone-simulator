@@ -149,19 +149,3 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   openLightbox: (photoId) => set({ lightboxPhotoId: photoId }),
   closeLightbox: () => set({ lightboxPhotoId: null }),
 }));
-
-/** Flat list of every photo across all drones (for map markers). */
-export function getAllPhotos(): DronePhoto[] {
-  const { photos } = useMediaStore.getState();
-  return Object.values(photos).flat();
-}
-
-/** Look up a photo by id across all drones. */
-export function findPhoto(photoId: string | null): DronePhoto | null {
-  if (!photoId) return null;
-  for (const list of Object.values(useMediaStore.getState().photos)) {
-    const found = list.find((p) => p.id === photoId);
-    if (found) return found;
-  }
-  return null;
-}
