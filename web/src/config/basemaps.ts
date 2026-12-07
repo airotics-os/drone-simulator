@@ -1,6 +1,7 @@
 // Basemap configurations for MapLibre and Cesium
 
-// MapLibre styles
+// MapLibre styles. OpenFreeMap first: free, no API key. (CARTO's raster
+// tiles now need a key; its vector styles below still load without one.)
 export interface MapLibreStyle {
   id: string;
   name: string;
@@ -9,13 +10,44 @@ export interface MapLibreStyle {
   description?: string;
 }
 
+/** Style the maps open with. */
+export const DEFAULT_MAPLIBRE_STYLE = "ofm-dark";
+
 export const mapLibreStyles: MapLibreStyle[] = [
   {
-    id: "blue",
-    name: "Blue",
-    image: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/preview.png",
-    styleUrl: "/styles/blue-basemap.json",
-    description: "Dark blue tactical style",
+    id: "ofm-liberty",
+    name: "OFM Liberty",
+    image: "https://tiles.openfreemap.org/img/style-liberty.jpg",
+    styleUrl: "https://tiles.openfreemap.org/styles/liberty",
+    description: "OpenFreeMap Liberty style",
+  },
+  {
+    id: "ofm-bright",
+    name: "OFM Bright",
+    image: "https://tiles.openfreemap.org/img/style-bright.jpg",
+    styleUrl: "https://tiles.openfreemap.org/styles/bright",
+    description: "OpenFreeMap Bright style",
+  },
+  {
+    id: "ofm-positron",
+    name: "OFM Positron",
+    image: "https://tiles.openfreemap.org/img/style-positron.jpg",
+    styleUrl: "https://tiles.openfreemap.org/styles/positron",
+    description: "OpenFreeMap Positron style",
+  },
+  {
+    id: "ofm-dark",
+    name: "OFM Dark",
+    image: "https://tiles.openfreemap.org/img/style-dark.jpg",
+    styleUrl: "https://tiles.openfreemap.org/styles/dark",
+    description: "OpenFreeMap Dark style",
+  },
+  {
+    id: "ofm-fiord",
+    name: "OFM Fiord",
+    image: "https://tiles.openfreemap.org/img/style-fiord.jpg",
+    styleUrl: "https://tiles.openfreemap.org/styles/fiord",
+    description: "OpenFreeMap Fiord style",
   },
   {
     id: "positron",
@@ -56,41 +88,6 @@ export const mapLibreStyles: MapLibreStyle[] = [
     styleUrl:
       "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json",
     description: "Dark style without labels",
-  },
-  {
-    id: "ofm-liberty",
-    name: "OFM Liberty",
-    image: "https://tiles.openfreemap.org/img/style-liberty.jpg",
-    styleUrl: "https://tiles.openfreemap.org/styles/liberty",
-    description: "OpenFreeMap Liberty style",
-  },
-  {
-    id: "ofm-bright",
-    name: "OFM Bright",
-    image: "https://tiles.openfreemap.org/img/style-bright.jpg",
-    styleUrl: "https://tiles.openfreemap.org/styles/bright",
-    description: "OpenFreeMap Bright style",
-  },
-  {
-    id: "ofm-positron",
-    name: "OFM Positron",
-    image: "https://tiles.openfreemap.org/img/style-positron.jpg",
-    styleUrl: "https://tiles.openfreemap.org/styles/positron",
-    description: "OpenFreeMap Positron style",
-  },
-  {
-    id: "ofm-dark",
-    name: "OFM Dark",
-    image: "https://tiles.openfreemap.org/img/style-dark.jpg",
-    styleUrl: "https://tiles.openfreemap.org/styles/dark",
-    description: "OpenFreeMap Dark style",
-  },
-  {
-    id: "ofm-fiord",
-    name: "OFM Fiord",
-    image: "https://tiles.openfreemap.org/img/style-fiord.jpg",
-    styleUrl: "https://tiles.openfreemap.org/styles/fiord",
-    description: "OpenFreeMap Fiord style",
   },
 ];
 
