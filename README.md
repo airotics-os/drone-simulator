@@ -36,7 +36,7 @@ Browser (React, Cesium, deck.gl)
 
 | Part           | Path              | Stack                         | Default port     |
 | -------------- | ----------------- | ----------------------------- | ---------------- |
-| Frontend       | `src/`            | Vite, React 19, Cesium        | 3000 (dev)       |
+| Frontend       | `web/`            | Vite, React 19, Cesium        | 3000 (dev)       |
 | API server     | `server/api/`     | Rust, axum                    | 8080             |
 | Route planner  | `server/route/`   | Rust library, GDAL            | (in `drone-api`) |
 | MAVLink bridge | `mavlink/bridge/` | Python, pymavlink, websockets | 3001 (WS)        |
@@ -60,12 +60,13 @@ the built frontend in production.
 ### 1. Install and configure
 
 ```bash
-pnpm install
-cp .env.example .env
+cp .env.example .env          # one .env in the repo root, for every project
+cd web && pnpm install
 ```
 
 In development every variable is optional. Without `AUTH_SECRET` and
-`OPERATOR_PASSWORD`, `pnpm dev:api` runs with **login disabled**. `VITE_*`
+`OPERATOR_PASSWORD`, `drone-api` in development mode runs with **login
+disabled**. `VITE_*`
 variables are compiled into the browser bundle, so they must never hold
 secrets. The main ones:
 
@@ -107,16 +108,21 @@ else works and auto-routing reports the region as unavailable.
 
 ### 4. Start the API server and the frontend
 
-In two terminals, from the repo root:
+In two terminals:
 
 ```bash
-pnpm dev:api      # drone-api on http://127.0.0.1:8080 (APP_ENV=development)
-pnpm dev          # Vite on http://localhost:3000, proxies /api to :8080
+# From the repo root: drone-api on http://127.0.0.1:8080
+APP_ENV=development cargo run --manifest-path server/Cargo.toml -p drone-api
+
+# From web/: Vite on http://localhost:3000, proxies /api to :8080
+pnpm dev
 ```
 
-`drone-api` reads its settings from the environment, not from `.env`; export
-them (`set -a; . ./.env; set +a`) before `pnpm dev:api` if you need login,
-the assistant or terrain outside `data/`. See [`server/README.md`](server/README.md).
+Run `drone-api` from the repo root: its defaults (`web/dist`, `data/`,
+`mavlink/bridge/flight-logs`) are relative to it. It reads its settings from
+the environment, not from `.env`; export them first
+(`set -a; . ./.env; set +a`) if you need login, the assistant or terrain
+outside `data/`. See [`server/README.md`](server/README.md).
 
 Open http://localhost:3000/main. Telemetry from SITL appears on the drone
 marker once SITL has a GPS fix.
@@ -170,22 +176,25 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Commands
 
+Frontend commands, run in `web/`:
+
 | Command            | What it does                                         |
 | ------------------ | ---------------------------------------------------- |
 | `pnpm dev`         | Vite dev server (proxies `/api` to `drone-api`)      |
-| `pnpm dev:api`     | `drone-api` in development mode                      |
 | `pnpm build`       | Typecheck + production build into `dist/`            |
 | `pnpm preview`     | Serve `dist/` locally (still needs `drone-api`)      |
 | `pnpm lint`        | ESLint                                               |
 | `pnpm format`      | Prettier write (`format:check` to verify)            |
 | `pnpm cesium:sync` | Copy the installed Cesium build into `public/Cesium` |
 
-A pre-commit hook runs `lint`, `format:check` and `build`. The Rust server
-has its own checks (`cargo fmt`, `clippy`, `test`; see `server/README.md`).
+A pre-commit hook (`web/.husky/`, installed by `pnpm install`) runs `lint`,
+`format:check` and `build`. The Rust server has its own checks (`cargo fmt`,
+`clippy`, `test`; see `server/README.md`), and the bridge its own setup (see
+`mavlink/README.md`).
 
-> **Why `public/Cesium`?** Vite bundles Cesium's JavaScript, but Cesium
+> **Why `web/public/Cesium`?** Vite bundles Cesium's JavaScript, but Cesium
 > loads its web workers, widgets CSS and assets at runtime from
-> `CESIUM_BASE_URL` (`/Cesium`, set in `index.html`). After upgrading the
+> `CESIUM_BASE_URL` (`/Cesium`, set in `web/index.html`). After upgrading the
 > `cesium` package, run `pnpm cesium:sync`.
 
 > **Basemaps:** the CARTO styles (Blue, Positron, Dark Matter, Voyager) may
@@ -254,14 +263,18 @@ rename it to `VITE_*`.
 
 ## Repo layout
 
+The three projects sit side by side, each with its own build:
+
 ```
 .
-├── src/                  # React app: pages (react-router), stores, hooks, map layers
-├── server/
-│   ├── api/              # Rust drone-api: auth, /api routes, serves dist/
-│   └── route/            # Terrain route planner (A* / D* Lite over a DSM, GDAL)
-├── public/Cesium/        # Vendored Cesium build (pnpm cesium:sync)
-├── mavlink/
+├── web/                  # Frontend (Vite + React), pnpm
+│   ├── src/              #   pages (react-router), stores, hooks, map layers
+│   ├── public/Cesium/    #   vendored Cesium build (pnpm cesium:sync)
+│   └── vite.config.ts    #   Vite build, /api dev proxy
+├── server/               # Backend (Rust workspace), cargo
+│   ├── api/              #   drone-api: auth, /api routes, serves web/dist
+│   └── route/            #   terrain route planner (A* / D* Lite over a DSM, GDAL)
+├── mavlink/              # Drone side (Python bridge + ArduPilot SITL), Docker
 │   ├── bridge/           # Python MAVLink ↔ WebSocket bridge, video, flight logs
 │   ├── sitl/             # ArduPilot SITL Dockerfile + entrypoint
 │   ├── webrtc/           # Optional MediaMTX WebRTC video relay
@@ -270,7 +283,7 @@ rename it to `VITE_*`.
 │   └── ROSETTADRONE_BRIDGE.md
 ├── tools/dsm/            # Offline scripts that build DSM GeoTIFFs
 ├── data/                 # DSMs for local dev (gitignored)
-├── vite.config.ts        # Vite build, /api dev proxy
+├── .env.example          # Settings for all three projects
 ├── Dockerfile            # Frontend + drone-api image
 └── railway.json          # Frontend deploy config
 ```

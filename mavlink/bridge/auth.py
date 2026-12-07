@@ -1,9 +1,9 @@
 """WebSocket handshake authentication for the bridge.
 
 Browsers cannot set headers on a WebSocket, so the client passes a
-short-lived token as ``?token=<exp>.<hex hmac>``. The Next.js server mints it
-(src/lib/auth.ts, ``createBridgeToken``) for logged-in operators only, signing
-``bridge:<exp>`` with HMAC-SHA256 under the shared ``BRIDGE_SECRET``.
+short-lived token as ``?token=<exp>.<hex hmac>``. drone-api mints it
+(server/api/src/auth.rs, ``create_bridge_token``) for logged-in operators
+only, signing ``bridge:<exp>`` with HMAC-SHA256 under the shared ``BRIDGE_SECRET``.
 
 Env:
   BRIDGE_SECRET            shared secret; required unless the opt-out below is set

@@ -14,7 +14,7 @@ generated at build time): `brew install gdal llvm`, or
 ## `drone-api`
 
 Serves the API, gates every page and route behind the operator session, and
-serves the built frontend (`dist/`) with a single-page-app fallback:
+serves the built frontend (`web/dist/`) with a single-page-app fallback:
 
 | Route                                                     | Purpose                                                     |
 | --------------------------------------------------------- | ----------------------------------------------------------- |
@@ -36,7 +36,7 @@ The chat system prompt and tool definitions are in
 
 ### Run
 
-Run it from the **repository root**: the default `STATIC_DIR` (`dist`) and
+Run it from the **repository root**: the default `STATIC_DIR` (`web/dist`) and
 `FLIGHT_LOGS_DIR` (`mavlink/bridge/flight-logs`) and the DSMs (`data/*.tif`)
 are relative to the working directory.
 
@@ -51,7 +51,7 @@ It reads the same variables as the rest of the project (see
 | -------------------- | ---------------------------- | -------------------------------------------------------- |
 | `APP_ENV`            | production                   | `development` disables login when no credentials are set |
 | `HOST` / `PORT`      | `127.0.0.1` / `8080`         | Listen address (use `HOST=0.0.0.0` in containers)        |
-| `STATIC_DIR`         | `dist`                       | Built UI to serve                                        |
+| `STATIC_DIR`         | `web/dist`                   | Built UI to serve                                        |
 | `FLIGHT_LOGS_DIR`    | `mavlink/bridge/flight-logs` | Where flight logs are read and written                   |
 | `ANTHROPIC_MODEL`    | `claude-haiku-4-5-20251001`  | Model for the assistant                                  |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com`  | API endpoint                                             |

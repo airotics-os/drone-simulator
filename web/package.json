@@ -6,14 +6,13 @@
   "packageManager": "pnpm@10.5.2",
   "scripts": {
     "dev": "vite",
-    "dev:api": "APP_ENV=development cargo run --manifest-path server/Cargo.toml -p drone-api",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,ts,jsx,tsx,json,css,md,mdx,html}\"",
     "format:check": "prettier --check \"**/*.{js,ts,jsx,tsx,json,css,md,mdx,html}\"",
     "cesium:sync": "rm -rf public/Cesium && cp -R node_modules/cesium/Build/Cesium public/Cesium",
-    "prepare": "husky"
+    "prepare": "cd .. && husky web/.husky"
   },
   "dependencies": {
     "@deck.gl/core": "9.2.11",

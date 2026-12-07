@@ -55,8 +55,8 @@ See the **Security model** section of the [README](README.md). In short:
 
 ## Known advisories
 
-`pnpm audit --prod` reports advisories in `image-size` (pulled in only by the
-`texture-compressor` CLI) and `fast-xml-parser` (used only by deck.gl's WMS
+`pnpm audit --prod` (in `web/`) reports advisories in `image-size` (pulled
+in only by the `texture-compressor` CLI) and `fast-xml-parser` (used only by deck.gl's WMS
 loader, which this app does not use). Neither is reachable from the running
 app.
 

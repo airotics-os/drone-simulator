@@ -1,0 +1,6 @@
+# Python virtualenv
+venv/
+.venv/
+
+# Per-flight logs written by the bridge (bridge/flight_logger.py)
+/bridge/flight-logs/
