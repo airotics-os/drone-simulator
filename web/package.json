@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,ts,jsx,tsx,json,css,md,mdx,html}\"",
     "format:check": "prettier --check \"**/*.{js,ts,jsx,tsx,json,css,md,mdx,html}\"",
-    "cesium:sync": "rm -rf public/Cesium && cp -R node_modules/cesium/Build/Cesium public/Cesium",
+    "cesium:sync": "rm -rf public/Cesium && mkdir -p public/Cesium && cp -R node_modules/cesium/Build/Cesium/Assets node_modules/cesium/Build/Cesium/ThirdParty node_modules/cesium/Build/Cesium/Widgets node_modules/cesium/Build/Cesium/Workers public/Cesium/",
     "prepare": "cd .. && husky web/.husky"
   },
   "dependencies": {

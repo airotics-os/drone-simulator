@@ -178,14 +178,14 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 Frontend commands, run in `web/`:
 
-| Command            | What it does                                         |
-| ------------------ | ---------------------------------------------------- |
-| `pnpm dev`         | Vite dev server (proxies `/api` to `drone-api`)      |
-| `pnpm build`       | Typecheck + production build into `dist/`            |
-| `pnpm preview`     | Serve `dist/` locally (still needs `drone-api`)      |
-| `pnpm lint`        | ESLint                                               |
-| `pnpm format`      | Prettier write (`format:check` to verify)            |
-| `pnpm cesium:sync` | Copy the installed Cesium build into `public/Cesium` |
+| Command            | What it does                                      |
+| ------------------ | ------------------------------------------------- |
+| `pnpm dev`         | Vite dev server (proxies `/api` to `drone-api`)   |
+| `pnpm build`       | Typecheck + production build into `dist/`         |
+| `pnpm preview`     | Serve `dist/` locally (still needs `drone-api`)   |
+| `pnpm lint`        | ESLint                                            |
+| `pnpm format`      | Prettier write (`format:check` to verify)         |
+| `pnpm cesium:sync` | Copy Cesium's runtime assets into `public/Cesium` |
 
 A pre-commit hook (`web/.husky/`, installed by `pnpm install`) runs `lint`,
 `format:check` and `build`. The Rust server has its own checks (`cargo fmt`,
