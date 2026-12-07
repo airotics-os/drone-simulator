@@ -19,8 +19,7 @@ mavlink/
 ├── run-railway-bridge.sh     # Real drone: bridge + tunnel + /api/relay heartbeat
 ├── install-bridge-service.sh # The same, as a macOS launchd agent
 ├── test_flight.py            # Scripted SITL flight: take off, square, land
-├── ROSETTADRONE_BRIDGE.md    # Flying a real DJI drone via RosettaDrone
-└── MAVLINK_INTEGRATION.md    # Design notes
+└── ROSETTADRONE_BRIDGE.md    # Flying a real DJI drone via RosettaDrone
 ```
 
 ## Architecture

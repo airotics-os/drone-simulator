@@ -67,5 +67,3 @@ build/
 .idea/
 # Use pnpm; only pnpm-lock.yaml is committed
 package-lock.json
-# Agent notes (local)
-AGENTS.md

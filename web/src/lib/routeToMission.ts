@@ -20,7 +20,7 @@ export interface ConvertedMission {
 
 /**
  * Convert a flight route into mission data (waypoints, name, type, etc.).
- * Shared by StationSelectPopup and MissionControlPanel.
+ * Used by MissionControlPanel.
  */
 export function convertRouteToMission(route: {
   id?: string;
