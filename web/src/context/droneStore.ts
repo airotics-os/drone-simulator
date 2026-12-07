@@ -21,7 +21,7 @@ export type DroneStatus =
   | "emergency"
   | "offline";
 
-export type MissionStatus =
+type MissionStatus =
   | "planned"
   | "queued"
   | "active"
@@ -167,7 +167,7 @@ export interface Alert {
 }
 
 // Geofence structure
-export interface Geofence {
+interface Geofence {
   id: string;
   name: string;
   type: "include" | "exclude";
@@ -892,35 +892,6 @@ export const useSelectedDrone = () => {
   return useMemo(
     () => (selectedDroneId ? droneMap[selectedDroneId] : undefined),
     [selectedDroneId, droneMap],
-  );
-};
-
-export const useActiveDrones = () => {
-  const drones = useDroneStore((state) => state.drones);
-  return useMemo(
-    () =>
-      drones.filter((d) =>
-        ["flying", "hovering", "takeoff", "landing", "returning"].includes(
-          d.status,
-        ),
-      ),
-    [drones],
-  );
-};
-
-export const useActiveMissions = () => {
-  const missions = useDroneStore((state) => state.missions);
-  return useMemo(
-    () => missions.filter((m) => m.status === "active"),
-    [missions],
-  );
-};
-
-export const useQueuedMissions = () => {
-  const missions = useDroneStore((state) => state.missions);
-  return useMemo(
-    () => missions.filter((m) => m.status === "queued"),
-    [missions],
   );
 };
 

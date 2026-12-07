@@ -2,7 +2,7 @@ import { type RouteWaypoint } from "@/context/routeStore";
 import { type SurfacePoint } from "@/context/elevationStore";
 
 /** Minimum clearance above detected obstacle (metres). */
-export const COLLISION_SAFETY_MARGIN_M = 25;
+const COLLISION_SAFETY_MARGIN_M = 25;
 
 interface TerrainPoint {
   distance: number;

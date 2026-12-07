@@ -740,13 +740,8 @@ const PRIORITY_VALUE: Record<string, number> = {
 const collisionAlertThrottle = new Map<string, number>();
 const COLLISION_ALERT_INTERVAL = 5000; // ms — max 1 alert per drone pair per 5s
 
-// Current active collision pairs (exported for UI consumption)
-let _activeCollisionPairs: CollisionPair[] = [];
+// Listeners notified with the current collision pairs
 let _collisionListeners: Array<(pairs: CollisionPair[]) => void> = [];
-
-export function getActiveCollisionPairs(): CollisionPair[] {
-  return _activeCollisionPairs;
-}
 
 export function subscribeCollisionPairs(
   listener: (pairs: CollisionPair[]) => void,
@@ -758,7 +753,6 @@ export function subscribeCollisionPairs(
 }
 
 function setActiveCollisionPairs(pairs: CollisionPair[]) {
-  _activeCollisionPairs = pairs;
   _collisionListeners.forEach((l) => l(pairs));
 }
 

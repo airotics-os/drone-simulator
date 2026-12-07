@@ -28,7 +28,7 @@ export interface RouteWaypoint {
   isPinned?: boolean;
 }
 
-export type RouteShapeType = "point" | "line" | "circle" | "polygon" | "curve";
+type RouteShapeType = "point" | "line" | "circle" | "polygon" | "curve";
 
 export interface FlightRoute {
   id: string;

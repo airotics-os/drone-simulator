@@ -1,6 +1,6 @@
 import type { Drone } from "@/context/droneStore";
 
-export type MissionPriority = "low" | "normal" | "high" | "urgent";
+type MissionPriority = "low" | "normal" | "high" | "urgent";
 
 export interface CollisionPair {
   droneA: string; // drone id

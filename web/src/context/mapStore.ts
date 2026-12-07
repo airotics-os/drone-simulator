@@ -19,14 +19,14 @@ const createStore = <T>(
   return create<T>(initializer);
 };
 
-export interface Location {
+interface Location {
   longitude: number;
   latitude: number;
   height: number;
   purpose?: "start" | "wp" | "dropoff" | "end";
   fieldElevation?: number;
 }
-export interface WaypointsGroup {
+interface WaypointsGroup {
   id: number;
   name: string;
   waypoint: Location[];
