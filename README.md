@@ -61,7 +61,7 @@ the built frontend in production.
 
 ```bash
 cp .env.example .env          # one .env in the repo root, for every project
-cd web && pnpm install
+pnpm --dir web install
 ```
 
 In development every variable is optional. Without `AUTH_SECRET` and
@@ -89,7 +89,7 @@ See [`.env.example`](.env.example) for the full list with comments.
 ### 2. Start the simulator and bridge
 
 ```bash
-cd mavlink
+cd mavlink    # from the repo root
 docker compose up -d --build
 ```
 
@@ -114,7 +114,7 @@ In two terminals:
 # From the repo root: drone-api on http://127.0.0.1:8080
 APP_ENV=development cargo run --manifest-path server/Cargo.toml -p drone-api
 
-# From web/: Vite on http://localhost:3000, proxies /api to :8080
+# From web/ (cd web): Vite on http://localhost:3000, proxies /api to :8080
 pnpm dev
 ```
 

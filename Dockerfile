@@ -5,7 +5,9 @@
 
 # ── 1. Frontend (web/, Vite) ──────────────────────────────────────────────────
 FROM node:22-slim AS web
-WORKDIR /src
+# Same layout as the repo, so vite.config.ts's envDir (..) is /src, which has
+# no .env: settings come from the build args below.
+WORKDIR /src/web
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
@@ -47,7 +49,7 @@ RUN apt-get update \
  && useradd --system --uid 10001 --home /app app
 WORKDIR /app
 COPY --from=api /src/server/target/release/drone-api /usr/local/bin/drone-api
-COPY --from=web /src/dist ./dist
+COPY --from=web /src/web/dist ./dist
 # DSMs are not baked in: point DSM_PATH / DSM_PATH_<REGION> at bucket COGs
 # (/vsis3/… with AWS_*), or mount files under /app/data.
 # Flight logs saved through /api/flight-logs. Without a volume they are lost
