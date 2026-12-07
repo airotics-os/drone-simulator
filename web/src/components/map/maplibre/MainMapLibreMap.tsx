@@ -11,7 +11,7 @@ import { RouteLayer } from "@/components/map/ui/RouteLayer";
 import { DroneMarkerLayer } from "@/components/map/ui/DroneMarkerLayer";
 import { DroneFPVMinimap } from "@/components/map/ui/DroneFPVMinimap";
 import { DronePhotoMarkers } from "@/components/map/ui/DronePhotoMarkers";
-import { mapLibreStyles } from "@/config/basemaps";
+import { DEFAULT_MAPLIBRE_STYLE, mapLibreStyles } from "@/config/basemaps";
 import { useMapCenterStore } from "@/context/mapCenterStore";
 import { DEFAULT_REGION, REGIONS } from "@/config/regions";
 
@@ -22,7 +22,7 @@ export default function MainMapLibreMap() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const { mainMapRef } = useMapLibreContext();
   const setMapCenter = useMapCenterStore((s) => s.setCenter);
-  const [activeBasemap, setActiveBasemap] = useState("blue");
+  const [activeBasemap, setActiveBasemap] = useState(DEFAULT_MAPLIBRE_STYLE);
   const [mapReady, setMapReady] = useState(false);
   const [cameraPosition, setCameraPosition] = useState<{
     center: [number, number];

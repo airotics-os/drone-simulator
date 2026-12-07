@@ -5,7 +5,7 @@ import type { Station } from "@/context/mapStore";
 import type { Drone } from "@/context/droneStore";
 import type { FlightRoute, RouteWaypoint } from "@/context/routeStore";
 import type { RestrictedZone, ZoneShapeType } from "@/context/zoneStore";
-import { mapLibreStyles } from "@/config/basemaps";
+import { DEFAULT_MAPLIBRE_STYLE, mapLibreStyles } from "@/config/basemaps";
 import { DEFAULT_REGION, REGIONS } from "@/config/regions";
 import { BasemapSwitcher } from "@/components/map/ui/BasemapSwitcher";
 import { RouteDrawingLayer } from "@/components/map/ui/RouteDrawingLayer";
@@ -323,7 +323,7 @@ export default function StationMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<number, maplibregl.Marker>>(new Map());
   const droneMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
-  const [activeBasemap, setActiveBasemap] = useState("blue");
+  const [activeBasemap, setActiveBasemap] = useState(DEFAULT_MAPLIBRE_STYLE);
 
   // Keep fresh ref so dragend closures always call the latest callback
   const onStationDragRef = useRef(onStationDrag);
@@ -343,7 +343,9 @@ export default function StationMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: "/styles/blue-basemap.json",
+      style:
+        mapLibreStyles.find((s) => s.id === DEFAULT_MAPLIBRE_STYLE)?.styleUrl ??
+        mapLibreStyles[0].styleUrl,
       // Open on the default region (Ali Town, Chichawatni) instead of a
       // hardcoded Seoul center. The focusCenter flyTo effect below re-centers
       // on the selected region / drone once props settle.

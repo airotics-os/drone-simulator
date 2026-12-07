@@ -197,9 +197,10 @@ A pre-commit hook (`web/.husky/`, installed by `pnpm install`) runs `lint`,
 > `CESIUM_BASE_URL` (`/Cesium`, set in `web/index.html`). After upgrading the
 > `cesium` package, run `pnpm cesium:sync`.
 
-> **Basemaps:** the CARTO styles (Blue, Positron, Dark Matter, Voyager) may
-> show "API key required" tiles. The OpenFreeMap (OFM) styles and the
-> OpenStreetMap / ESRI layers work without a key.
+> **Basemaps:** the 2D maps open on OpenFreeMap Dark (free, no key; set
+> `DEFAULT_MAPLIBRE_STYLE` in `web/src/config/basemaps.ts` to change it).
+> The other OpenFreeMap styles, CARTO's vector styles and the 3D view's
+> OpenStreetMap / ESRI layers also work without a key.
 
 ## MAVLink bridge
 
