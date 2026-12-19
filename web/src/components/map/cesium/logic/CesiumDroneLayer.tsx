@@ -14,7 +14,7 @@ import { useDroneStore } from "@/context/droneStore";
 import { subscribeCollisionPairs } from "@/context/telemetrySimulation";
 import { useCesiumContext } from "@/context/CesiumContext";
 import type { CollisionPair } from "@/lib/droneCollision";
-import { getRouteAltitudeAtPosition } from "./routeAltitudeCache";
+import { getDroneRenderAltitude } from "./routeAltitudeCache";
 
 const DRONE_STATUS_COLORS: Record<string, string> = {
   flying: "#22c55e",
@@ -288,7 +288,7 @@ export function CesiumDroneLayer({
     let pendingState: ReturnType<typeof useDroneStore.getState> | null = null;
     const prevPositions = new Map<
       string,
-      { lat: number; lng: number; status: string }
+      { lat: number; lng: number; alt: number; status: string }
     >();
 
     function flushFleetUpdate() {
@@ -326,21 +326,17 @@ export function CesiumDroneLayer({
         const entityId = `fleet-drone-${drone.id}`;
         const statusColor = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
 
+        const droneAlt = getDroneRenderAltitude(drone);
+
         // Skip update if position/status hasn't meaningfully changed
         const prev = prevPositions.get(drone.id);
         const posChanged =
           !prev ||
           Math.abs(prev.lat - drone.telemetry.latitude) > 0.0000005 ||
           Math.abs(prev.lng - drone.telemetry.longitude) > 0.0000005 ||
+          Math.abs(prev.alt - droneAlt) > 0.05 ||
           prev.status !== drone.status;
 
-        const routeAlt = getRouteAltitudeAtPosition(
-          drone.id,
-          drone.telemetry.latitude,
-          drone.telemetry.longitude,
-        );
-        const droneAlt =
-          routeAlt ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
         const position = Cartesian3.fromDegrees(
           drone.telemetry.longitude,
           drone.telemetry.latitude,
@@ -398,6 +394,7 @@ export function CesiumDroneLayer({
           prevPositions.set(drone.id, {
             lat: drone.telemetry.latitude,
             lng: drone.telemetry.longitude,
+            alt: droneAlt,
             status: drone.status,
           });
         }
@@ -409,16 +406,6 @@ export function CesiumDroneLayer({
           if (ringEntity) {
             (ringEntity as any).position = position;
           }
-        }
-
-        // Write route-derived altitude back to telemetry so HUD updates
-        if (
-          routeAlt != null &&
-          Math.abs(routeAlt - drone.telemetry.altitudeMSL) > 1
-        ) {
-          useDroneStore.getState().updateDroneTelemetry(drone.id, {
-            altitudeMSL: routeAlt,
-          });
         }
       }
     }
@@ -482,14 +469,7 @@ export function CesiumDroneLayer({
     const statusColor = DRONE_STATUS_COLORS[drone.status] || "#6b7280";
     currentColorRef.current = statusColor;
 
-    // Use route path altitude if available
-    const routeAlt = getRouteAltitudeAtPosition(
-      drone.id,
-      drone.telemetry.latitude,
-      drone.telemetry.longitude,
-    );
-    const droneAlt =
-      routeAlt ?? (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
+    const droneAlt = getDroneRenderAltitude(drone);
     const position = Cartesian3.fromDegrees(
       drone.telemetry.longitude,
       drone.telemetry.latitude,
@@ -573,6 +553,7 @@ export function CesiumDroneLayer({
       | null = null;
     let lastRenderedLat = 0;
     let lastRenderedLng = 0;
+    let lastRenderedAlt = 0;
     let lastRenderedStatus = "";
 
     function flushSelectedUpdate() {
@@ -588,21 +569,15 @@ export function CesiumDroneLayer({
         return;
       pendingSelDrone = null;
 
-      const { longitude, latitude, altitude, altitudeMSL } = drone.telemetry;
+      const { longitude, latitude } = drone.telemetry;
+      const effectiveAlt = getDroneRenderAltitude(drone);
 
       // Skip if position/status hasn't meaningfully changed
       const posChanged =
         Math.abs(lastRenderedLat - latitude) > 0.0000005 ||
         Math.abs(lastRenderedLng - longitude) > 0.0000005 ||
+        Math.abs(lastRenderedAlt - effectiveAlt) > 0.05 ||
         lastRenderedStatus !== drone.status;
-
-      // Use route path altitude (from CesiumRouteLayer cache)
-      const routeAlt = getRouteAltitudeAtPosition(
-        drone.id,
-        latitude,
-        longitude,
-      );
-      const effectiveAlt = routeAlt ?? (altitudeMSL || altitude);
 
       const dronePos = Cartesian3.fromDegrees(
         longitude,
@@ -648,14 +623,8 @@ export function CesiumDroneLayer({
 
         lastRenderedLat = latitude;
         lastRenderedLng = longitude;
+        lastRenderedAlt = effectiveAlt;
         lastRenderedStatus = drone.status;
-      }
-
-      // Write the route-derived altitude back to telemetry so the HUD updates
-      if (routeAlt != null && Math.abs(routeAlt - altitudeMSL) > 1) {
-        useDroneStore.getState().updateDroneTelemetry(drone.id, {
-          altitudeMSL: routeAlt,
-        });
       }
 
       // Camera follow when drone is being tracked (skip if third-person view is active)

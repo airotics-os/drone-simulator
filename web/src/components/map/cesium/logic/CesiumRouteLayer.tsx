@@ -632,8 +632,12 @@ export function CesiumRouteLayer({
           );
 
           try {
-            const sampled =
-              await viewer.scene.sampleHeightMostDetailed(cartographics);
+            const sampled = await viewer.scene.sampleHeightMostDetailed(
+              cartographics,
+              // Ignore our own overlays: hitting the drawn route line would
+              // raise the route above itself.
+              viewer.entities.values.slice(),
+            );
 
             if (samplingRef.current !== generation) return;
             if (viewer.isDestroyed()) return;

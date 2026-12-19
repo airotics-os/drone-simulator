@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useDroneStore, Drone, DroneStatus, Mission } from "./droneStore";
+import { BATTERY_NO_FLY_PERCENT } from "@/lib/batteryAlarm";
 import { useRouteStore } from "./routeStore";
 import { computeLineCoords } from "@/lib/pathInterpolation";
 import { hasMissionRouteCollision } from "@/lib/collisionCheck";
@@ -334,6 +335,38 @@ export function clearAllPathCaches() {
   dronePathProgress.clear();
 }
 
+/**
+ * The app has no charging flow, so a simulated drone that stops below the
+ * no-fly floor gets a fresh pack; otherwise it could never fly again.
+ */
+function refitBattery(droneId: string) {
+  if (isMavLink) return;
+  const { droneMap, updateDroneTelemetry } = useDroneStore.getState();
+  const drone = droneMap[droneId];
+  if (!drone || drone.telemetry.batteryPercent >= BATTERY_NO_FLY_PERCENT)
+    return;
+  updateDroneTelemetry(droneId, {
+    batteryPercent: 100,
+    estimatedFlightTime: drone.capabilities.maxFlightTime,
+  });
+}
+
+/** Terrain elevation (m MSL) the route recorded where the drone is landing. */
+function landingElevation(drone: Drone, missions: Mission[]) {
+  const mission = missions.find((m) => m.id === drone.currentMissionId);
+  const route = useRouteStore
+    .getState()
+    .routes.find((r) => r.id === mission?.sourceRouteId);
+  const { latitude, longitude } = drone.telemetry;
+  const pad = route?.waypoints.find(
+    (wp) =>
+      wp.waypointAction === "Landed" &&
+      calculateDistance(latitude, longitude, wp.latitude, wp.longitude) < 50,
+  );
+  // 0 means "not sampled yet" on imported routes
+  return pad?.elevation || undefined;
+}
+
 interface SimulationResult {
   telemetry: Partial<Drone["telemetry"]>;
   reachedWaypoint?: {
@@ -375,8 +408,7 @@ function simulateDrone(
     0,
     Math.min(100, telemetry.batteryPercent - batteryDrain),
   );
-  telemetry.estimatedFlightTime =
-    (telemetry.batteryPercent / 100) * drone.capabilities.maxFlightTime * 60;
+  telemetry.estimatedFlightTime = (telemetry.batteryPercent / 100) * maxFlight;
 
   // Status-based simulation
   switch (drone.status) {
@@ -611,26 +643,33 @@ function simulateDrone(
 
     case "landing": {
       const descentRate = 5; // m/s descent
-      telemetry.altitude = Math.max(
-        telemetry.altitude - descentRate * adjustedDeltaTime,
-        0,
-      );
+      // Descend to the terrain under the pad. Waypoint AGL and MSL can be
+      // edited independently, so only derive the ground from them when the
+      // route has no usable elevation.
+      const elevation = landingElevation(drone, missions);
+      const groundMSL =
+        elevation !== undefined && elevation <= telemetry.altitudeMSL
+          ? elevation
+          : Math.max(0, telemetry.altitudeMSL - telemetry.altitude);
       telemetry.altitudeMSL = Math.max(
         telemetry.altitudeMSL - descentRate * adjustedDeltaTime,
-        0,
+        groundMSL,
       );
+      telemetry.altitude = telemetry.altitudeMSL - groundMSL;
       telemetry.verticalSpeed = -descentRate;
       telemetry.groundSpeed = Math.max(
         0,
         telemetry.groundSpeed - 2 * adjustedDeltaTime,
       );
+      telemetry.airSpeed = Math.hypot(telemetry.groundSpeed, descentRate);
 
       // When altitude reaches ground, signal landing complete
       if (telemetry.altitude <= 0.5) {
         telemetry.altitude = 0;
-        telemetry.altitudeMSL = 0;
+        telemetry.altitudeMSL = groundMSL;
         telemetry.verticalSpeed = 0;
         telemetry.groundSpeed = 0;
+        telemetry.airSpeed = 0;
         reachedWaypoint = {
           missionId: drone.currentMissionId ?? "",
           waypointIndex: -2, // special sentinel: landing complete
@@ -680,11 +719,14 @@ function simulateDrone(
     drone.homeLocation.latitude,
     drone.homeLocation.longitude,
   );
-  telemetry.signalStrength = Math.max(
-    30,
-    100 -
-      (distanceFromHome / drone.capabilities.maxRange) * 70 +
-      (Math.random() - 0.5) * 5,
+  telemetry.signalStrength = Math.min(
+    100,
+    Math.max(
+      30,
+      100 -
+        (distanceFromHome / drone.capabilities.maxRange) * 70 +
+        (Math.random() - 0.5) * 5,
+    ),
   );
 
   // Update battery current based on activity
@@ -864,6 +906,7 @@ export function useTelemetrySimulation() {
               status: "idle" as DroneStatus,
               isTracking: false,
             });
+            refitBattery(drone.id);
             addAlert({
               droneId: drone.id,
               severity: "info",
@@ -898,6 +941,7 @@ export function useTelemetrySimulation() {
                 status: "idle" as DroneStatus,
                 isTracking: false,
               });
+              refitBattery(drone.id);
               addAlert({
                 droneId: drone.id,
                 severity: "info",
@@ -983,6 +1027,7 @@ export function useTelemetrySimulation() {
             status: "idle" as DroneStatus,
             isTracking: false,
           });
+          refitBattery(drone.id);
           updateDroneTelemetry(drone.id, {
             groundSpeed: 0,
             verticalSpeed: 0,
