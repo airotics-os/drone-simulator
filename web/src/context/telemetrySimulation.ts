@@ -375,8 +375,7 @@ function simulateDrone(
     0,
     Math.min(100, telemetry.batteryPercent - batteryDrain),
   );
-  telemetry.estimatedFlightTime =
-    (telemetry.batteryPercent / 100) * drone.capabilities.maxFlightTime * 60;
+  telemetry.estimatedFlightTime = (telemetry.batteryPercent / 100) * maxFlight;
 
   // Status-based simulation
   switch (drone.status) {
@@ -611,26 +610,27 @@ function simulateDrone(
 
     case "landing": {
       const descentRate = 5; // m/s descent
+      // Ground elevation under the drone, so MSL ends on the ground, not at 0
+      const groundMSL = Math.max(0, telemetry.altitudeMSL - telemetry.altitude);
       telemetry.altitude = Math.max(
         telemetry.altitude - descentRate * adjustedDeltaTime,
         0,
       );
-      telemetry.altitudeMSL = Math.max(
-        telemetry.altitudeMSL - descentRate * adjustedDeltaTime,
-        0,
-      );
+      telemetry.altitudeMSL = groundMSL + telemetry.altitude;
       telemetry.verticalSpeed = -descentRate;
       telemetry.groundSpeed = Math.max(
         0,
         telemetry.groundSpeed - 2 * adjustedDeltaTime,
       );
+      telemetry.airSpeed = Math.hypot(telemetry.groundSpeed, descentRate);
 
       // When altitude reaches ground, signal landing complete
       if (telemetry.altitude <= 0.5) {
         telemetry.altitude = 0;
-        telemetry.altitudeMSL = 0;
+        telemetry.altitudeMSL = groundMSL;
         telemetry.verticalSpeed = 0;
         telemetry.groundSpeed = 0;
+        telemetry.airSpeed = 0;
         reachedWaypoint = {
           missionId: drone.currentMissionId ?? "",
           waypointIndex: -2, // special sentinel: landing complete
@@ -680,11 +680,14 @@ function simulateDrone(
     drone.homeLocation.latitude,
     drone.homeLocation.longitude,
   );
-  telemetry.signalStrength = Math.max(
-    30,
-    100 -
-      (distanceFromHome / drone.capabilities.maxRange) * 70 +
-      (Math.random() - 0.5) * 5,
+  telemetry.signalStrength = Math.min(
+    100,
+    Math.max(
+      30,
+      100 -
+        (distanceFromHome / drone.capabilities.maxRange) * 70 +
+        (Math.random() - 0.5) * 5,
+    ),
   );
 
   // Update battery current based on activity

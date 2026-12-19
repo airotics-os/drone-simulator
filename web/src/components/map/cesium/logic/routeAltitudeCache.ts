@@ -4,6 +4,8 @@
  * CesiumDroneLayer reads to position the drone on the route path.
  */
 
+import type { Drone } from "@/context/droneStore";
+
 interface CachedRoute {
   coordinates: [number, number][]; // [lng, lat] per waypoint
   altitudes: number[]; // MSL altitude per waypoint
@@ -71,4 +73,23 @@ export function getRouteAltitudeAtPosition(
   }
 
   return bestAlt;
+}
+
+/** Statuses in which a drone is following its route at cruise altitude. */
+const ON_ROUTE_STATUSES = new Set<Drone["status"]>(["flying", "hovering"]);
+
+/**
+ * MSL altitude to draw a drone at. While it follows its route this is the
+ * height of the drawn route line (which may be raised to clear buildings);
+ * otherwise (landing, landed, returning, …) it is the drone's own altitude.
+ * Display only: never write it back to telemetry.
+ */
+export function getDroneRenderAltitude(
+  drone: Pick<Drone, "id" | "status" | "telemetry">,
+): number {
+  const { latitude, longitude, altitude, altitudeMSL } = drone.telemetry;
+  const routeAlt = ON_ROUTE_STATUSES.has(drone.status)
+    ? getRouteAltitudeAtPosition(drone.id, latitude, longitude)
+    : null;
+  return routeAlt ?? (altitudeMSL || altitude);
 }

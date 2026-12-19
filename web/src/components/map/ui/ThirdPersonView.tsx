@@ -14,6 +14,7 @@ import {
 } from "cesium";
 import { useDroneStore } from "@/context/droneStore";
 import {
+  getDroneRenderAltitude,
   getRouteAltitudeAtPosition,
   getRouteCachedData,
 } from "@/components/map/cesium/logic/routeAltitudeCache";
@@ -166,13 +167,7 @@ export function ThirdPersonView({
         .getState()
         .drones.find((d) => d.id === selectedDroneId);
       if (drone) {
-        const alt =
-          getRouteAltitudeAtPosition(
-            drone.id,
-            drone.telemetry.latitude,
-            drone.telemetry.longitude,
-          ) ??
-          (drone.telemetry.altitudeMSL || drone.telemetry.altitude);
+        const alt = getDroneRenderAltitude(drone);
 
         const pos = Cartesian3.fromDegrees(
           drone.telemetry.longitude,
@@ -258,12 +253,7 @@ export function ThirdPersonView({
       const { telemetry: t } = drone;
 
       // Use exact same altitude formula as CesiumDroneLayer for perfect sync
-      const routeAlt = getRouteAltitudeAtPosition(
-        drone.id,
-        t.latitude,
-        t.longitude,
-      );
-      const effectiveAlt = routeAlt ?? (t.altitudeMSL || t.altitude);
+      const effectiveAlt = getDroneRenderAltitude(drone);
 
       const dronePos = Cartesian3.fromDegrees(
         t.longitude,
@@ -319,7 +309,7 @@ export function ThirdPersonView({
 
       // --- HUD updates ---
       if (altRef.current) {
-        altRef.current.textContent = `${effectiveAlt.toFixed(0)}'`;
+        altRef.current.textContent = `${(t.altitudeMSL || t.altitude).toFixed(0)}'`;
       }
       if (speedRef.current) {
         speedRef.current.textContent = `${t.groundSpeed.toFixed(1)} m/s`;

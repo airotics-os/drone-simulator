@@ -551,6 +551,12 @@ export const useDroneStore = create<DroneStore>()(
               const startIdx = takeoffIdx >= 0 ? takeoffIdx : 0;
               const startWp = mission.waypoints?.[startIdx];
 
+              // Keep the battery the drone has; below the no-fly floor (only
+              // reachable by re-flying) assume a fresh pack was fitted.
+              const currentBattery = drone?.telemetry.batteryPercent ?? 100;
+              const startBattery =
+                currentBattery < BATTERY_NO_FLY_PERCENT ? 100 : currentBattery;
+
               const drones = state.drones.map((d) =>
                 d.id === droneId
                   ? {
@@ -570,10 +576,11 @@ export const useDroneStore = create<DroneStore>()(
                               groundSpeed: startWp.speed ?? 15,
                               heading: 0,
                               verticalSpeed: 0,
-                              batteryPercent: 100,
+                              batteryPercent: startBattery,
                               batteryVoltage: 25.2,
                               estimatedFlightTime:
-                                d.capabilities.maxFlightTime * 60,
+                                (startBattery / 100) *
+                                d.capabilities.maxFlightTime,
                               timestamp: Date.now(),
                             },
                           }
