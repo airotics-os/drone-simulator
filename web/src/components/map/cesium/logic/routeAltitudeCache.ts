@@ -78,18 +78,44 @@ export function getRouteAltitudeAtPosition(
 /** Statuses in which a drone is following its route at cruise altitude. */
 const ON_ROUTE_STATUSES = new Set<Drone["status"]>(["flying", "hovering"]);
 
+/** How far above its telemetry MSL each drone was last drawn on its route. */
+const displayLift = new Map<
+  string,
+  { missionId: string | undefined; lift: number; cruiseAgl: number }
+>();
+
 /**
  * MSL altitude to draw a drone at. While it follows its route this is the
- * height of the drawn route line (which may be raised to clear buildings);
- * otherwise (landing, landed, returning, …) it is the drone's own altitude.
+ * height of the drawn route line, which may be raised to clear buildings. Once
+ * it leaves the route (landing, returning, …) it is the drone's own altitude
+ * plus that same lift, faded out as it descends so it never jumps.
  * Display only: never write it back to telemetry.
  */
 export function getDroneRenderAltitude(
-  drone: Pick<Drone, "id" | "status" | "telemetry">,
+  drone: Pick<Drone, "id" | "status" | "telemetry" | "currentMissionId">,
 ): number {
   const { latitude, longitude, altitude, altitudeMSL } = drone.telemetry;
-  const routeAlt = ON_ROUTE_STATUSES.has(drone.status)
-    ? getRouteAltitudeAtPosition(drone.id, latitude, longitude)
-    : null;
-  return routeAlt ?? (altitudeMSL || altitude);
+  const ownAlt = altitudeMSL || altitude;
+
+  if (ON_ROUTE_STATUSES.has(drone.status)) {
+    const routeAlt = getRouteAltitudeAtPosition(drone.id, latitude, longitude);
+    if (routeAlt == null) return ownAlt;
+    displayLift.set(drone.id, {
+      missionId: drone.currentMissionId,
+      lift: routeAlt - ownAlt,
+      cruiseAgl: altitude,
+    });
+    return routeAlt;
+  }
+
+  const last = displayLift.get(drone.id);
+  // An aborted mission clears currentMissionId; a different one means the
+  // drone was moved to a new route and the old lift no longer applies.
+  const sameFlight =
+    last &&
+    (drone.currentMissionId === undefined ||
+      drone.currentMissionId === last.missionId);
+  if (!sameFlight || last.cruiseAgl <= 0) return ownAlt;
+  const fade = Math.min(1, Math.max(0, altitude / last.cruiseAgl));
+  return ownAlt + last.lift * fade;
 }

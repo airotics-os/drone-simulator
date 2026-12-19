@@ -474,6 +474,7 @@ export function MissionControlPanel() {
             latitude: startWp.latitude,
             longitude: startWp.longitude,
             altitude: startWp.altitude,
+            altitudeMSL: startWp.mslAltitude ?? startWp.altitude,
             timestamp: Date.now(),
           },
         });
@@ -549,6 +550,7 @@ export function MissionControlPanel() {
               latitude: startWp.latitude,
               longitude: startWp.longitude,
               altitude: startWp.altitude,
+              altitudeMSL: startWp.mslAltitude ?? startWp.altitude,
               timestamp: Date.now(),
             },
           });
@@ -638,6 +640,7 @@ export function MissionControlPanel() {
             latitude: startWp.latitude,
             longitude: startWp.longitude,
             altitude: startWp.altitude,
+            altitudeMSL: startWp.altitude,
             timestamp: Date.now(),
           },
         });
